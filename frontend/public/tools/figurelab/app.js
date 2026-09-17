@@ -115,14 +115,25 @@
     const s = settings();
     const types = project.mode === 'xy' ? [['line','꺾은선'],['scatter','산점도']] : [['points','개별 점'],['bar','막대'],['box','Box']];
     $('plot-types').innerHTML = types.map(([type,label]) => `<button class="plot-type ${type === s.type ? 'active' : ''}" data-type="${type}" aria-pressed="${type === s.type}"><svg viewBox="0 0 32 28" stroke-width="1.5" aria-hidden="true">${typeIcons[type]}</svg>${label}</button>`).join('');
-    const values = { 'error-type':'error', 'chart-title':'title', 'y-label':'yLabel', 'x-label':'xLabel', 'y-min':'yMin', 'y-max':'yMax', 'font-family':'font', 'font-size':'fontSize', 'point-size':'pointSize', 'width-mm':'width', 'height-mm':'height', dpi:'dpi' };
-    for (const [id,name] of Object.entries(values)) $(id).value = s[name];
-    for (const [id,name] of Object.entries({ 'show-points':'points', 'show-subjects':'subjects', 'show-symbols':'symbols', 'show-grid':'grid', 'show-n':'showN', 'zero-baseline':'zero' })) $(id).checked = s[name];
+    document.querySelectorAll('[data-setting]').forEach(input=>{if(input.type==='checkbox')input.checked=s[input.dataset.setting];else input.value=s[input.dataset.setting];input.setCustomValidity('');});
+    $('text-color-value').value=s.textColor;
+    $('text-color-value').setCustomValidity('');
     $('subject-control').hidden = project.mode !== 'xy';
-    $('symbol-control').hidden = project.mode !== 'xy';
+    $('x-numeric-controls').hidden = project.mode !== 'xy';
+    $('x-category-hint').hidden = project.mode === 'xy';
+    $('column-shape-controls').hidden = project.mode === 'xy';
+    $('line-style-field').hidden = project.mode !== 'xy';
+    $('legend-position-field').hidden = project.mode !== 'xy';
     $('error-type').disabled = s.type === 'box';
-    $('font-size-value').textContent = s.fontSize + ' pt';
-    $('point-size-value').textContent = s.pointSize;
+    updateFormatHints();
+  }
+  function updateFormatHints() {
+    const s=settings();
+    $('zero-baseline').disabled=s.yScale==='log';
+    $('x-step-label').textContent=s.xScale==='log'?'눈금 간격 (10의 지수 · 1 = 10배)':'눈금 간격';
+    $('y-step-label').textContent=s.yScale==='log'?'눈금 간격 (10의 지수 · 1 = 10배)':'눈금 간격';
+    $('jitter-value').textContent=s.jitter+'%';
+    $('text-color-value').value=s.textColor;
   }
   function renderColors() {
     const groups = currentAnalysis.groups, palette = C.getPalette(project.palette);
@@ -157,153 +168,6 @@
     const rows = project.mode === 'column' ? analysis.groups.map(g => ({ name:g.name, stats:g.stats, index:g.index })) : analysis.groups.flatMap(g => g.times.map(t => ({ name:`${g.name} · ${C.format(t.x)}`, stats:t.stats, index:g.index, group:g.name })));
     $('summary-table').innerHTML = '<div style="max-height:240px;overflow:auto"><table class="summary-table"><thead><tr><th>' + (project.mode === 'xy' ? 'GROUP · X' : 'GROUP') + '</th><th>N</th><th>MEAN</th><th>SEM</th></tr></thead><tbody>' + rows.map(r => `<tr><td title="${esc(r.name)}"><span class="color-dot" style="background:${esc(color(r.group || r.name,r.index))}"></span>${esc(r.name)}</td><td>${r.stats.n}</td><td>${C.format(r.stats.mean)}</td><td>${C.format(r.stats.sem)}</td></tr>`).join('') + '</tbody></table></div>';
   }
-  function draw(analysis) {
-    const s = settings(), xy = project.mode === 'xy', groups = analysis.groups;
-    const W = s.width * 96 / 25.4, H = s.height * 96 / 25.4, font = s.fontSize * 96 / 72, point = s.pointSize;
-    const left = Math.min(W * .26, Math.max(65, font * 4.1)), right = Math.max(24, font * 2);
-    const top = s.title ? Math.max(55, font * 3.3) : 30;
-    const legendRows = [];
-    if (xy && s.showN) {
-      let current = [], length = 0;
-      groups.forEach(g => {
-        const size = Math.min(W - 35, g.name.length * font * .52 + 36);
-        if (length + size > W - 40 && current.length) { legendRows.push(current); current = []; length = 0; }
-        current.push({ group:g, width:size }); length += size;
-      });
-      if (current.length) legendRows.push(current);
-    }
-    const bottom = xy ? Math.max(62, font * 3.5) + (s.xLabel ? font * 1.2 : 0) + legendRows.length * font * 1.55 : Math.max(76, font * 4.3) + (s.xLabel ? font * 1.5 : 0);
-    const pw = W - left - right, ph = H - top - bottom;
-    if (pw < 70 || ph < 65) throw new Error('글자와 범례를 표시할 공간이 부족합니다. 그래프 크기를 늘리거나 글자 크기를 줄이세요.');
-    const raw = [], e = st => s.error === 'none' || s.type === 'box' ? null : st[s.error];
-    groups.forEach(g => {
-      if (xy) g.subjects.forEach(sub => sub.points.forEach(p => { if (p.value !== null) raw.push(p.value); }));
-      else g.points.forEach(p => raw.push(p.value));
-      (xy ? g.times.map(t => t.stats) : [g.stats]).forEach(st => { const er = e(st); if (st.mean !== null && er !== null) { raw.push(st.mean - er, st.mean + er); } });
-    });
-    if (s.type === 'bar') raw.push(0);
-    const [ymin, ymax] = C.axisRange(raw, s.yMin, s.yMax, s.zero);
-    if (s.type === 'bar' && (ymin > 0 || ymax < 0)) throw new Error('막대그래프의 Y축 범위에는 기준선 0이 포함되어야 합니다.');
-    const y = value => top + ph - (value - ymin) / (ymax - ymin) * ph;
-    let xmin = 0, xmax = 1;
-    if (xy && analysis.xValues.length) {
-      xmin = analysis.xValues[0]; xmax = analysis.xValues[analysis.xValues.length - 1];
-      if (xmin === xmax) { const p = Math.abs(xmin) * .1 || 1; xmin -= p; xmax += p; }
-      else { const p = (xmax - xmin) * .04; xmin -= p; xmax += p; }
-      if (!Number.isFinite(xmax - xmin) || xmax <= xmin) throw new Error('X값 범위가 너무 큽니다. 단위를 조정하세요.');
-    }
-    const x = value => left + (value - xmin) / (xmax - xmin) * pw;
-    const out = [], add = str => out.push(str), n = value => Number(value.toFixed(4));
-    const line = (x1,y1,x2,y2,c='#253145',width=1.2,extra='') => add(`<line x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}" stroke="${c}" stroke-width="${width}" ${extra}/>`);
-    const text = (tx,ty,str,extra='') => add(`<text x="${n(tx)}" y="${n(ty)}" ${extra}>${esc(str)}</text>`);
-    const circle = (cx,cy,r,c,extra='') => add(`<circle cx="${n(cx)}" cy="${n(cy)}" r="${r}" fill="${c}" ${extra}/>`);
-    function marker(cx,cy,r,c,index,extra='') {
-      const shape = s.symbols ? index % 8 : 0;
-      if (shape === 0) { circle(cx,cy,r,c,extra); return; }
-      const common = `fill="${c}" ${extra}`;
-      if (shape === 1) add(`<rect x="${n(cx-r*.9)}" y="${n(cy-r*.9)}" width="${r*1.8}" height="${r*1.8}" ${common}/>`);
-      else if (shape === 2 || shape === 4) {
-        const sign = shape === 2 ? 1 : -1;
-        add(`<polygon points="${n(cx)},${n(cy-sign*r*1.25)} ${n(cx-r*1.15)},${n(cy+sign*r*.8)} ${n(cx+r*1.15)},${n(cy+sign*r*.8)}" ${common}/>`);
-      } else if (shape === 3) add(`<polygon points="${n(cx)},${n(cy-r*1.3)} ${n(cx+r*1.15)},${n(cy)} ${n(cx)},${n(cy+r*1.3)} ${n(cx-r*1.15)},${n(cy)}" ${common}/>`);
-      else if (shape === 5 || shape === 6) {
-        const d = `M${-r*.35},${-r*1.2}h${r*.7}v${r*.85}h${r*.85}v${r*.7}h${-r*.85}v${r*.85}h${-r*.7}v${-r*.85}h${-r*.85}v${-r*.7}h${r*.85}Z`;
-        add(`<path d="${d}" transform="translate(${n(cx)},${n(cy)}) rotate(${shape===6?45:0})" ${common}/>`);
-      } else {
-        const points = Array.from({length:6},(_,j)=>{const a=j*Math.PI/3;return `${n(cx+Math.cos(a)*r*1.1)},${n(cy+Math.sin(a)*r*1.1)}`;}).join(' ');
-        add(`<polygon points="${points}" ${common}/>`);
-      }
-    }
-    const pointEdge = c => C.whiteContrast(c) < 3 ? '#34445A' : '#FFFFFF';
-    const errorbar = (cx,st,c,cap) => { const er = e(st); if (er === null || st.mean === null) return; line(cx,y(st.mean-er),cx,y(st.mean+er),c,1.5); line(cx-cap,y(st.mean-er),cx+cap,y(st.mean-er),c,1.5); line(cx-cap,y(st.mean+er),cx+cap,y(st.mean+er),c,1.5); };
-    function path(points,c,width,opacity) {
-      let d = '', active = false;
-      for (const p of points) { if (p.value === null) { active = false; continue; } d += `${active ? 'L' : 'M'}${n(x(p.x))},${n(y(p.value))} `; active = true; }
-      add(`<path d="${d}" fill="none" stroke="${c}" stroke-width="${width}" stroke-opacity="${opacity}" stroke-linejoin="round"/>`);
-    }
-    function wrappedLabel(label, maxChars) {
-      const chars = Array.from(label), lines = [];
-      while (chars.length && lines.length < 2) lines.push(chars.splice(0,maxChars).join(''));
-      if (chars.length) lines[1] = lines[1].slice(0,-1) + '…';
-      return lines.length ? lines : [''];
-    }
-    add(`<svg xmlns="http://www.w3.org/2000/svg" width="${s.width}mm" height="${s.height}mm" viewBox="0 0 ${n(W)} ${n(H)}" role="img" aria-label="${esc(s.title || (xy ? '시간 변화 그래프' : '그룹 비교 그래프'))}" style="font-family:${esc(s.font)},sans-serif;font-size:${font}px;fill:#263247">`);
-    add(`<title>${esc(s.title || 'FigureLab graph')}</title><desc>${esc(xy ? '개체별 반복 측정값과 시점별 그룹 요약' : '그룹별 독립 관측값과 요약')} · ${esc(s.type === 'box' ? 'Median, IQR, 1.5 IQR whiskers' : 'Mean' + (s.error === 'none' ? '' : ' ± ' + s.error.toUpperCase()))}</desc>`);
-    add(`<rect width="${n(W)}" height="${n(H)}" fill="white"/><defs><clipPath id="plot-clip"><rect x="${n(left)}" y="${n(top)}" width="${n(pw)}" height="${n(ph)}"/></clipPath></defs>`);
-    if (s.title) {
-      const titleLines = wrappedLabel(s.title,Math.max(10,Math.floor((W-45)/(font*.59))));
-      titleLines.forEach((t,i) => text(W/2,font*1.55+i*font*1.1,t,`text-anchor="middle" font-size="${font*1.05}" font-weight="600"`));
-    }
-    const yTicks=C.ticks(ymin,ymax),yLabels=C.axisLabels(yTicks);
-    yTicks.forEach((t,i) => {
-      const py = y(t);
-      if (s.grid && Math.abs(py-(top+ph)) > 1) line(left,py,left+pw,py,'#e7ebf1',.8);
-      line(left-5,py,left,py);
-      text(left-10,py+font*.33,yLabels[i],'text-anchor="end"');
-    });
-    line(left,top,left,top+ph); line(left,top+ph,left+pw,top+ph);
-    if (s.yLabel) text(0,0,s.yLabel,`transform="translate(${font*1.25},${n(top+ph/2)}) rotate(-90)" text-anchor="middle"`);
-    if (xy) {
-      const ts = analysis.xValues.length <= 8 ? analysis.xValues : C.ticks(xmin,xmax,6);
-      const xLabels=C.axisLabels(ts);
-      ts.forEach((t,i) => { const px = x(t); line(px,top+ph,px,top+ph+5); text(px,top+ph+font*1.45,xLabels[i],'text-anchor="middle"'); });
-      if (s.xLabel) text(left+pw/2,top+ph+font*3,s.xLabel,'text-anchor="middle"');
-    } else {
-      const step = pw / groups.length;
-      groups.forEach((g,i) => {
-        const cx = left+step*(i+.5), labels = wrappedLabel(g.name,Math.max(4,Math.floor(step/(font*.55))));
-        labels.forEach((t,j) => text(cx,top+ph+font*(1.55+j*1.05),t,'text-anchor="middle"'));
-        if (s.showN) text(cx,top+ph+font*(1.55+labels.length*1.05),`n = ${g.stats.n}`,`text-anchor="middle" fill="#7b8798" font-size="${font*.82}"`);
-      });
-      if (s.xLabel) text(left+pw/2,H-font*.8,s.xLabel,'text-anchor="middle"');
-    }
-    add('<g clip-path="url(#plot-clip)">');
-    if (xy) {
-      groups.forEach((g,i) => {
-        const c = color(g.name,i);
-        if (s.subjects) g.subjects.forEach(sub => path(sub.points,c,1,.3));
-        if (s.points) g.subjects.forEach(sub => sub.points.forEach(p => { if (p.value !== null) marker(x(p.x),y(p.value),point*.75,c,i,`fill-opacity=".48" stroke="${pointEdge(c)}" stroke-width=".55"`); }));
-        const means = g.times.map(t => ({x:t.x,value:t.stats.mean}));
-        if (s.type === 'line') path(means,c,2.2,1);
-        g.times.forEach(t => { if (t.stats.mean !== null) { errorbar(x(t.x),t.stats,c,5); marker(x(t.x),y(t.stats.mean),point,c,i,`stroke="${pointEdge(c)}" stroke-width=".8"`); } });
-      });
-    } else {
-      const step = pw / groups.length;
-      groups.forEach((g,i) => {
-        const c = color(g.name,i), cx = left+step*(i+.5), st=g.stats, half=Math.min(35,step*.23);
-        if (!st.n) return;
-        if (s.type === 'bar') add(`<rect x="${n(cx-half)}" y="${n(Math.min(y(st.mean),y(0)))}" width="${n(half*2)}" height="${n(Math.abs(y(0)-y(st.mean)))}" fill="${c}" fill-opacity=".2" stroke="${c}" stroke-width="1.5"/>`);
-        if (s.type === 'box') {
-          line(cx,y(st.low),cx,y(st.high),c,1.5); line(cx-half*.65,y(st.low),cx+half*.65,y(st.low),c,1.5); line(cx-half*.65,y(st.high),cx+half*.65,y(st.high),c,1.5);
-          add(`<rect x="${n(cx-half)}" y="${n(y(st.q3))}" width="${n(half*2)}" height="${n(Math.max(0,y(st.q1)-y(st.q3)))}" fill="white" stroke="${c}" stroke-width="1.5"/>`);
-          add(`<rect x="${n(cx-half)}" y="${n(y(st.q3))}" width="${n(half*2)}" height="${n(Math.max(0,y(st.q1)-y(st.q3)))}" fill="${c}" fill-opacity=".18"/>`);
-          line(cx-half,y(st.median),cx+half,y(st.median),c,2);
-        }
-        g.points.forEach(p => {
-          const outside = p.value < st.low || p.value > st.high;
-          if (!s.points && !(s.type === 'box' && outside)) return;
-          const jitter = (((p.row * 17 + i * 7) % 19) / 18 - .5) * half * 1.35;
-          circle(cx+jitter,y(p.value),point,c,`fill-opacity="${s.type === 'points' ? '.9' : '.8'}" stroke="${pointEdge(c)}" stroke-width=".7"`);
-        });
-        if (s.type !== 'box') {
-          errorbar(cx,st,s.type==='points'?'#24324b':c,half*.38);
-          if (s.type==='points') line(cx-half*.75,y(st.mean),cx+half*.75,y(st.mean),'#24324b',2.1);
-        }
-      });
-    }
-    add('</g>');
-    legendRows.forEach((row,r) => {
-      let lx = (W-row.reduce((sum,l)=>sum+l.width,0))/2;
-      const ly = H - (legendRows.length-1-r)*font*1.55 - font*.65;
-      row.forEach(({group:g,width}) => {
-        const c = color(g.name,g.index); line(lx,ly-font*.3,lx+18,ly-font*.3,c,2); marker(lx+9,ly-font*.3,3.5,c,g.index,`stroke="${pointEdge(c)}" stroke-width=".6"`);
-        const max = Math.max(4,Math.floor((width-28)/(font*.5))), label = g.name.length>max ? g.name.slice(0,max-1)+'…' : g.name;
-        text(lx+26,ly,label,`font-size="${font*.85}"`); lx += width;
-      });
-    });
-    add('</svg>');
-    return out.join('');
-  }
   function renderPlot() {
     const analysis = C.analyze(data(),project.mode), s = settings();
     currentAnalysis = analysis;
@@ -317,9 +181,12 @@
     try {
       if (error) throw new Error('데이터 오류를 수정하면 그래프가 표시됩니다.');
       if (!analysis.total) throw new Error('표에 숫자를 입력하거나 데이터를 가져오세요.');
-      plotSvg = draw(analysis);
-      $('plot-container').innerHTML = plotSvg;
-    } catch (e) { $('plot-container').innerHTML = `<div class="empty-plot"><strong>그래프를 표시할 수 없습니다</strong>${esc(e.message)}</div>`; }
+      plotSvg = window.FigurePlot.draw(analysis,s,{mode:project.mode,palette:project.palette});
+      $('plot-container').innerHTML = window.FigurePlot.draw(analysis,s,{mode:project.mode,palette:project.palette,interactive:true});
+      $('format-error').hidden=true;
+    } catch (e) { plotSvg='';$('plot-container').innerHTML = `<div class="empty-plot"><strong>그래프를 표시할 수 없습니다</strong>${esc(e.message)}</div>`; $('format-error').hidden=false;$('format-error').textContent=e.message; }
+    $('figure-canvas').style.width=(s.width*96/25.4)+'px';
+    $('resize-figure').setAttribute('aria-label',`그래프 크기 ${s.width} × ${s.height} mm. 드래그 또는 방향키로 조절`);
     $('export-svg').disabled = !plotSvg; $('export-png').disabled = !plotSvg;
     const desc = s.type === 'box' ? 'Median · IQR · 1.5 × IQR whiskers' : (s.points ? 'Individual values · ' : '') + 'Mean' + (s.error === 'none' ? '' : ` ± ${s.error.toUpperCase()}`);
     $('figure-description').textContent = desc;
@@ -441,14 +308,75 @@
   });
   $('example-button').addEventListener('click',()=>{checkpoint();project.datasets[project.mode]=C.example(project.mode);renderAll();save();status('예제 데이터 불러옴 · 표 밖에서 Ctrl+Z로 복구');});
   $('plot-types').addEventListener('click',e=>{const b=e.target.closest('[data-type]');if(!b)return;checkpoint();settings().type=b.dataset.type;renderControls();renderPlot();save();});
-  for(const [id,name] of Object.entries({'error-type':'error','chart-title':'title','y-label':'yLabel','x-label':'xLabel','y-min':'yMin','y-max':'yMax','font-family':'font'})) {
-    $(id).addEventListener('input',()=>{settings()[name]=$(id).value;updatePlotSoon();});
+  const formatNames={size:'크기·비율','x-axis':'X축','y-axis':'Y축',text:'제목과 글씨',data:'점·선·막대',colors:'색상'};
+  const formatFocus={size:'width-mm','x-axis':'x-label','y-axis':'y-label',text:'chart-title',data:'point-size',colors:'palette-select'};
+  function openFormat(name,focusId) {
+    document.querySelectorAll('[data-format-tab]').forEach(b=>{const on=b.dataset.formatTab===name;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;});
+    document.querySelectorAll('[data-format-panel]').forEach(p=>p.hidden=p.dataset.formatPanel!==name);
+    document.querySelectorAll('[data-open-format]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.openFormat===name)));
+    $('format-heading').textContent=formatNames[name];
+    if(focusId){const input=$(focusId);input?.focus({preventScroll:true});input?.scrollIntoView({block:'nearest',inline:'nearest'});if(input?.type==='text')input.select();}
   }
-  for(const [id,name] of Object.entries({'show-points':'points','show-subjects':'subjects','show-symbols':'symbols','show-grid':'grid','show-n':'showN','zero-baseline':'zero'}))$(id).addEventListener('change',()=>{settings()[name]=$(id).checked;renderPlot();save();});
-  for(const [id,name,min,max] of [['font-size','fontSize',8,24],['point-size','pointSize',2,8],['width-mm','width',80,400],['height-mm','height',60,400],['dpi','dpi',150,600]]) {
-    $(id).addEventListener('input',()=>{const val=Number($(id).value);if(!$(id).value||!Number.isFinite(val)||val<min||val>max){$(id).setCustomValidity(`${min}–${max} 범위로 입력하세요.`);return;}$(id).setCustomValidity('');settings()[name]=val;$('font-size-value').textContent=settings().fontSize+' pt';$('point-size-value').textContent=settings().pointSize;updatePlotSoon();});
-    $(id).addEventListener('change',()=>{if(!$(id).checkValidity()){$(id).reportValidity();$(id).value=settings()[name];$(id).setCustomValidity('');}});
+  document.querySelectorAll('[data-format-tab]').forEach(b=>{
+    b.addEventListener('click',()=>openFormat(b.dataset.formatTab));
+    b.addEventListener('keydown',e=>{const tabs=[...document.querySelectorAll('[data-format-tab]')];let i=tabs.indexOf(b);if(e.key==='ArrowRight')i=(i+1)%tabs.length;else if(e.key==='ArrowLeft')i=(i+tabs.length-1)%tabs.length;else if(e.key==='Home')i=0;else if(e.key==='End')i=tabs.length-1;else return;e.preventDefault();openFormat(tabs[i].dataset.formatTab);tabs[i].focus();});
+  });
+  document.querySelectorAll('[data-open-format]').forEach(b=>b.addEventListener('click',()=>openFormat(b.dataset.openFormat,formatFocus[b.dataset.openFormat])));
+  function editPlotElement(e) {
+    const g=e.target.closest('[data-edit]');if(!g)return;
+    if(e.type==='keydown'&&!['Enter',' '].includes(e.key))return;
+    e.preventDefault();
+    const target={'title':['text','chart-title'],'x-label':['x-axis','x-label'],'y-label':['y-axis','y-label'],'x-axis':['x-axis',project.mode==='xy'?'x-min':'x-tick-angle'],'y-axis':['y-axis','y-min'],legend:['text','legend-size'],data:['data','point-size']}[g.dataset.edit];
+    if(target)openFormat(...target);
   }
+  $('plot-container').addEventListener('click',editPlotElement);
+  $('plot-container').addEventListener('keydown',editPlotElement);
+  function setSize(width,height,source,preserveInput=false) {
+    const s=settings(),ratio=s.width/s.height;
+    if(s.lockAspect&&source==='width')height=width/ratio;
+    if(s.lockAspect&&source==='height')width=height*ratio;
+    if(!Number.isFinite(width)||!Number.isFinite(height)||width<80||width>400||height<60||height>400)return false;
+    s.width=Math.round(width*10)/10;s.height=Math.round(height*10)/10;
+    if(!preserveInput||source!=='width')$('width-mm').value=s.width;
+    if(!preserveInput||source!=='height')$('height-mm').value=s.height;return true;
+  }
+  document.querySelectorAll('[data-setting]').forEach(input=>{
+    const name=input.dataset.setting;
+    input.addEventListener('focusin',checkpoint);
+    input.addEventListener('pointerdown',checkpoint);
+    input.addEventListener('input',()=>{
+      input.setCustomValidity('');
+      const optional=input.hasAttribute('data-optional'),number=input.type==='number'||input.type==='range'||input.hasAttribute('data-number');
+      let value=input.type==='checkbox'?input.checked:input.value;
+      if(number){
+        if(value===''&&optional&&!input.validity.badInput)value='';
+        else if(value===''||!Number.isFinite(Number(value))||!input.checkValidity()||(name.endsWith('Step')&&Number(value)<=0)){input.setCustomValidity('허용 범위의 숫자를 입력하세요. 눈금 간격은 0보다 커야 합니다.');return;}
+        else value=optional?String(value):Number(value);
+      }
+      if(name==='width'||name==='height') {
+        if(!setSize(name==='width'?value:settings().width,name==='height'?value:settings().height,name,true)){input.setCustomValidity('너비 80–400 mm, 높이 60–400 mm 범위로 입력하세요.');return;}
+      }else settings()[name]=value;
+      updateFormatHints();updatePlotSoon();
+    });
+    input.addEventListener('change',()=>{if(!input.checkValidity()){input.reportValidity();input.value=settings()[name];input.setCustomValidity('');}});
+    input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();input.blur();}if(e.key==='Escape'){input.value=settings()[name];input.setCustomValidity('');input.blur();}});
+  });
+  document.querySelectorAll('[data-size]').forEach(b=>b.addEventListener('click',()=>{checkpoint();const [w,h]=b.dataset.size.split(',').map(Number);setSize(w,h);renderPlot();save();}));
+  document.querySelectorAll('[data-auto-axis]').forEach(b=>b.addEventListener('click',()=>{checkpoint();const a=b.dataset.autoAxis;for(const suffix of ['Min','Max','TickStep'])settings()[a+suffix]='';renderControls();renderPlot();save();}));
+  const textColorValue=$('text-color-value');
+  textColorValue.addEventListener('focusin',checkpoint);
+  textColorValue.addEventListener('input',()=>textColorValue.setCustomValidity(''));
+  textColorValue.addEventListener('change',()=>{const c=C.normalizeColor(textColorValue.value);if(!c){textColorValue.setCustomValidity('HEX 3/6자리 또는 rgb(0, 114, 178)을 입력하세요.');textColorValue.reportValidity();return;}settings().textColor=c;textColorValue.value=c;$('text-color').value=c;renderPlot();save();});
+  textColorValue.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();textColorValue.blur();}if(e.key==='Escape'){textColorValue.value=settings().textColor;textColorValue.setCustomValidity('');textColorValue.blur();}});
+  let resizeState=null;
+  const resizeHandle=$('resize-figure');
+  resizeHandle.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();checkpoint();const s=settings(),rect=$('figure-canvas').getBoundingClientRect();resizeState={x:e.clientX,y:e.clientY,width:s.width,height:s.height,scale:s.width/rect.width,id:e.pointerId};resizeHandle.setPointerCapture(e.pointerId);resizeHandle.focus();openFormat('size');});
+  resizeHandle.addEventListener('pointermove',e=>{if(!resizeState)return;const r=resizeState,w=r.width+(e.clientX-r.x)*r.scale,h=r.height+(e.clientY-r.y)*r.scale;let nw=Math.min(400,Math.max(80,w)),nh=Math.min(400,Math.max(60,h));if(settings().lockAspect){const ratio=r.width/r.height;const lo=Math.max(80,60*ratio),hi=Math.min(400,400*ratio);nw=Math.max(lo,Math.min(hi,Math.abs(w-r.width)>Math.abs(h-r.height)?w:h*ratio));nh=nw/ratio;}if(setSize(nw,nh)){renderPlot();save();}});
+  function finishResize(cancel=false){if(!resizeState)return;const r=resizeState;resizeState=null;if(cancel){setSize(r.width,r.height);renderPlot();save();}if(resizeHandle.hasPointerCapture(r.id))resizeHandle.releasePointerCapture(r.id);status(`그래프 크기 ${settings().width} × ${settings().height} mm`);}
+  resizeHandle.addEventListener('pointerup',()=>finishResize());
+  resizeHandle.addEventListener('pointercancel',()=>finishResize(true));
+  resizeHandle.addEventListener('lostpointercapture',()=>finishResize());
+  resizeHandle.addEventListener('keydown',e=>{if(e.key==='Escape'){finishResize(true);return;}if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();checkpoint();const s=settings(),delta=e.shiftKey?10:1,horizontal=e.key==='ArrowLeft'||e.key==='ArrowRight';if(setSize(s.width+(horizontal?(e.key==='ArrowRight'?delta:-delta):0),s.height+(!horizontal?(e.key==='ArrowDown'?delta:-delta):0),horizontal?'width':'height')){renderPlot();save();}});
   function setGroupColor(index,value) {
     const normalized=C.normalizeColor(value),g=currentAnalysis.groups[index];
     if(!normalized||!g)return false;
