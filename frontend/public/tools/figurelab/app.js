@@ -3,7 +3,7 @@
   const C = window.FigureCore, S = window.FigureSheet, $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const key = 'figurelab.project.v1', undoStack = [], redoStack = [];
-  let project = { version: 1, name: 'Untitled experiment', mode: 'column', palette: 'okabe-ito', datasets: { column: C.example('column'), xy: C.example('xy') } };
+  let project = { version: 1, name: 'Untitled experiment', mode: 'column', palette: 'okabe-ito', datasets: { column: C.example('column'), xy: C.example('xy'), grouped:C.example('grouped') } };
   let plotSvg = '', saveTimer, plotTimer, storageIssue = false, currentAnalysis;
   let selection={anchor:{r:0,c:0},end:{r:0,c:0}},selectedCells=[],editState=null,formulaState=null,dragging=false;
   try { const saved = localStorage.getItem(key); if (saved) project = C.validateProject(JSON.parse(saved)); }
@@ -36,7 +36,7 @@
   function renderTable() {
     const d = data();
     if(!d.rows.length)d.rows.push(d.headers.map(()=>''));
-    const xy=project.mode==='xy',groups=S.groups(d,project.mode);
+    const xy=project.mode!=='column',groups=S.groups(d,project.mode);
     let head;
     if(xy){
       const spans=[];
@@ -44,7 +44,7 @@
         const p=S.parts(d.headers[c],c),last=spans[spans.length-1];
         if(last&&last.name===p.group)last.count++;else spans.push({name:p.group,column:c,count:1});
       }
-      head='<tr><th class="corner-cell" rowspan="2"><button data-select-all title="전체 셀 선택" aria-label="전체 셀 선택">#</button></th><th class="x-heading" rowspan="2"><button class="column-code" data-select-col="0">A · X</button><input data-header="0" value="'+esc(d.headers[0])+'" aria-label="X 열 이름" maxlength="70"></th>'+spans.map(g=>`<th colspan="${g.count}" class="group-heading" style="--group-color:${color(g.name,groups.findIndex(a=>a.name===g.name))}"><input data-group="${g.column}" value="${esc(g.name)}" aria-label="${esc(g.name)} 그룹 이름" maxlength="70"></th>`).join('')+'</tr><tr class="subject-headings">'+d.headers.slice(1).map((h,i)=>{const c=i+1,p=S.parts(h,c);return `<th><button class="column-code" data-select-col="${c}">${S.columnName(c)}</button><input data-subject="${c}" value="${esc(p.subject)}" aria-label="${esc(p.group)} 개체 ID" maxlength="70"></th>`;}).join('')+'</tr>';
+      head='<tr><th class="corner-cell" rowspan="2"><button data-select-all title="전체 셀 선택" aria-label="전체 셀 선택">#</button></th><th class="x-heading" rowspan="2"><button class="column-code" data-select-col="0">'+(project.mode==='grouped'?'A · 조건':'A · X')+'</button><input data-header="0" value="'+esc(d.headers[0])+'" aria-label="시간·조건 열 이름" maxlength="70"></th>'+spans.map(g=>`<th colspan="${g.count}" class="group-heading" style="--group-color:${color(g.name,groups.findIndex(a=>a.name===g.name))}"><input data-group="${g.column}" value="${esc(g.name)}" aria-label="${esc(g.name)} 그룹 이름" maxlength="70"></th>`).join('')+'</tr><tr class="subject-headings">'+d.headers.slice(1).map((h,i)=>{const c=i+1,p=S.parts(h,c);return `<th><button class="column-code" data-select-col="${c}">${S.columnName(c)}</button><input data-subject="${c}" value="${esc(p.subject)}" aria-label="${esc(p.group)} 개체 ID" maxlength="70"></th>`;}).join('')+'</tr>';
     }else head='<tr><th class="corner-cell"><button data-select-all title="전체 셀 선택" aria-label="전체 셀 선택">#</button></th>'+d.headers.map((h,c)=>`<th class="group-heading" style="--group-color:${color(h,c)}"><button class="column-code" data-select-col="${c}">${S.columnName(c)}</button><input data-group="${c}" value="${esc(h)}" aria-label="${c+1}열 그룹 이름" maxlength="70"></th>`).join('')+'</tr>';
     $('data-table').innerHTML='<thead>'+head+'</thead><tbody>'+d.rows.map((row,r)=>`<tr><th scope="row"><button data-select-row="${r}" aria-label="${r+1}행 선택">${r+1}</button></th>`+d.headers.map((h,c)=>`<td><input data-row="${r}" data-col="${c}" aria-label="${esc(h)}, ${r+1}행" value="${esc(row[c]||'')}" readonly tabindex="-1" spellcheck="false" autocomplete="off"></td>`).join('')+'</tr>').join('')+'</tbody>';
     $('data-table').classList.toggle('xy-table',xy);
@@ -66,7 +66,7 @@
     $('active-cell').textContent=S.columnName(selection.end.c)+(selection.end.r+1);
     $('cell-value').value=data().rows[selection.end.r]?.[selection.end.c]||'';
     $('selection-size').textContent=`${(a.r1-a.r0+1)*(a.c1-a.c0+1)}개 셀`;
-    $('delete-column').disabled=(project.mode==='xy'&&a.c0===0)||data().headers.length-(a.c1-a.c0+1)<(project.mode==='xy'?2:1);
+    $('delete-column').disabled=(project.mode!=='column'&&a.c0===0)||data().headers.length-(a.c1-a.c0+1)<(project.mode!=='column'?2:1);
     $('add-replicate').disabled=selection.end.c===0;
   }
   function selectCell(r,c,extend=false,focus=true){
@@ -113,17 +113,21 @@
   };
   function renderControls() {
     const s = settings();
-    const types = project.mode === 'xy' ? [['line','꺾은선'],['scatter','산점도']] : [['points','개별 점'],['bar','막대'],['box','Box']];
+    const types = project.mode === 'xy' ? [['line','꺾은선'],['scatter','산점도']] : project.mode === 'grouped' ? [['bar','그룹 막대'],['points','그룹 점']] : [['points','개별 점'],['bar','막대'],['box','Box']];
     $('plot-types').innerHTML = types.map(([type,label]) => `<button class="plot-type ${type === s.type ? 'active' : ''}" data-type="${type}" aria-pressed="${type === s.type}"><svg viewBox="0 0 32 28" stroke-width="1.5" aria-hidden="true">${typeIcons[type]}</svg>${label}</button>`).join('');
+    $('plot-types').style.gridTemplateColumns=`repeat(${types.length},1fr)`;
     document.querySelectorAll('[data-setting]').forEach(input=>{if(input.type==='checkbox')input.checked=s[input.dataset.setting];else input.value=s[input.dataset.setting];input.setCustomValidity('');});
     $('text-color-value').value=s.textColor;
     $('text-color-value').setCustomValidity('');
-    $('subject-control').hidden = project.mode !== 'xy';
+    $('subject-control').hidden = project.mode === 'column';
+    $('subject-control').querySelector('span').textContent=project.mode==='grouped'?'같은 개체의 조건 간 선 연결':'개체별 선 연결';
     $('x-numeric-controls').hidden = project.mode !== 'xy';
     $('x-category-hint').hidden = project.mode === 'xy';
+    $('x-category-hint').textContent=project.mode==='grouped'?'시간·조건 이름은 데이터 표의 첫 열에서 수정합니다. 입력 순서대로 같은 간격에 배치됩니다.':'그룹 이름은 데이터 표의 열 제목에서 수정합니다.';
+    $('group-gap-field').hidden=project.mode!=='grouped';
     $('column-shape-controls').hidden = project.mode === 'xy';
-    $('line-style-field').hidden = project.mode !== 'xy';
-    $('legend-position-field').hidden = project.mode !== 'xy';
+    $('line-style-field').hidden = project.mode === 'column';
+    $('legend-position-field').hidden = project.mode === 'column';
     $('error-type').disabled = s.type === 'box';
     updateFormatHints();
   }
@@ -153,25 +157,27 @@
   }
   function renderAll() {
     clearTimeout(plotTimer);
-    const xy = project.mode === 'xy';
+    const xy = project.mode === 'xy',grouped=project.mode==='grouped';
     $('project-name').value = project.name;
     document.querySelectorAll('.dataset-tab').forEach(b => { const active = b.dataset.mode === project.mode; b.classList.toggle('active', active); b.setAttribute('aria-pressed', active); });
-    $('mode-label').textContent = xy ? 'XY' : 'COLUMN';
-    $('workspace-title').textContent = xy ? '시간 변화' : '그룹 비교';
-    $('data-hint').textContent = xy ? 'X값은 첫 열, 개체별 반복 측정값은 그룹 아래 하위 열에 입력' : '그룹별 독립 관측값을 세로로 입력 · 빈칸은 결측값';
+    $('mode-label').textContent = project.mode.toUpperCase();
+    $('workspace-title').textContent = grouped ? '조건별 그룹 비교' : xy ? '시간 변화' : '그룹 비교';
+    $('data-hint').textContent = grouped ? '첫 열: 시간·조건 이름 · 그룹 아래 하위 열: 마우스별 값 · 각 행을 따로 비교' : xy ? 'X값은 첫 열, 개체별 반복 측정값은 그룹 아래 하위 열에 입력' : '그룹별 독립 관측값을 세로로 입력 · 빈칸은 결측값';
+    $('copy-xy-grouped').hidden=project.mode==='column';
+    $('copy-xy-grouped').textContent=xy?'Grouped로 복사':'XY 표 가져오기';
     $('add-column').textContent = '+ 그룹 추가';
-    $('summary-unit').textContent = xy ? '시점별 유효 개체 수' : '그룹별';
-    $('import-hint').textContent = xy ? '첫 열은 숫자 X값, 나머지 열은 개체별 값입니다. 열 이름은 “Control | C1”처럼 입력하세요.' : '열마다 그룹을 배치하세요. 그룹별 표본 수가 다르면 빈 셀을 그대로 두면 됩니다.';
+    $('summary-unit').textContent = grouped ? '조건 × 그룹별 유효 개체 수' : xy ? '시점별 유효 개체 수' : '그룹별';
+    $('import-hint').textContent = grouped ? '첫 열에는 시간·조건 이름, 나머지 열에는 개체별 값을 입력하세요. 열 이름은 “Control | C1”처럼 그룹과 개체를 |로 구분합니다. 조건은 입력 순서대로 표시됩니다.' : xy ? '첫 열은 숫자 X값, 나머지 열은 개체별 값입니다. 열 이름은 “Control | C1”처럼 입력하세요.' : '열마다 그룹을 배치하세요. 그룹별 표본 수가 다르면 빈 셀을 그대로 두면 됩니다.';
     renderTable(); renderControls(); renderPlot(); renderColors();updateHistoryButtons();
   }
   function summary(analysis) {
-    const rows = project.mode === 'column' ? analysis.groups.map(g => ({ name:g.name, stats:g.stats, index:g.index })) : analysis.groups.flatMap(g => g.times.map(t => ({ name:`${g.name} · ${C.format(t.x)}`, stats:t.stats, index:g.index, group:g.name })));
-    $('summary-table').innerHTML = '<div style="max-height:240px;overflow:auto"><table class="summary-table"><thead><tr><th>' + (project.mode === 'xy' ? 'GROUP · X' : 'GROUP') + '</th><th>N</th><th>MEAN</th><th>SEM</th></tr></thead><tbody>' + rows.map(r => `<tr><td title="${esc(r.name)}"><span class="color-dot" style="background:${esc(color(r.group || r.name,r.index))}"></span>${esc(r.name)}</td><td>${r.stats.n}</td><td>${C.format(r.stats.mean)}</td><td>${C.format(r.stats.sem)}</td></tr>`).join('') + '</tbody></table></div>';
+    const rows = project.mode === 'column' ? analysis.groups.map(g => ({ name:g.name, stats:g.stats, index:g.index })) : analysis.groups.flatMap(g => g.times.map(t => ({ name:`${g.name} · ${project.mode==='grouped'?t.label:C.format(t.x)}`, stats:t.stats, index:g.index, group:g.name })));
+    $('summary-table').innerHTML = '<div style="max-height:240px;overflow:auto"><table class="summary-table"><thead><tr><th>' + (project.mode === 'grouped' ? 'GROUP · 조건' : project.mode === 'xy' ? 'GROUP · X' : 'GROUP') + '</th><th>N</th><th>MEAN</th><th>SEM</th></tr></thead><tbody>' + rows.map(r => `<tr><td title="${esc(r.name)}"><span class="color-dot" style="background:${esc(color(r.group || r.name,r.index))}"></span>${esc(r.name)}</td><td>${r.stats.n}</td><td>${C.format(r.stats.mean)}</td><td>${C.format(r.stats.sem)}</td></tr>`).join('') + '</tbody></table></div>';
   }
   function renderPlot() {
     const analysis = C.analyze(data(),project.mode), s = settings();
     currentAnalysis = analysis;
-    if (project.mode === 'column') $('column-count').textContent = analysis.groups.length; else $('xy-count').textContent = analysis.groups.length;
+    $(project.mode+'-count').textContent=analysis.groups.length;
     const error = analysis.errors.length ? analysis.errors.slice(0,4).join('\n') + (analysis.errors.length>4 ? `\n외 ${analysis.errors.length-4}개 오류` : '') : '';
     $('data-errors').hidden = !error;
     $('data-errors').textContent = error;
@@ -189,9 +195,9 @@
     $('resize-figure').setAttribute('aria-label',`그래프 크기 ${s.width} × ${s.height} mm. 드래그 또는 방향키로 조절`);
     $('export-svg').disabled = !plotSvg; $('export-png').disabled = !plotSvg;
     const desc = s.type === 'box' ? 'Median · IQR · 1.5 × IQR whiskers' : (s.points ? 'Individual values · ' : '') + 'Mean' + (s.error === 'none' ? '' : ` ± ${s.error.toUpperCase()}`);
-    $('figure-description').textContent = desc;
+    $('figure-description').textContent = (project.mode==='grouped'?'Grouped · ':'')+desc;
     $('figure-dimensions').textContent = `${s.width} × ${s.height} mm`;
-    $('figure-note').textContent = s.type === 'box' ? '사분위수는 선형 보간, 수염은 1.5 × IQR 범위 안의 관측값입니다. 이상치는 항상 표시합니다.' : (s.error === 'sem' ? 'SEM은 표본 SD / √n입니다. ' : s.error === 'sd' ? 'SD는 n−1 분모의 표본 표준편차입니다. ' : '그룹 평균을 표시합니다. ') + (s.error !== 'none' ? 'n < 2이면 오차막대를 표시하지 않습니다. ' : '') + (project.mode === 'xy' ? '시점별 유효 개체 수는 왼쪽 요약값에서 확인하세요.' : '빈 셀은 계산에서 제외합니다.');
+    $('figure-note').textContent = s.type === 'box' ? '사분위수는 선형 보간, 수염은 1.5 × IQR 범위 안의 관측값입니다. 이상치는 항상 표시합니다.' : (s.error === 'sem' ? 'SEM은 표본 SD / √n입니다. ' : s.error === 'sd' ? 'SD는 n−1 분모의 표본 표준편차입니다. ' : '그룹 평균을 표시합니다. ') + (s.error !== 'none' ? 'n < 2이면 오차막대를 표시하지 않습니다. ' : '') + (project.mode === 'grouped' ? '조건 × 그룹마다 따로 계산하며 빈 셀은 제외합니다. 개체 연결은 같은 마우스를 반복 측정한 경우에만 켜세요.' : project.mode === 'xy' ? '시점별 유효 개체 수는 아래 요약값에서 확인하세요.' : '빈 셀은 계산에서 제외합니다.');
   }
   function download(blob, filename) {
     const url = URL.createObjectURL(blob), a = document.createElement('a');
@@ -199,8 +205,10 @@
     setTimeout(() => URL.revokeObjectURL(url),3000);
   }
   function filename(suffix) { return (project.name || 'FigureLab').replace(/[<>:"/\\|?*\u0000-\u001f]/g,'_') + '-' + project.mode + suffix; }
-  function changeMode(mode) { finishEdit();project.mode = mode;selection={anchor:{r:0,c:0},end:{r:0,c:0}};renderAll(); save(); status(mode === 'xy' ? '시간 변화 · 그룹 아래 개체별 하위 열에 측정값을 입력하세요' : '그룹 비교 · 열마다 한 그룹의 관측값을 입력하세요'); }
+  function changeMode(mode) { finishEdit();finishFormula();project.mode = mode;selection={anchor:{r:0,c:0},end:{r:0,c:0}};renderAll(); save(); status(mode === 'grouped' ? 'Grouped · 첫 열에 시간·조건, 그룹 아래 하위 열에 개체별 값을 입력하세요' : mode === 'xy' ? '시간 변화 · 그룹 아래 개체별 하위 열에 측정값을 입력하세요' : '그룹 비교 · 열마다 한 그룹의 관측값을 입력하세요'); }
   document.querySelectorAll('.dataset-tab').forEach(b => b.addEventListener('click',() => changeMode(b.dataset.mode)));
+  $('copy-xy-grouped').addEventListener('click',()=>{finishEdit();finishFormula();$('copy-grouped-dialog').showModal();});
+  $('apply-copy-grouped').addEventListener('click',()=>{finishEdit();finishFormula();checkpoint();project.datasets.grouped=C.groupedFromXY(project.datasets.xy);project.mode='grouped';selection={anchor:{r:0,c:0},end:{r:0,c:0}};renderAll();save();$('copy-grouped-dialog').close();status('XY 데이터를 Grouped에 복사했습니다. 원본 XY 표는 유지되며 실행 취소로 복구할 수 있습니다.');});
   $('project-name').addEventListener('input',e => { project.name = e.target.value; save(); });
   $('data-table').addEventListener('pointerdown',e=>{
     const t=e.target;if(t.dataset.row===undefined||e.button>0)return;
@@ -251,7 +259,7 @@
       if(t.matches('thead input')&&e.key==='Enter'){e.preventDefault();t.blur();selectCell(selection.end.r,selection.end.c);}
       if(t.matches('thead input')&&e.key==='Escape'){
         e.preventDefault();
-        if(t.dataset.group!==undefined){const c=Number(t.dataset.group);t.value=project.mode==='xy'?S.parts(data().headers[c],c).group:data().headers[c];}
+        if(t.dataset.group!==undefined){const c=Number(t.dataset.group);t.value=project.mode!=='column'?S.parts(data().headers[c],c).group:data().headers[c];}
         else if(t.dataset.subject!==undefined){const c=Number(t.dataset.subject);t.value=S.parts(data().headers[c],c).subject;}
         else t.value=data().headers[0];t.blur();
       }
@@ -292,7 +300,7 @@
   $('cell-value').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();finishFormula();$('cell-value').blur();selectCell(selection.end.r,selection.end.c);}if(e.key==='Escape'){e.preventDefault();finishFormula(true);}});
   $('undo-button').addEventListener('click',()=>history());$('redo-button').addEventListener('click',()=>history(true));
   $('add-row').addEventListener('click',()=>{finishEdit();try{const r=range().r1;applySheet(S.insertRow(data(),r),'선택 행 아래에 빈 행 삽입');selectCell(r+1,selection.end.c);}catch(error){sheetError(error);}});
-  $('add-column').addEventListener('click',()=>{$('new-group-name').value=S.uniqueGroup(data(),project.mode);$('add-group-replicates-field').hidden=project.mode!=='xy';$('add-group-error').textContent='';$('add-group-dialog').showModal();});
+  $('add-column').addEventListener('click',()=>{$('new-group-name').value=S.uniqueGroup(data(),project.mode);$('add-group-replicates-field').hidden=project.mode==='column';$('add-group-error').textContent='';$('add-group-dialog').showModal();});
   $('apply-add-group').addEventListener('click',()=>{
     try{const c=data().headers.length;applySheet(S.addGroup(data(),project.mode,$('new-group-name').value,Number($('new-group-replicates').value)),'그룹 추가');$('add-group-dialog').close();selectCell(0,c);}
     catch(error){$('add-group-error').textContent=error.message;}
@@ -300,8 +308,8 @@
   $('add-replicate').addEventListener('click',()=>{try{const next=S.addReplicate(data(),selection.end.c);applySheet(next.data,'선택 그룹에 개체 열 추가');selectCell(selection.end.r,next.column);}catch(error){sheetError(error);}});
   $('delete-row').addEventListener('click',()=>{finishEdit();try{applySheet(S.deleteRows(data(),range()),'선택 행 삭제 · 실행 취소 가능');}catch(error){sheetError(error);}});
   $('delete-column').addEventListener('click',()=>{finishEdit();try{applySheet(S.deleteColumns(data(),project.mode,range()),'선택 열 삭제 · 실행 취소 가능');}catch(error){sheetError(error);}});
-  $('new-table-button').addEventListener('click',()=>{$('new-table-mode').value=project.mode;$('new-replicates-field').hidden=project.mode!=='xy';$('new-table-error').textContent='';$('new-table-dialog').showModal();});
-  $('new-table-mode').addEventListener('change',()=>{$('new-replicates-field').hidden=$('new-table-mode').value!=='xy';});
+  $('new-table-button').addEventListener('click',()=>{$('new-table-mode').value=project.mode;$('new-replicates-field').hidden=project.mode==='column';$('new-table-error').textContent='';$('new-table-dialog').showModal();});
+  $('new-table-mode').addEventListener('change',()=>{$('new-replicates-field').hidden=$('new-table-mode').value==='column';});
   $('create-table').addEventListener('click',()=>{
     try{const mode=$('new-table-mode').value,next=S.create(mode,Number($('new-table-groups').value),mode==='column'?1:Number($('new-table-replicates').value),Number($('new-table-rows').value),C.defaults(mode));checkpoint();project.mode=mode;project.datasets[mode]=next;selection={anchor:{r:0,c:0},end:{r:0,c:0}};renderAll();save();$('new-table-dialog').close();selectCell(0,0);status('빈 데이터 표 생성 · 이전 표는 실행 취소로 복구 가능');}
     catch(error){$('new-table-error').textContent=error.message;}
@@ -392,7 +400,7 @@
     }
     renderColors();status('그룹 색상 적용 · '+C.normalizeColor(input.value));
   }
-  $('palette-select').addEventListener('change',()=>{checkpoint();project.palette=$('palette-select').value;renderPlot();renderColors();save();status(C.getPalette(project.palette).name+' 적용 · 두 탭 공통, 직접 지정한 색상 유지');});
+  $('palette-select').addEventListener('change',()=>{checkpoint();project.palette=$('palette-select').value;renderPlot();renderColors();save();status(C.getPalette(project.palette).name+' 적용 · 모든 탭 공통, 직접 지정한 색상 유지');});
   $('palette-help-button').addEventListener('click',()=>$('palette-dialog').showModal());
   $('reset-colors').addEventListener('click',()=>{checkpoint();settings().colors=Object.create(null);renderPlot();renderColors();save();status('현재 탭의 직접 지정 색상을 테마 색상으로 복원했습니다.');});
   $('group-colors').addEventListener('focusin',e=>{if(e.target.matches('input'))checkpoint();});
@@ -424,9 +432,9 @@
       const rows=C.parseDelimited($('import-text').value);if(!rows.length||rows.every(r=>r.every(v=>!v.trim())))throw new Error('먼저 데이터를 입력하세요.');
       const width=Math.max(...rows.map(r=>r.length));if(width>100||rows.length>5001)throw new Error('최대 100열, 5,000행을 지원합니다.');
       let headers;
-      if($('first-row-header').checked){const h=rows.shift();headers=Array.from({length:width},(_,i)=>h[i]||((project.mode==='xy'&&i===0)?'Time':`Group ${i+1}`));}
-      else headers=Array.from({length:width},(_,i)=>(project.mode==='xy'&&i===0)?'Time':`Group ${i+1}`);
-      if(project.mode==='xy'&&width<2)throw new Error('시간 변화 데이터에는 X 열과 측정값 열이 필요합니다.');
+      if($('first-row-header').checked){const h=rows.shift();headers=Array.from({length:width},(_,i)=>h[i]||((project.mode!=='column'&&i===0)?(project.mode==='grouped'?'시간 / 조건':'Time'):`Group ${i+1}`));}
+      else headers=Array.from({length:width},(_,i)=>(project.mode!=='column'&&i===0)?(project.mode==='grouped'?'시간 / 조건':'Time'):`Group ${i+1}`);
+      if(project.mode!=='column'&&width<2)throw new Error('시간·조건 열과 측정값 열이 필요합니다.');
       if(rows.length>5000)throw new Error('최대 5,000행을 지원합니다.');
       if(headers.some(h=>h.length>160))throw new Error('열 이름은 160자 이내로 입력하세요.');
       checkpoint();data().headers=headers;data().rows=rows.map(r=>headers.map((_,i)=>r[i]||''));renderAll();save();$('import-dialog').close();status(`${rows.length}행 × ${width}열 가져오기 완료`);

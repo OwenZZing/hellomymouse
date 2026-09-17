@@ -17,9 +17,9 @@
   function validName(name){const s=String(name).trim();if(!s||s.includes('|')||s.length>70)throw new Error('이름은 | 없이 1–70자로 입력하세요.');return s;}
   function uniqueGroup(d,mode){const names=new Set(groups(d,mode).map(g=>g.name));let i=0;while(names.has(`Group ${columnName(i)}`))i++;return `Group ${columnName(i)}`;}
   function create(mode,count,replicates,rowCount,settings){
-    if(!['column','xy'].includes(mode)||![count,replicates,rowCount].every(Number.isInteger)||count<1||replicates<1||rowCount<1||rowCount>maxRows)throw new Error('그룹 수, 반복 수, 행 수를 올바른 정수로 입력하세요.');
-    const width=mode==='xy'?1+count*replicates:count;if(width>maxCols)throw new Error('최대 100열까지 만들 수 있습니다.');
-    const headers=mode==='xy'?['Time']:[];
+    if(!['column','xy','grouped'].includes(mode)||![count,replicates,rowCount].every(Number.isInteger)||count<1||replicates<1||rowCount<1||rowCount>maxRows)throw new Error('그룹 수, 반복 수, 행 수를 올바른 정수로 입력하세요.');
+    const width=mode!=='column'?1+count*replicates:count;if(width>maxCols)throw new Error('최대 100열까지 만들 수 있습니다.');
+    const headers=mode==='column'?[]:[mode==='grouped'?'시간 / 조건':'Time'];
     for(let g=0;g<count;g++)if(mode==='column')headers.push(`Group ${columnName(g)}`);else for(let s=1;s<=replicates;s++)headers.push(`Group ${columnName(g)} | ${s}`);
     return {headers,rows:Array.from({length:rowCount},()=>headers.map(()=>'')),settings};
   }
@@ -30,7 +30,7 @@
     out.rows.forEach(r=>{for(let i=0;i<count;i++)r.push('');});return out;
   }
   function addReplicate(d,column){
-    if(column<1)throw new Error('개체를 추가할 그룹의 Y 셀을 먼저 선택하세요.');
+    if(column<1)throw new Error('개체를 추가할 그룹의 측정값 셀을 먼저 선택하세요.');
     if(d.headers.length>=maxCols)throw new Error('최대 100열까지 지원합니다.');
     const group=parts(d.headers[column],column).group,columns=groups(d,'xy').find(g=>g.name===group).columns;
     const ids=new Set(columns.map(c=>parts(d.headers[c],c).subject));let id=1;while(ids.has(String(id)))id++;
@@ -54,7 +54,7 @@
     if(fill)width=range.c1-range.c0+1;
     if(range.r0+height>maxRows||range.c0+width>maxCols)throw new Error('붙여넣기 범위는 최대 5,000행 × 100열입니다.');
     const out=clone(d);
-    while(out.headers.length<range.c0+width){const name=uniqueGroup(out,mode);out.headers.push(mode==='xy'?`${name} | 1`:name);out.rows.forEach(r=>r.push(''));}
+    while(out.headers.length<range.c0+width){const name=uniqueGroup(out,mode);out.headers.push(mode!=='column'?`${name} | 1`:name);out.rows.forEach(r=>r.push(''));}
     while(out.rows.length<range.r0+height)out.rows.push(out.headers.map(()=>''));
     for(let r=0;r<height;r++)for(let c=0;c<width;c++)out.rows[range.r0+r][range.c0+c]=fill?matrix[0][0]:(matrix[r][c]??'');
     return {data:out,range:{r0:range.r0,c0:range.c0,r1:range.r0+height-1,c1:range.c0+width-1}};
@@ -64,8 +64,8 @@
   function insertRow(d,after){if(d.rows.length>=maxRows)throw new Error('최대 5,000행입니다.');const out=clone(d);out.rows.splice(after+1,0,d.headers.map(()=>''));return out;}
   function deleteRows(d,range){const out=clone(d);out.rows.splice(range.r0,range.r1-range.r0+1);if(!out.rows.length)out.rows.push(out.headers.map(()=>''));return out;}
   function deleteColumns(d,mode,range){
-    if(mode==='xy'&&range.c0===0)throw new Error('X 열은 삭제할 수 없습니다. Y 열만 선택하세요.');
-    if(d.headers.length-(range.c1-range.c0+1)<(mode==='xy'?2:1))throw new Error('측정값 열을 하나 이상 남겨야 합니다.');
+    if(mode!=='column'&&range.c0===0)throw new Error('시간·조건 열은 삭제할 수 없습니다. 측정값 열만 선택하세요.');
+    if(d.headers.length-(range.c1-range.c0+1)<(mode!=='column'?2:1))throw new Error('측정값 열을 하나 이상 남겨야 합니다.');
     const out=clone(d);out.headers.splice(range.c0,range.c1-range.c0+1);out.rows.forEach(r=>r.splice(range.c0,range.c1-range.c0+1));return out;
   }
   const api={columnName,parts,groups,bounds,uniqueGroup,create,addGroup,addReplicate,renameGroup,renameSubject,paste,clear,copy,insertRow,deleteRows,deleteColumns};

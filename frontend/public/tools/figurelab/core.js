@@ -79,6 +79,7 @@
   function analyze(dataset, mode) {
     const errors = [], { headers, rows } = dataset;
     const numbers = rows.map((row, r) => headers.map((h, c) => {
+      if (mode === 'grouped' && c === 0) return String(row[c] ?? '').trim();
       try { return numeric(row[c]); }
       catch (e) { errors.push(`${r + 1}행, ${h || c + 1}열: ${e.message}`); return null; }
     }));
@@ -94,7 +95,7 @@
       if (groups.some(g => g.stats.mean !== null && (!Number.isFinite(g.stats.mean) || (g.stats.sd !== null && !Number.isFinite(g.stats.sd))))) errors.push('수치 범위가 너무 큽니다. 단위를 조정하세요.');
       return { groups, errors, total: groups.reduce((s, g) => s + g.stats.n, 0) };
     }
-    if (headers.length < 2) errors.push('X 열과 하나 이상의 측정값 열이 필요합니다.');
+    if (headers.length < 2) errors.push('시간·조건 열과 하나 이상의 측정값 열이 필요합니다.');
     const groups = [], groupMap = new Map(), seenSubjects = new Set(), seenX = new Set(), timeRows = [];
     for (let c = 1; c < headers.length; c++) {
       const split = headers[c].split('|'), name = split[0].trim() || `Group ${c}`, subject = split.slice(1).join('|').trim() || headers[c].trim() || `Subject ${c}`;
@@ -105,40 +106,50 @@
       groupMap.get(name).subjects.push({ id: subject, column: c, points: [] });
     }
     numbers.forEach((row, r) => {
+      if (mode === 'grouped') {
+        if (!row[0]) { if (row.slice(1).some(v => v !== null)) errors.push(`${r + 1}행: 측정값에 대응하는 시간·조건 이름이 필요합니다.`); return; }
+        timeRows.push({ x:timeRows.length, label:row[0], row, r });
+        return;
+      }
       if (row[0] === null) { if (row.slice(1).some(v => v !== null)) errors.push(`${r + 1}행: 측정값에 대응하는 X값이 필요합니다.`); return; }
       if (seenX.has(row[0])) errors.push(`${r + 1}행: X값 ${row[0]}이 중복됩니다. 개체별 반복값은 같은 행에 입력하세요.`);
       seenX.add(row[0]); timeRows.push({ x: row[0], row, r });
     });
-    timeRows.sort((a, b) => a.x - b.x);
+    if (mode === 'xy') timeRows.sort((a, b) => a.x - b.x);
     for (const group of groups) {
       for (const t of timeRows) {
         const vals = group.subjects.map(s => t.row[s.column]);
         const stats = summarize(vals);
         if (stats.mean !== null && (!Number.isFinite(stats.mean) || (stats.sd !== null && !Number.isFinite(stats.sd)))) errors.push('수치 범위가 너무 큽니다. 단위를 조정하세요.');
-        group.times.push({ x: t.x, stats });
+        group.times.push({ x: t.x, label: t.label, row: t.r, stats });
         group.subjects.forEach(s => s.points.push({ x: t.x, value: t.row[s.column], row: t.r }));
       }
     }
-    return { groups, errors, xValues: timeRows.map(t => t.x), total: groups.reduce((sum, g) => sum + g.times.reduce((s, t) => s + t.stats.n, 0), 0) };
+    return { groups, errors, xValues: timeRows.map(t => t.x), categories:mode === 'grouped' ? timeRows.map(t => ({x:t.x,label:t.label,row:t.r})) : undefined, total: groups.reduce((sum, g) => sum + g.times.reduce((s, t) => s + t.stats.n, 0), 0) };
   }
   function defaults(mode) {
-    return { type: mode === 'xy' ? 'line' : 'points', error: 'sem', points: true, subjects: false, symbols: true, grid: false, xGrid: false, showN: true, title: mode === 'xy' ? 'Response over time' : 'Group comparison', xLabel: mode === 'xy' ? 'Time (min)' : '', yLabel: 'Response (a.u.)', yMin: '', yMax: '', xMin: '', xMax: '', xTickStep: '', yTickStep: '', xScale: 'linear', yScale: 'linear', xReverse: false, yReverse: false, showX: true, showY: true, tickDirection: 'out', axisFrame: 'left-bottom', xTickAngle: 0, zero: true, font: 'Arial', fontSize: 13, titleSize: 13.65, axisLabelSize: 13, tickLabelSize: 13, legendSize: 11.05, titleBold: true, textItalic: false, textColor: '#263247', pointSize: 4, pointShape: 'auto', lineWidth: 1.65, axisWidth: .9, errorWidth: 1.1, lineStyle: 'solid', barWidth: 46, fillOpacity: 20, jitter: 100, legendPosition: 'bottom', width: 180, height: 135, lockAspect: false, dpi: 300, colors: {} };
+    return { type: mode === 'xy' ? 'line' : mode === 'grouped' ? 'bar' : 'points', error: 'sem', points: true, subjects: false, symbols: true, grid: false, xGrid: false, showN: true, title: mode === 'xy' ? 'Response over time' : mode === 'grouped' ? 'Grouped comparison' : 'Group comparison', xLabel: mode === 'xy' ? 'Time (min)' : mode === 'grouped' ? '시간 / 조건' : '', yLabel: 'Response (a.u.)', yMin: '', yMax: '', xMin: '', xMax: '', xTickStep: '', yTickStep: '', xScale: 'linear', yScale: 'linear', xReverse: false, yReverse: false, showX: true, showY: true, tickDirection: 'out', axisFrame: 'left-bottom', xTickAngle: 0, zero: true, font: 'Arial', fontSize: 13, titleSize: 13.65, axisLabelSize: 13, tickLabelSize: 13, legendSize: 11.05, titleBold: true, textItalic: false, textColor: '#263247', pointSize: 4, pointShape: 'auto', lineWidth: 1.65, axisWidth: .9, errorWidth: 1.1, lineStyle: 'solid', barWidth: mode === 'grouped' ? 75 : 46, groupGap: 25, fillOpacity: 20, jitter: 100, legendPosition: 'bottom', width: 180, height: 135, lockAspect: false, dpi: 300, colors: {} };
   }
   function example(mode) {
+    if (mode === 'grouped') return { headers:['시간 / 조건','Control | C1','Control | C2','Control | C3','Treatment | T1','Treatment | T2','Treatment | T3'], rows:[['0분','11','13','12','12','10','13'],['5분','15','14','17','21','23','19'],['10분','19','21','18','35','32','38']], settings:defaults(mode) };
     if (mode === 'xy') return { headers: ['Time', 'Control | C1', 'Control | C2', 'Control | C3', 'Treatment | T1', 'Treatment | T2', 'Treatment | T3'], rows: [['0','11','13','12','12','10','13'],['5','15','14','17','21','23','19'],['10','19','21','18','35','32','38'],['15','23','20','25','46','42','48'],['20','24','27','22','51','56','49'],['30','28','25','30','62','57','65'] ], settings: defaults(mode) };
     return { headers: ['Control', 'Treatment A', 'Treatment B'], rows: [['12.4','20.1','29.2'],['15.2','23.5','32.8'],['11.8','19.8','26.7'],['14.3','25.4','35.1'],['16.1','22.2','30.4'],['13.7','18.6','33.6'],['10.9','24.1','28.3'],['14.8','21.7','31.9'],['','',''],['','','']], settings: defaults(mode) };
   }
+  function groupedFromXY(dataset) {
+    const s=dataset.settings;
+    return {headers:dataset.headers.slice(),rows:dataset.rows.map(r=>r.slice()),settings:{...s,type:'bar',subjects:false,xMin:'',xMax:'',xTickStep:'',xScale:'linear',xReverse:false,yMin:'',yMax:'',yScale:'linear',zero:true,barWidth:75,groupGap:25,colors:Object.assign(Object.create(null),s.colors)}};
+  }
   function validateProject(raw) {
     if (!raw || raw.version !== 1 || !raw.datasets) throw new Error('FigureLab 프로젝트 파일이 아닙니다.');
-    const p = { version: 1, name: String(raw.name || 'Untitled experiment').slice(0, 100), mode: raw.mode === 'xy' ? 'xy' : 'column', palette: Object.prototype.hasOwnProperty.call(palettes,raw.palette) ? raw.palette : 'okabe-ito', datasets: {} };
-    for (const mode of ['column', 'xy']) {
-      const d = raw.datasets[mode];
+    const p = { version: 1, name: String(raw.name || 'Untitled experiment').slice(0, 100), mode: ['column','xy','grouped'].includes(raw.mode) ? raw.mode : 'column', palette: Object.prototype.hasOwnProperty.call(palettes,raw.palette) ? raw.palette : 'okabe-ito', datasets: {} };
+    for (const mode of ['column', 'xy','grouped']) {
+      const d = mode === 'grouped' && raw.datasets.grouped === undefined ? example('grouped') : raw.datasets[mode];
       if (!d || !Array.isArray(d.headers) || !d.headers.length || d.headers.length > 100 || !Array.isArray(d.rows) || d.rows.length > 5000) throw new Error('데이터 구조가 올바르지 않습니다. 최대 100열, 5,000행을 지원합니다.');
       if (d.headers.some(h => typeof h !== 'string' || h.length > 160) || d.rows.some(r => !Array.isArray(r) || r.length > d.headers.length || r.some(v => v !== null && !['number','string'].includes(typeof v)))) throw new Error('열 이름 또는 셀 형식이 올바르지 않습니다.');
       const s = defaults(mode), saved = d.settings || {};
       for (const key of ['title','xLabel','yLabel']) if (typeof saved[key] === 'string') s[key] = saved[key].slice(0, 160);
       for (const key of ['points','subjects','symbols','grid','xGrid','showN','zero','xReverse','yReverse','showX','showY','titleBold','textItalic','lockAspect']) if (typeof saved[key] === 'boolean') s[key] = saved[key];
-      if ((mode === 'column' ? ['points','bar','box'] : ['line','scatter']).includes(saved.type)) s.type = saved.type;
+      if ((mode === 'column' ? ['points','bar','box'] : mode === 'grouped' ? ['bar','points'] : ['line','scatter']).includes(saved.type)) s.type = saved.type;
       if (['sem','sd','none'].includes(saved.error)) s.error = saved.error;
       if (['Arial','Helvetica','Georgia','Times New Roman','Verdana','Noto Sans KR'].includes(saved.font)) s.font = saved.font;
       for (const key of ['yMin','yMax','xMin','xMax','xTickStep','yTickStep']) {
@@ -146,7 +157,7 @@
         if (v === '') s[key] = '';
         else if ((typeof v === 'string' || typeof v === 'number') && String(v).trim() && Number.isFinite(Number(v)) && (!key.endsWith('Step') || Number(v) > 0)) s[key] = String(v);
       }
-      for (const [key, lo, hi] of [['width',80,400],['height',60,400],['fontSize',6,48],['pointSize',1,16],['titleSize',6,48],['axisLabelSize',6,36],['tickLabelSize',6,32],['legendSize',6,32],['lineWidth',.25,8],['axisWidth',.25,5],['errorWidth',.25,5],['barWidth',10,90],['fillOpacity',0,100],['jitter',0,100],['xTickAngle',-90,90]]) if (Number.isFinite(saved[key])) s[key] = Math.min(hi, Math.max(lo, saved[key]));
+      for (const [key, lo, hi] of [['width',80,400],['height',60,400],['fontSize',6,48],['pointSize',1,16],['titleSize',6,48],['axisLabelSize',6,36],['tickLabelSize',6,32],['legendSize',6,32],['lineWidth',.25,8],['axisWidth',.25,5],['errorWidth',.25,5],['barWidth',10,90],['groupGap',5,80],['fillOpacity',0,100],['jitter',0,100],['xTickAngle',-90,90]]) if (Number.isFinite(saved[key])) s[key] = Math.min(hi, Math.max(lo, saved[key]));
       for (const [key,factor] of [['titleSize',1.05],['axisLabelSize',1],['tickLabelSize',1],['legendSize',.85]]) if (!Number.isFinite(saved[key])) s[key] = s.fontSize * factor;
       for (const [key,values] of Object.entries({xScale:['linear','log'],yScale:['linear','log'],pointShape:['auto','circle','square','triangle','diamond','cross'],lineStyle:['solid','dash','dot'],tickDirection:['out','in','none'],axisFrame:['left-bottom','box','none'],legendPosition:['bottom','top','right']})) if (values.includes(saved[key])) s[key] = saved[key];
       s.textColor = normalizeColor(saved.textColor) || s.textColor;
@@ -216,7 +227,7 @@
       return String(Number(value.toPrecision(precision)));
     });
   }
-  const api = { palette, palettes, getPalette, normalizeColor, groupColor, whiteContrast, numeric, quantile, summarize, parseDelimited, analyze, defaults, example, validateProject, format, axisRange, axisSpec, ticks, axisLabels };
+  const api = { palette, palettes, getPalette, normalizeColor, groupColor, whiteContrast, numeric, quantile, summarize, parseDelimited, analyze, defaults, example, groupedFromXY, validateProject, format, axisRange, axisSpec, ticks, axisLabels };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.FigureCore = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
