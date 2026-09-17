@@ -1,5 +1,19 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  async redirects() {
+    return [
+      {
+        source: "/tools/figurelab",
+        destination: "/tools/figurelab/index.html",
+        permanent: false,
+      },
+      {
+        source: "/en/tools/figurelab",
+        destination: "/tools/figurelab/index.html",
+        permanent: false,
+      },
+    ];
+  },
   async rewrites() {
     return [
       {

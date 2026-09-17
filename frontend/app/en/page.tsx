@@ -76,11 +76,12 @@ const tools = [
     status: "live",
   },
   {
-    slug: null,
-    name: "Coming Soon",
-    description: "More tools in the works.",
-    tags: [],
-    status: "soon",
+    slug: "figurelab",
+    name: "FigureLab",
+    description:
+      "Edit data tables and create group-comparison and time-course figures with scientific color palettes and SVG/PNG export. Data stays in your browser. Beta with a Korean interface; statistical tests are not included yet.",
+    tags: ["Scientific figures", "SVG / PNG", "Korean UI"],
+    status: "beta",
   },
 ];
 
@@ -102,6 +103,7 @@ function commitToolName(commit: Commit) {
   const paths = commit.files?.map((file) => file.filename).join(" ") ?? "";
   const message = commit.commit.message.toLowerCase();
   const source = `${paths} ${message}`;
+  if (source.includes("figurelab")) return "FigureLab";
   if (source.includes("surgery-trainer") || source.includes("stereotaxic") || source.includes("surgery trainer")) {
     return "Mouse Stereotaxic Trainer";
   }
@@ -292,7 +294,10 @@ export default function HomeEN() {
             tool.slug ? (
               <Link
                 key={i}
-                href={`/en/tools/${tool.slug}`}
+                href={tool.slug === "figurelab" ? "/tools/figurelab/index.html" : `/en/tools/${tool.slug}`}
+                target={tool.slug === "figurelab" ? "_blank" : undefined}
+                rel={tool.slug === "figurelab" ? "noopener noreferrer" : undefined}
+                prefetch={tool.slug === "figurelab" ? false : undefined}
                 className={`group block p-6 rounded-xl border transition-all duration-200 ${
                   tool.status === "live"
                     ? "border-zinc-800 bg-zinc-900/50 hover:border-violet-500/50 hover:bg-zinc-900"
@@ -310,7 +315,7 @@ export default function HomeEN() {
                         : "bg-amber-500/10 text-amber-400 border-amber-500/20"
                     }`}
                   >
-                    {tool.status === "live" ? "live" : "under construction"}
+                    {tool.status === "live" ? "live" : tool.status === "beta" ? "beta" : "under construction"}
                   </span>
                 </div>
                 <p className="text-zinc-400 text-sm leading-relaxed mb-4">{tool.description}</p>

@@ -82,11 +82,12 @@ const tools = [
     status: "live",
   },
   {
-    slug: null,
-    name: "Coming Soon",
-    description: "다음 프로젝트를 준비 중입니다.",
-    tags: [],
-    status: "soon",
+    slug: "figurelab",
+    name: "FigureLab",
+    description:
+      "데이터 표를 편집하고 그룹 비교·시간 변화 그래프를 만듭니다. 논문용 색상 팔레트와 SVG/PNG 출력을 지원하며, 데이터는 브라우저 안에서 처리합니다. 통계 검정은 아직 포함하지 않은 베타 버전입니다.",
+    tags: ["그룹 비교 · 시간 변화", "SVG / PNG", "로컬 데이터 처리"],
+    status: "beta",
   },
 ];
 
@@ -110,6 +111,7 @@ function commitToolName(commit: Commit) {
   const paths = commit.files?.map((file) => file.filename).join(" ") ?? "";
   const message = commit.commit.message.toLowerCase();
   const source = `${paths} ${message}`;
+  if (source.includes("figurelab")) return "FigureLab";
   if (source.includes("surgery-trainer") || source.includes("stereotaxic") || source.includes("surgery trainer")) {
     return "Mouse Stereotaxic Trainer";
   }
@@ -320,7 +322,10 @@ export default function Home() {
             tool.slug ? (
               <Link
                 key={i}
-                href={`/tools/${tool.slug}`}
+                href={tool.slug === "figurelab" ? "/tools/figurelab/index.html" : `/tools/${tool.slug}`}
+                target={tool.slug === "figurelab" ? "_blank" : undefined}
+                rel={tool.slug === "figurelab" ? "noopener noreferrer" : undefined}
+                prefetch={tool.slug === "figurelab" ? false : undefined}
                 className={`group block p-6 rounded-xl border transition-all duration-200 ${
                   tool.status === "live"
                     ? "border-zinc-800 bg-zinc-900/50 hover:border-violet-500/50 hover:bg-zinc-900"
@@ -338,7 +343,7 @@ export default function Home() {
                         : "bg-amber-500/10 text-amber-400 border-amber-500/20"
                     }`}
                   >
-                    {tool.status === "live" ? "live" : "공사중"}
+                    {tool.status === "live" ? "live" : tool.status === "beta" ? "beta" : "공사중"}
                   </span>
                 </div>
                 <p className="text-zinc-400 text-sm leading-relaxed mb-4">
