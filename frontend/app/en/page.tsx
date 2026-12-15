@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import BrainInSquares from "../BrainInSquares";
 import { useEffect, useState } from "react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
@@ -250,7 +251,7 @@ export default function HomeEN() {
             한국어
           </Link>
         </div>
-        <h1 className="text-5xl font-bold text-zinc-100 mb-1 tracking-tight">Hellomymouse</h1>
+        <h1 className="text-[min(11vw,3rem)] leading-none font-bold text-zinc-100 mb-1 tracking-tight">Hellomymouse</h1>
         <p className="text-xl text-zinc-400 mb-2">Kyungri Kim · Ph.D. in Neuroscience</p>
         <p className="text-zinc-500 max-w-xl leading-relaxed">
           A place for tools I build while doing research.
@@ -260,14 +261,14 @@ export default function HomeEN() {
           Ruptis Claustris, Scientia Omnibus
           <span className="text-amber-500 not-italic ml-2">— Breaking walls, knowledge for all</span>
         </p>
-        <div className="flex gap-4 mt-2">
+        <div className="mt-2 flex flex-col gap-1 min-[360px]:flex-row min-[360px]:gap-4">
           <a
             href="mailto:kby930@gmail.com"
             className="text-sm text-zinc-500 hover:text-violet-400 transition-colors font-mono"
           >
             kby930@gmail.com
           </a>
-          <span className="text-zinc-700">·</span>
+          <span className="hidden text-zinc-700 min-[360px]:inline">·</span>
           <a
             href="https://www.threads.net/@hellmomymouse"
             target="_blank"
@@ -348,6 +349,8 @@ export default function HomeEN() {
           )}
         </div>
       </section>
+
+      <BrainInSquares locale="en" />
 
       <footer className="mt-6 pt-4 border-t border-zinc-800">
         <p className="text-zinc-600 text-sm font-mono">

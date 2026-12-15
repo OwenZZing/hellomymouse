@@ -1,0 +1,33 @@
+export default function BrainInSquares({ locale }: { locale: "ko" | "en" }) {
+  const ko = locale === "ko";
+  return (
+    <a
+      href="https://www.amazon.com/dp/B0HVC47CG8"
+      target="_blank"
+      rel="noopener noreferrer"
+      className="group mt-6 flex items-center gap-4 rounded-xl border border-rose-300/15 bg-rose-300/5 p-4 transition-colors hover:border-rose-300/50 focus-visible:outline-2 focus-visible:outline-rose-300 sm:gap-5 sm:px-6"
+    >
+      <svg aria-hidden="true" viewBox="0 0 64 64" className="size-14 shrink-0 sm:size-16">
+        <rect width="64" height="64" rx="10" fill="#33232f" />
+        <path fill="#fda4af" d="M8 24h4v-8h8v-4h8v4h8v-4h8v4h8v8h4v16h-4v4h-8v8h-8v-8h-8v4H16v-4h-4v-4H8z" />
+        <path fill="#fecdd3" d="M16 20h8v-4h4v8h-8v4h-8v-4h4zm20 0h4v-4h4v4h4v4H36z" />
+        <path fill="#fb7185" d="M12 36h8v4h-8zm32 0h8v4h-8zm-16-8v-8h4v8z" />
+        <path fill="#422235" d="M20 28h4v8h-4zm20 0h4v8h-4zM26 36h3v3h6v-3h3v4h-3v2h-6v-2h-3z" />
+        <path stroke="#33232f" strokeOpacity=".32" strokeWidth=".7" d="M8 16h48M8 24h48M8 32h48M8 40h48M8 48h48M16 8v48M24 8v48M32 8v48M40 8v48M48 8v48" />
+      </svg>
+      <div className="min-w-0 flex-1">
+        <h2 className="text-lg font-semibold text-zinc-100 group-hover:text-rose-200">Brain in Squares</h2>
+        <p className="mt-1 break-keep text-sm leading-relaxed text-zinc-400">
+          {ko ? "한 칸씩 채우면 뇌과학 그림이 나타나는 노노그램 퍼즐 30개를 담았어요."
+              : "Fill in the squares to reveal 30 neuroscience pictures, one nonogram at a time."}
+        </p>
+        <span className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-rose-300">
+          {ko ? "Amazon에서 보기" : "View on Amazon"}
+          <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.5">
+            <path d="M4 12l8-8M4 4h8v8" />
+          </svg>
+        </span>
+      </div>
+    </a>
+  );
+}
