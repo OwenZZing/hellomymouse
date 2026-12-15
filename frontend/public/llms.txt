@@ -11,11 +11,11 @@ Motto: "Ruptis Claustris, Scientia Omnibus" — Breaking closed walls, knowledge
 ## Tools
 
 ### Hypothesis Maker (가설 생성기)
-- URL: https://www.hellomymouse.com/tools/hypothesis-maker
-- Also available at: https://www.hellomymouse.com/en/tools/hypothesis-maker (English)
+- URL: https://hellomymouse.com/tools/hypothesis-maker
+- Also available at: https://hellomymouse.com/en/tools/hypothesis-maker (English)
 - Description: An AI-powered tool for new graduate students. Upload your lab's research papers (PDF files) and the AI analyzes them to generate a Research Starter Kit as a Word document. Helps new grad students quickly understand a lab's research direction and generate experiment hypotheses.
 - Primary audience: New graduate students entering a neuroscience or biology lab
-- Supported AI models: Claude (Anthropic), GPT (OpenAI), Gemini (Google)
+- Supported providers: Anthropic, OpenAI, Google Gemini, OpenRouter
 - Output: Word document (.docx) containing research background, key findings, and suggested hypotheses
 - Languages: Korean (primary), English
 
@@ -28,6 +28,6 @@ Motto: "Ruptis Claustris, Scientia Omnibus" — Breaking closed walls, knowledge
 
 ## Notes
 
-- All tools are free to use
+- The tools are free to use. Hypothesis Maker requires a provider API key and may incur API charges.
 - No institutional affiliation
 - Primary language of the site: Korean, with English versions available

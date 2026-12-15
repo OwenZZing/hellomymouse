@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://www.hellomymouse.com/sitemap.xml
+Sitemap: https://hellomymouse.com/sitemap.xml

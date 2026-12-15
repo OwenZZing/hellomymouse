@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Script from "next/script";
 import "./globals.css";
 
-const SITE_URL = "https://www.hellomymouse.com";
+const SITE_URL = "https://hellomymouse.com";
 const GA_MEASUREMENT_ID = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
 
 export const metadata: Metadata = {
@@ -13,10 +13,10 @@ export const metadata: Metadata = {
   description:
     "신경과학 박사가 만든 대학원생을 위한 AI 연구 도구 모음. Hypothesis Maker로 논문 PDF를 업로드하면 AI가 가설과 연구 스타터 킷을 생성합니다.",
   metadataBase: new URL(SITE_URL),
-  alternates: { canonical: "/" },
+  alternates: { canonical: "./" },
   openGraph: {
     type: "website",
-    url: SITE_URL,
+    url: "./",
     siteName: "Hellomymouse",
     title: "Hellomymouse — 대학원생을 위한 연구 도구",
     description:
