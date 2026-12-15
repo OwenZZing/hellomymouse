@@ -18,8 +18,8 @@ export default function BrainInSquares({ locale }: { locale: "ko" | "en" }) {
       <div className="min-w-0 flex-1">
         <h2 className="text-lg font-semibold text-zinc-100 group-hover:text-rose-200">Brain in Squares</h2>
         <p className="mt-1 break-keep text-sm leading-relaxed text-zinc-400">
-          {ko ? "한 칸씩 채우면 뇌과학 그림이 나타나는 노노그램 퍼즐 30개를 담았어요."
-              : "Fill in the squares to reveal 30 neuroscience pictures, one nonogram at a time."}
+          {ko ? "뇌과학을 주제로 한 노노그램 퍼즐 30개를 담았어요. 한 칸씩 채우면 그림이 나타나요."
+              : "Solve 30 neuroscience-themed nonograms to reveal a picture in each puzzle."}
         </p>
         <span className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-rose-300">
           {ko ? "Amazon에서 보기" : "View on Amazon"}

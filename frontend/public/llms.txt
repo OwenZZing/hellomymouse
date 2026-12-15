@@ -1,19 +1,19 @@
 # Hellomymouse
 
-> Hellomymouse is a collection of AI-powered research tools for graduate students, built by Kyungri Kim, a Ph.D. in Neuroscience.
+> Hellomymouse is a collection of research tools for graduate students, built by Kyungri Kim, Ph.D.
 
 ## About
 
-Hellomymouse (hellomymouse.com) provides free AI-powered tools designed specifically for graduate students in neuroscience and related fields. The site is created and maintained by Kyungri Kim, a postdoctoral researcher in Neuroscience.
+Kyungri Kim, a postdoctoral researcher in neuroscience, created and maintains Hellomymouse for graduate students in neuroscience and related fields.
 
-Motto: "Ruptis Claustris, Scientia Omnibus" — Breaking closed walls, knowledge for all.
+Motto: "Ruptis Claustris, Scientia Omnibus" — Breaking down barriers. Knowledge for all.
 
 ## Tools
 
 ### Hypothesis Maker (가설 생성기)
 - URL: https://hellomymouse.com/tools/hypothesis-maker
 - Also available at: https://hellomymouse.com/en/tools/hypothesis-maker (English)
-- Description: An AI-powered tool for new graduate students. Upload your lab's research papers (PDF files) and the AI analyzes them to generate a Research Starter Kit as a Word document. Helps new grad students quickly understand a lab's research direction and generate experiment hypotheses.
+- Description: Hypothesis Maker analyzes a lab’s papers, summarizes key findings, and suggests research hypotheses. Students can download the Research Starter Kit as a Word document.
 - Primary audience: New graduate students entering a neuroscience or biology lab
 - Supported providers: Anthropic, OpenAI, Google Gemini, OpenRouter
 - Output: Word document (.docx) containing research background, key findings, and suggested hypotheses
@@ -24,7 +24,7 @@ Motto: "Ruptis Claustris, Scientia Omnibus" — Breaking closed walls, knowledge
 - Name: Kyungri Kim (김경리)
 - Role: Ph.D. in Neuroscience, Postdoctoral Researcher
 - Email: kby930@gmail.com
-- Threads: @hellmomymouse
+- Threads: @hellomymouse
 
 ## Notes
 

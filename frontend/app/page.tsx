@@ -35,12 +35,10 @@ function AvgRating() {
         {"★".repeat(Math.round(avg))}{"☆".repeat(5 - Math.round(avg))}
       </span>
       <span className="text-zinc-400 text-sm font-medium">{avg}</span>
-      <span className="text-zinc-600 text-xs">({count}개 리뷰)</span>
+      <span className="text-zinc-600 text-xs">(평가 {count}건)</span>
     </div>
   );
 }
-
-// ── Usage count (누적 사용자) ─────────────────────────────────
 
 function UsageCount() {
   const [count, setCount] = useState<number | null>(null);
@@ -56,9 +54,8 @@ function UsageCount() {
 
   return (
     <p className="text-xs text-zinc-500 mt-3 font-mono">
-      지금까지{" "}
-      <span className="text-violet-400 font-semibold">{count.toLocaleString()}</span>
-      명이 사용했습니다!
+      누적 보고서 생성{" "}
+      <span className="text-violet-400 font-semibold">{count.toLocaleString("ko-KR")}</span>건
     </p>
   );
 }
@@ -70,24 +67,24 @@ const tools = [
     slug: "hypothesis-maker",
     name: "Hypothesis Maker",
     description:
-      "연구실 논문 PDF를 업로드하면 AI가 분석해 Research Starter Kit (Word 문서)를 생성합니다. 신입 대학원생을 위한 첫 번째 연구 가이드.",
-    tags: ["Claude / GPT / Gemini", "PDF 분석", "가설 생성"],
+      "연구실 논문을 PDF로 올리면 AI가 주요 연구 결과를 정리하고 새로운 가설을 제안합니다. 연구 입문 가이드(Research Starter Kit)를 Word 문서로 받아 보세요.",
+    tags: ["Claude / GPT / Gemini / OpenRouter", "PDF 분석", "가설 생성"],
     status: "live",
   },
   {
     slug: "surgery-trainer",
     name: "Mouse Stereotaxic Trainer",
     description:
-      "마우스 정위수술 workflow를 동물 없이 연습하는 교육용 시뮬레이터입니다. 좌표, aseptic workflow, welfare monitoring, recovery documentation을 함께 점수화합니다.",
-    tags: ["No-animal training", "Neuroscience", "Bilingual"],
+      "실제 동물을 사용하지 않고 마우스 정위 수술 과정을 연습하는 교육용 시뮬레이터입니다. 좌표 확인, 무균 조작, 동물 상태 관찰, 회복 과정 기록을 평가합니다.",
+    tags: ["모의 실습", "신경과학", "한국어 / 영어"],
     status: "live",
   },
   {
     slug: "figurelab",
     name: "FigureLab",
     description:
-      "데이터 표를 편집하고 그룹 비교·시간 변화 그래프를 만듭니다. 논문용 색상 팔레트와 SVG/PNG 출력을 지원하며, 데이터는 브라우저 안에서 처리합니다. 통계 검정은 아직 포함하지 않은 베타 버전입니다.",
-    tags: ["그룹 비교 · 시간 변화", "SVG / PNG", "로컬 데이터 처리"],
+      "데이터 표를 편집하고 그룹 간 차이나 시간에 따른 변화를 그래프로 그립니다. 논문용 색상 팔레트를 제공하며 그래프를 SVG 또는 PNG로 저장할 수 있습니다. 데이터는 브라우저에서만 처리하며, 베타 버전에서는 아직 통계 검정을 지원하지 않습니다.",
+    tags: ["그룹 비교", "시계열 그래프", "SVG / PNG", "로컬 데이터 처리"],
     status: "beta",
   },
 ];
@@ -102,10 +99,10 @@ interface Commit {
 
 function timeAgo(dateStr: string) {
   const diff = (Date.now() - new Date(dateStr).getTime()) / 1000;
-  if (diff < 60) return `${Math.floor(diff)}s ago`;
-  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
-  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
-  return `${Math.floor(diff / 86400)}d ago`;
+  if (diff < 60) return "방금 전";
+  if (diff < 3600) return `${Math.floor(diff / 60)}분 전`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)}시간 전`;
+  return `${Math.floor(diff / 86400)}일 전`;
 }
 
 function commitToolName(commit: Commit) {
@@ -146,7 +143,7 @@ function RecentCommits() {
   return (
     <div className="mb-4">
       <p className="text-xs font-mono text-zinc-500 uppercase tracking-widest mb-2">
-        Recent commits
+        최근 커밋
       </p>
       <div className="space-y-2">
         {commits.map((c) => (
@@ -230,7 +227,7 @@ function StairWidget() {
         {views !== null && views > 0 && (
           <span className="text-zinc-600">
             {"  ·  "}
-            <span className="text-zinc-400">👀 {views.toLocaleString()} views</span>
+            <span className="text-zinc-400">👀 조회 {views.toLocaleString("ko-KR")}회</span>
           </span>
         )}
       </p>
@@ -244,9 +241,9 @@ function StairWidget() {
               : "text-zinc-500 hover:text-violet-400 border border-zinc-700 hover:border-violet-500/40"
           }`}
         >
-          {pressed ? "✓ 눌렀어요" : "박사님 운동하세요! 🔔"}
+          {pressed ? "✓ 응원했어요" : "박사님, 운동하세요! 🔔"}
         </button>
-        <span className="text-xs text-zinc-600 font-mono">{buttonCount}명</span>
+        <span className="text-xs text-zinc-600 font-mono">응원 {buttonCount}회</span>
       </div>
     </div>
   );
@@ -274,13 +271,12 @@ export default function Home() {
           Hellomymouse
         </h1>
         <p className="text-xl text-zinc-400 mb-2">Kyungri Kim · Ph.D. in Neuroscience</p>
-        <p className="text-zinc-500 max-w-xl leading-relaxed">
-          연구하면서 만든 것들을 올려두는 곳입니다.
-          주로 대학원생에게 필요한 도구들을 만들고 있어요.
+        <p className="text-zinc-500 max-w-xl leading-relaxed break-keep">
+          연구하면서 직접 만든 도구들을 공유합니다. 대학원 생활에 도움이 되면 좋겠어요.
         </p>
         <p className="text-amber-400 font-mono text-sm mt-1 italic">
           Ruptis Claustris, Scientia Omnibus
-          <span className="text-amber-500 not-italic ml-2">— 닫힌 벽을 부수고, 지식을 모두에게</span>
+          <span className="text-amber-500 not-italic ml-2 break-keep">— 장벽을 허물고, 지식을 모두에게</span>
         </p>
         <div className="mt-2 flex flex-col gap-1 min-[360px]:flex-row min-[360px]:gap-4">
           <a
@@ -291,12 +287,12 @@ export default function Home() {
           </a>
           <span className="hidden text-zinc-700 min-[360px]:inline">·</span>
           <a
-            href="https://www.threads.net/@hellmomymouse"
+            href="https://www.threads.com/@hellomymouse"
             target="_blank"
             rel="noopener noreferrer"
             className="text-sm text-zinc-500 hover:text-violet-400 transition-colors font-mono"
           >
-            @hellmomymouse
+            @hellomymouse
           </a>
         </div>
       </section>
@@ -316,7 +312,7 @@ export default function Home() {
       {/* Tools */}
       <section>
         <h2 className="text-xs font-mono text-zinc-500 uppercase tracking-widest mb-3">
-          Tools
+          연구 도구
         </h2>
         <div className="grid gap-4">
           {tools.map((tool, i) =>
@@ -338,16 +334,16 @@ export default function Home() {
                     {tool.name}
                   </h3>
                   <span
-                    className={`text-xs font-mono px-2 py-1 rounded-full border ${
+                    className={`shrink-0 text-xs font-mono px-2 py-1 rounded-full border ${
                       tool.status === "live"
                         ? "bg-violet-500/10 text-violet-400 border-violet-500/20"
                         : "bg-amber-500/10 text-amber-400 border-amber-500/20"
                     }`}
                   >
-                    {tool.status === "live" ? "live" : tool.status === "beta" ? "beta" : "공사중"}
+                    {tool.status === "live" ? "사용 가능" : tool.status === "beta" ? "베타" : "준비 중"}
                   </span>
                 </div>
-                <p className="text-zinc-400 text-sm leading-relaxed mb-4">
+                <p className="text-zinc-400 text-sm leading-relaxed break-keep mb-4">
                   {tool.description}
                 </p>
                 <div className="flex items-center gap-3 flex-wrap">
@@ -373,7 +369,7 @@ export default function Home() {
                 <div className="flex items-start justify-between mb-3">
                   <h3 className="text-lg font-semibold text-zinc-500">{tool.name}</h3>
                   <span className="text-xs font-mono px-2 py-1 rounded-full bg-zinc-800 text-zinc-600 border border-zinc-700">
-                    soon
+                    출시 예정
                   </span>
                 </div>
                 <p className="text-zinc-600 text-sm">{tool.description}</p>

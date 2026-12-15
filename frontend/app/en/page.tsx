@@ -33,7 +33,7 @@ function AvgRating() {
         {"★".repeat(Math.round(avg))}{"☆".repeat(5 - Math.round(avg))}
       </span>
       <span className="text-zinc-400 text-sm font-medium">{avg}</span>
-      <span className="text-zinc-600 text-xs">({count} reviews)</span>
+      <span className="text-zinc-600 text-xs">({count} {count === 1 ? "rating" : "ratings"})</span>
     </div>
   );
 }
@@ -52,9 +52,8 @@ function UsageCount() {
 
   return (
     <p className="text-xs text-zinc-500 mt-3 font-mono">
-      Used by{" "}
-      <span className="text-violet-400 font-semibold">{count.toLocaleString()}</span>{" "}
-      {count === 1 ? "person" : "people"} so far!
+      <span className="text-violet-400 font-semibold">{count.toLocaleString("en-US")}</span>{" "}
+      {count === 1 ? "report" : "reports"} generated so far
     </p>
   );
 }
@@ -64,24 +63,24 @@ const tools = [
     slug: "hypothesis-maker",
     name: "Hypothesis Maker",
     description:
-      "Upload your lab's research PDFs and let AI analyze them to generate a Research Starter Kit (Word document). Your first research guide as a new grad student.",
-    tags: ["Claude / GPT / Gemini", "PDF Analysis", "Hypothesis Generation"],
+      "Upload your lab’s papers as PDFs. AI summarizes the key findings and suggests new hypotheses. Download the Research Starter Kit as a Word document.",
+    tags: ["Claude / GPT / Gemini / OpenRouter", "PDF analysis", "Hypothesis generation"],
     status: "live",
   },
   {
     slug: "surgery-trainer",
     name: "Mouse Stereotaxic Trainer",
     description:
-      "A no-animal educational simulator for practicing stereotaxic surgery workflow logic, coordinate checks, aseptic technique, welfare monitoring, recovery, and documentation.",
-    tags: ["No-animal training", "Neuroscience", "Bilingual"],
+      "Practice mouse stereotaxic surgery in a simulator without using live animals. Get feedback on coordinate checks, aseptic technique, animal welfare monitoring, and recovery records.",
+    tags: ["Simulation", "Neuroscience", "Korean / English"],
     status: "live",
   },
   {
     slug: "figurelab",
     name: "FigureLab",
     description:
-      "Edit data tables and create group-comparison and time-course figures with scientific color palettes and SVG/PNG export. Data stays in your browser. Beta with a Korean interface; statistical tests are not included yet.",
-    tags: ["Scientific figures", "SVG / PNG", "Korean UI"],
+      "Edit data tables and plot group differences or changes over time. Choose a color palette and export your figures as SVG or PNG files. Your data stays in your browser. This beta is in Korean and does not yet support statistical tests.",
+    tags: ["Group comparisons", "Time series", "SVG / PNG", "Local processing"],
     status: "beta",
   },
 ];
@@ -208,12 +207,12 @@ function StairWidget() {
       <p className="text-sm text-zinc-400 font-mono">
         🐭 Floors climbed today{" "}
         <span className="text-zinc-100 font-bold">
-          {stairs === null ? "-" : stairs === 0 ? "still 0 🥲" : `${stairs} floors`}
+          {stairs === null ? "-" : stairs === 0 ? "still 0 🥲" : stairs}
         </span>
         {views !== null && views > 0 && (
           <span className="text-zinc-600">
             {"  ·  "}
-            <span className="text-zinc-400">👀 {views.toLocaleString()} views</span>
+            <span className="text-zinc-400">👀 {views.toLocaleString("en-US")} {views === 1 ? "view" : "views"}</span>
           </span>
         )}
       </p>
@@ -227,9 +226,9 @@ function StairWidget() {
               : "text-zinc-500 hover:text-violet-400 border border-zinc-700 hover:border-violet-500/40"
           }`}
         >
-          {pressed ? "✓ Cheered!" : "Go exercise, doc! 🔔"}
+          {pressed ? "✓ Cheer sent!" : "Keep climbing, Doc! 🔔"}
         </button>
-        <span className="text-xs text-zinc-600 font-mono">{buttonCount} cheers</span>
+        <span className="text-xs text-zinc-600 font-mono">{buttonCount} {buttonCount === 1 ? "cheer" : "cheers"}</span>
       </div>
     </div>
   );
@@ -254,12 +253,11 @@ export default function HomeEN() {
         <h1 className="text-[min(11vw,3rem)] leading-none font-bold text-zinc-100 mb-1 tracking-tight">Hellomymouse</h1>
         <p className="text-xl text-zinc-400 mb-2">Kyungri Kim · Ph.D. in Neuroscience</p>
         <p className="text-zinc-500 max-w-xl leading-relaxed">
-          A place for tools I build while doing research.
-          Mostly tools for grad students who need them.
+          I share tools I’ve built for my own research. I hope they help you in grad school.
         </p>
         <p className="text-amber-400 font-mono text-sm mt-1 italic">
           Ruptis Claustris, Scientia Omnibus
-          <span className="text-amber-500 not-italic ml-2">— Breaking walls, knowledge for all</span>
+          <span className="text-amber-500 not-italic ml-2">— Breaking down barriers. Knowledge for all.</span>
         </p>
         <div className="mt-2 flex flex-col gap-1 min-[360px]:flex-row min-[360px]:gap-4">
           <a
@@ -270,12 +268,12 @@ export default function HomeEN() {
           </a>
           <span className="hidden text-zinc-700 min-[360px]:inline">·</span>
           <a
-            href="https://www.threads.net/@hellmomymouse"
+            href="https://www.threads.com/@hellomymouse"
             target="_blank"
             rel="noopener noreferrer"
             className="text-sm text-zinc-500 hover:text-violet-400 transition-colors font-mono"
           >
-            @hellmomymouse
+            @hellomymouse
           </a>
         </div>
       </section>
@@ -289,7 +287,7 @@ export default function HomeEN() {
 
       {/* Tools */}
       <section>
-        <h2 className="text-xs font-mono text-zinc-500 uppercase tracking-widest mb-3">Tools</h2>
+        <h2 className="text-xs font-mono text-zinc-500 uppercase tracking-widest mb-3">Research tools</h2>
         <div className="grid gap-4">
           {tools.map((tool, i) =>
             tool.slug ? (
@@ -310,7 +308,7 @@ export default function HomeEN() {
                     {tool.name}
                   </h3>
                   <span
-                    className={`text-xs font-mono px-2 py-1 rounded-full border ${
+                    className={`shrink-0 text-xs font-mono px-2 py-1 rounded-full border ${
                       tool.status === "live"
                         ? "bg-violet-500/10 text-violet-400 border-violet-500/20"
                         : "bg-amber-500/10 text-amber-400 border-amber-500/20"

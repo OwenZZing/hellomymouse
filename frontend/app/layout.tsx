@@ -11,7 +11,7 @@ export const metadata: Metadata = {
     template: "%s | Hellomymouse",
   },
   description:
-    "신경과학 박사가 만든 대학원생을 위한 AI 연구 도구 모음. Hypothesis Maker로 논문 PDF를 업로드하면 AI가 가설과 연구 스타터 킷을 생성합니다.",
+    "대학원생을 위한 연구 도구를 만나 보세요. Hypothesis Maker로 논문을 분석하고, FigureLab으로 그래프를 만들고, 시뮬레이터로 마우스 정위 수술을 연습할 수 있습니다.",
   metadataBase: new URL(SITE_URL),
   alternates: { canonical: "./" },
   openGraph: {
@@ -20,13 +20,13 @@ export const metadata: Metadata = {
     siteName: "Hellomymouse",
     title: "Hellomymouse — 대학원생을 위한 연구 도구",
     description:
-      "신경과학 박사가 만든 AI 연구 도구 모음. 논문 PDF → 가설 생성 → Research Starter Kit",
+      "신경과학 박사가 만든 논문 분석 도구, 그래프 편집기, 마우스 정위 수술 시뮬레이터를 소개합니다.",
     locale: "ko_KR",
   },
   twitter: {
     card: "summary",
     title: "Hellomymouse — 대학원생을 위한 연구 도구",
-    description: "논문 PDF를 업로드하면 AI가 연구 가설을 자동 생성합니다.",
+    description: "대학원생을 위한 논문 분석 도구, 그래프 편집기, 마우스 정위 수술 시뮬레이터를 소개합니다.",
   },
   icons: { icon: "/favicon.ico" },
 };
@@ -39,7 +39,7 @@ const schemaMarkup = {
       "@id": `${SITE_URL}/#website`,
       url: SITE_URL,
       name: "Hellomymouse",
-      description: "대학원생을 위한 AI 연구 도구 모음",
+      description: "대학원생을 위한 연구 도구 모음",
       inLanguage: ["ko", "en"],
     },
     {
@@ -58,7 +58,7 @@ const schemaMarkup = {
       name: "Hypothesis Maker",
       url: `${SITE_URL}/tools/hypothesis-maker`,
       description:
-        "연구실 논문 PDF를 업로드하면 AI가 분석해 Research Starter Kit(Word 문서)를 생성하는 도구. 신입 대학원생을 위한 첫 번째 연구 가이드.",
+        "연구실 논문을 분석해 주요 연구 결과와 새로운 가설을 담은 연구 입문 가이드(Research Starter Kit)를 Word 문서로 만드는 도구입니다.",
       applicationCategory: "ResearchApplication",
       operatingSystem: "Web",
       isAccessibleForFree: true,
@@ -72,7 +72,7 @@ const schemaMarkup = {
       name: "Mouse Stereotaxic Trainer",
       url: `${SITE_URL}/tools/surgery-trainer`,
       description:
-        "동물 없이 마우스 정위수술 workflow의 의사결정, 좌표 확인, 무균 준비, 동물복지 모니터링, 회복 기록을 연습하는 교육용 시뮬레이터.",
+        "실제 동물을 사용하지 않고 마우스 정위 수술 과정을 연습하는 교육용 시뮬레이터입니다.",
       applicationCategory: "EducationalApplication",
       operatingSystem: "Web",
       isAccessibleForFree: true,
