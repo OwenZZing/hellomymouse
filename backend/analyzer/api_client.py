@@ -52,7 +52,7 @@ class APIClient:
                 timeout=openai.Timeout(300.0, connect=30.0),
                 default_headers={
                     'HTTP-Referer': 'https://hellomymouse.com',
-                    'X-Title': 'Hypothesis Maker',
+                    'X-Title': 'Research Starter Kit',
                 },
             )
         except ImportError:

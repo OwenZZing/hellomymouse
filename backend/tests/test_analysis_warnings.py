@@ -32,7 +32,7 @@ class AnalysisWarningTests(unittest.TestCase):
     def test_paper_failures_are_distinct_and_progress_does_not_leak_exceptions(self):
         self.client.call.side_effect = TimeoutError("private request")
         with (
-            patch("analyzer.processor.extract_full_text", side_effect=lambda path: "text" if path == "a.pdf" else ""),
+            patch("analyzer.processor.extract_paper_evidence", side_effect=lambda path: ("text" if path == "a.pdf" else "", [])),
             patch("analyzer.processor.extract_title_abstract", return_value={"title": "Test"}),
         ):
             papers = self.pipeline.run_stage1(["a.pdf"], ["b.pdf"])

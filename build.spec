@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-# PyInstaller spec for Hypothesis Maker
+# PyInstaller spec for Research Starter Kit
 # Build command: pyinstaller build.spec
 
 from PyInstaller.utils.hooks import collect_dynamic_libs

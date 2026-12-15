@@ -8,8 +8,8 @@ import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Callable
 
-from parser.pdf_reader import extract_title_abstract, extract_full_text
-from parser.section_splitter import split_sections, get_key_sections
+from parser.pdf_reader import extract_title_abstract, extract_paper_evidence, verified_quotes
+from backend import starter_kit
 from analyzer.api_client import APIClient
 from backend.provider_errors import ProviderQuotaError
 from analyzer.prompts import (
@@ -120,9 +120,9 @@ class AnalysisPipeline:
     # ──────────────────────────────────────────────
     def _analyze_single_paper(self, path: str, project_context: str, is_reference: bool) -> dict | None:
         try:
-            full_text = extract_full_text(path)
-            sections = split_sections(full_text)
-            key_text = get_key_sections(sections, max_chars=6000)
+            key_text, evidence = extract_paper_evidence(path)
+            if not key_text.strip():
+                raise ValueError('PDF에서 본문을 읽을 수 없습니다.')
 
             # Get title from first extraction attempt
             ta = extract_title_abstract(path)
@@ -130,8 +130,11 @@ class AnalysisPipeline:
             filename = os.path.basename(path)
 
             prompt = build_stage1_prompt(filename, title, key_text, project_context, is_reference)
-            response = self.api.call(prompt, STAGE_1_SYSTEM, max_tokens=2048)
-            return _parse_json_response(response)
+            response = self.api.call(prompt, STAGE_1_SYSTEM, max_tokens=3072)
+            analysis = _parse_json_response(response)
+            candidates = analysis.get('quotes') if isinstance(analysis, dict) else []
+            return starter_kit.paper_record(analysis, filename, title, is_reference,
+                                            verified_quotes(evidence, candidates))
         except ProviderQuotaError:
             raise
         except Exception as e:
@@ -193,7 +196,7 @@ class AnalysisPipeline:
     # Stage 2: Synthesis + report generation
     # ──────────────────────────────────────────────
     def run_stage2(self, paper_analyses: list[dict], assigned_project: str,
-                   professor_instructions: str) -> dict:
+                   professor_instructions: str, *, require_seven: bool = False) -> dict:
         """Synthesize all analyses into final report data."""
         self._progress('Stage 2: 가설 및 리포트 생성 중... (1-3분 소요)', 70)
 
@@ -216,7 +219,7 @@ class AnalysisPipeline:
         threading.Thread(target=_keepalive, daemon=True).start()
 
         # Detect dominant field
-        fields = [p.get('field', '') for p in paper_analyses if p.get('field')]
+        fields = [p['field'] for p in paper_analyses if p.get('field') and not p.get('is_reference')]
         detected_field = max(set(fields), key=fields.count) if fields else 'STEM research'
 
         prompt = build_stage2_prompt(paper_analyses, assigned_project,
@@ -232,8 +235,12 @@ class AnalysisPipeline:
         for attempt in range(2):
             try:
                 result = _parse_json_response(response)
+                if not isinstance(result, dict) or not isinstance(result.get('hypotheses'), list):
+                    raise ValueError('Invalid JSON hypotheses')
+                if require_seven:
+                    starter_kit.validate_seven(result)
                 break
-            except json.JSONDecodeError:
+            except ValueError:
                 if attempt == 0:
                     self._progress('JSON 파싱 실패 — 자동 재시도 중...', 72)
                     try:
@@ -280,7 +287,7 @@ class AnalysisPipeline:
             self._progress(f'  ⚠ 보조 섹션 생성 실패 — 로그 확인: {e}', 91)
 
         self._progress('Stage 2 완료: 리포트 데이터 생성됨', 92)
-        return result
+        return starter_kit.attach_sources(result, paper_analyses)
 
     # ──────────────────────────────────────────────
     # Full pipeline
@@ -288,5 +295,28 @@ class AnalysisPipeline:
     def run_full_analysis(self, lab_pdf_paths: list[str], ref_pdf_paths: list[str],
                           assigned_project: str = '',
                           professor_instructions: str = '') -> dict:
-        paper_analyses = self.run_stage1(lab_pdf_paths, ref_pdf_paths, assigned_project)
-        return self.run_stage2(paper_analyses, assigned_project, professor_instructions)
+        papers = self._read_papers(lab_pdf_paths, ref_pdf_paths, assigned_project)
+        return self.run_stage2(papers, assigned_project, professor_instructions)
+
+    def _read_papers(self, lab_paths, ref_paths, project):
+        analyses = self.run_stage1(lab_paths, ref_paths, project)
+        papers = [p for p in analyses if 'error' not in p]
+        if not any(not p.get('is_reference') for p in papers):
+            raise RuntimeError('연구실 논문을 분석할 수 없습니다. PDF의 텍스트와 API 상태를 확인하세요.')
+        return papers
+
+    def run_independent(self, lab_paths, ref_paths, assigned_project='', professor_instructions=''):
+        papers = self._read_papers(lab_paths, ref_paths, assigned_project)
+        self._progress('연구실 소개와 배경지식을 정리하고 있습니다.', 75)
+        study = starter_kit.prepare_study(self.api, papers, assigned_project)
+        return {'study': study, 'papers': papers, 'assigned_project': assigned_project,
+                'professor_instructions': professor_instructions}
+
+    def give_feedback(self, context, limitations, hypothesis):
+        return starter_kit.give_feedback(self.api, context, limitations, hypothesis)
+
+    def reveal_hypotheses(self, context):
+        if not context['study'].get('feedback'):
+            raise ValueError('먼저 한계점 세 가지와 자신의 가설을 제출해 피드백을 받으세요.')
+        return self.run_stage2(context['papers'], context['assigned_project'],
+                               context['professor_instructions'], require_seven=True)

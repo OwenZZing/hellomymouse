@@ -1,12 +1,25 @@
 type Locale = "ko" | "en";
 type Labels = Record<string, [string, string]>;
 export type AnalysisWarning = { stage: string; reason: string; paper?: number };
+export interface Study {
+  lab_overview: string;
+  background: string;
+  papers: {
+    source_id: string;
+    filename: string;
+    title: string;
+    is_reference: boolean;
+    quotes: { quote: string; page: number }[];
+  }[];
+  feedback?: string;
+}
 export type JobStatus = {
   status?: "running" | "done" | "error";
   error?: string;
   stage?: string;
   percent?: number;
   warnings?: AnalysisWarning[];
+  study?: Study;
 };
 
 const stages: Labels = {
@@ -15,6 +28,9 @@ const stages: Labels = {
   stage0: ["프로젝트 파악", "Project scan"],
   analyze_start: ["분석 시작", "Starting the analysis"],
   stage1: ["논문별 분석", "Paper analysis"],
+  study: ["연구실 소개와 배경지식", "Lab overview and background"],
+  feedback: ["AI 피드백", "AI feedback"],
+  reveal: ["AI 가설 공개", "Revealing AI hypotheses"],
   analyze: ["논문 종합 및 가설 생성", "Synthesis and hypotheses"],
   stage2b: ["체크리스트·배경지식·로드맵", "Checklist, background and roadmap"],
   stage2c: ["워밍업 과제", "Starter tasks"],
@@ -26,6 +42,10 @@ const stages: Labels = {
 };
 
 const reasons: Labels = {
+  invalid_reflection: ["논문에서 찾은 서로 다른 한계점 3개와 자신의 가설을 모두 작성하세요. 한계점은 각각 2,000자, 가설은 4,000자까지 입력할 수 있습니다.", "Write three distinct limitations and your hypothesis. Each limitation can be up to 2,000 characters and your hypothesis up to 4,000."],
+  study_missing: ["연구실 소개와 배경지식을 불러올 수 없습니다. 분석 설정에서 독립적 사고 모드를 선택해 다시 시도하세요.", "The lab overview and background are unavailable. Select independent thinking mode in settings and try again."],
+  feedback_required: ["AI 피드백을 받은 뒤 가설을 공개할 수 있습니다. 페이지를 새로 고쳐 진행 상황을 확인하세요.", "Get feedback before revealing the AI hypotheses. Reload the page to check your progress."],
+  feedback_pending: ["피드백을 생성하고 있습니다. 잠시 후 페이지를 새로 고쳐 확인하세요.", "Feedback is being prepared. Reload the page in a moment to check for it."],
   invalid_api_key: ["제공자가 API 키를 거부했습니다. 선택한 제공자의 키가 맞는지 확인하고 다시 입력하세요.", "The provider rejected the API key. Check that the key belongs to the selected provider and enter it again."],
   quota_minute: ["분당 요청 한도를 넘었습니다. 잠시 기다린 뒤 논문 수를 줄여 다시 시도하세요.", "The per-minute request limit was reached. Wait a minute and try fewer papers."],
   quota_day: ["하루 사용량을 모두 썼습니다. 한도가 초기화된 뒤 다시 시도하거나 다른 제공자를 선택하세요.", "The daily quota is used up. Wait for it to reset or choose another provider."],

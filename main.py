@@ -1,4 +1,4 @@
-"""Hypothesis Maker — entry point."""
+"""Research Starter Kit — entry point."""
 import sys
 import os
 

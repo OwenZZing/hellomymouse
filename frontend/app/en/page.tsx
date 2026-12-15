@@ -61,9 +61,9 @@ function UsageCount() {
 const tools = [
   {
     slug: "hypothesis-maker",
-    name: "Hypothesis Maker",
+    name: "Research Starter Kit",
     description:
-      "Upload your lab’s papers as PDFs. AI summarizes the key findings and suggests new hypotheses. Download the Research Starter Kit as a Word document.",
+      "A lab orientation guide for new graduate students. Explore key findings alongside passages from your lab’s papers. In independent thinking mode, get feedback on your own hypothesis before choosing whether to see AI suggestions.",
     tags: ["Claude / GPT / Gemini / OpenRouter", "PDF analysis", "Hypothesis generation"],
     status: "live",
   },
@@ -107,8 +107,8 @@ function commitToolName(commit: Commit) {
   if (source.includes("surgery-trainer") || source.includes("stereotaxic") || source.includes("surgery trainer")) {
     return "Mouse Stereotaxic Trainer";
   }
-  if (source.includes("hypothesis-maker") || source.includes("hypothesis maker")) {
-    return "Hypothesis Maker";
+  if (source.includes("hypothesis-maker") || source.includes("hypothesis maker") || source.includes("research starter kit")) {
+    return "Research Starter Kit";
   }
   return "Hellomymouse";
 }

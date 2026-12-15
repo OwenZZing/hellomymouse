@@ -1,4 +1,4 @@
-"""Custom tkinter widgets for Hypothesis Maker."""
+"""Custom tkinter widgets for Research Starter Kit."""
 from __future__ import annotations
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox

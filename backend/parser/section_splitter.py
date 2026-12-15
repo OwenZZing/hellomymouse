@@ -1,6 +1,7 @@
 """Split paper full text into sections by heading detection."""
 from __future__ import annotations
 import re
+from dataclasses import dataclass
 
 # Common academic section headings (case-insensitive)
 SECTION_PATTERNS = [
@@ -14,7 +15,10 @@ SECTION_PATTERNS = [
     r'experimental\s+(?:setup|design|methods?)',
     r'system\s+(?:design|overview|model)',
     r'(?:proposed\s+)?(?:approach|framework|architecture|model)',
-    r'results?',
+    r'methodology',
+    r'experimental\s+procedures?',
+    r'statistical\s+analysis',
+    r'results?(?:\s+and\s+discussion)?',
     r'evaluation',
     r'experiments?',
     r'discussion',
@@ -23,10 +27,15 @@ SECTION_PATTERNS = [
     r'future\s+(?:work|directions?)',
     r'acknowledgm?ents?',
     r'references',
+    r'초록|요약|서론|연구\s*배경|이론적\s*배경',
+    r'(?:연구|실험|연구\s*대상\s*및|재료\s*및)\s*방법|방법|통계\s*분석',
+    r'(?:연구\s*|실험\s*)?결과(?:\s*및\s*(?:논의|고찰))?',
+    r'논의|고찰|결론|(?:연구의\s*)?한계점?|참고\s*문헌',
 ]
 
 _HEADING_RE = re.compile(
-    r'(?:^|\n)\s*(?:\d+\.?\s+)?(' + '|'.join(SECTION_PATTERNS) + r')[\s\n:—\-]*',
+    r'^[ \t]*(?:(?:\d+(?:\.\d+)*|[ivx]+)[.)]?[ \t]+)?('
+    + '|'.join(SECTION_PATTERNS) + r')[ \t]*(?:$|[:：.—–-][ \t]*)',
     re.IGNORECASE | re.MULTILINE
 )
 
@@ -68,41 +77,78 @@ def split_sections(full_text: str) -> dict[str, str]:
     return sections
 
 
-def get_key_sections(sections: dict[str, str], max_chars: int = 8000) -> str:
-    """
-    Extract the most relevant sections for hypothesis generation:
-    methods, results, discussion, limitations, future work, conclusion.
-    Concatenated and truncated to max_chars total.
-    """
-    priority_keys = [
-        'methods', 'materials and methods', 'experimental setup',
-        'results', 'evaluation', 'experiments',
-        'discussion', 'limitations', 'limitation',
-        'future work', 'future directions', 'conclusion', 'conclusions',
-        'full',
-    ]
+@dataclass(frozen=True)
+class _Passage:
+    page: int
+    section: str
+    text: str
 
-    selected = []
-    total = 0
-    used_keys = set()
+    @property
+    def label(self):
+        page = f'[PDF p. {self.page}] ' if self.page else ''
+        return f'{page}[{self.section.upper()}]\n'
 
-    for pk in priority_keys:
-        for k, v in sections.items():
-            if pk in k and k not in used_keys:
-                chunk = v[:max_chars // 4]
-                selected.append(f'[{k.upper()}]\n{chunk}')
-                total += len(chunk)
-                used_keys.add(k)
-                if total >= max_chars:
-                    break
-        if total >= max_chars:
-            break
+    def __len__(self):
+        return len(self.label) + len(self.text) + 2
 
-    # Fill remaining from other sections
-    for k, v in sections.items():
-        if k not in used_keys and total < max_chars:
-            chunk = v[: max_chars - total]
-            selected.append(f'[{k.upper()}]\n{chunk}')
-            total += len(chunk)
 
-    return '\n\n'.join(selected)[:max_chars]
+def _allocate(items, budget, size=len):
+    lengths = [size(item) for item in items]
+    if sum(lengths) <= budget:
+        return zip(items, lengths)
+
+    count = max(1, budget // 120)
+    if len(items) > count:
+        indexes = [round(i * (len(items) - 1) / max(1, count - 1)) for i in range(count)]
+        items = [items[i] for i in indexes]
+        lengths = [lengths[i] for i in indexes]
+
+    amounts = [0] * len(items)
+    for i, pos in enumerate(sorted(range(len(items)), key=lengths.__getitem__)):
+        amounts[pos] = min(lengths[pos], budget // (len(items) - i))
+        budget -= amounts[pos]
+    return zip(items, amounts)
+
+
+_GAP = '\n[…]\n'
+
+
+def _excerpt(text: str, size: int) -> list[str]:
+    if len(text) <= size:
+        return [text]
+    if size < 160:
+        return [text[:size].rstrip()]
+    head = (size - len(_GAP)) // 2
+    tail = size - len(_GAP) - head
+    return [text[:head].rstrip(), text[-tail:].lstrip()]
+
+
+def _balanced_text(groups: list, max_chars: int) -> tuple[str, list]:
+    excerpts, evidence = [], []
+    for parts, share in _allocate(groups, max_chars, lambda group: sum(map(len, group))):
+        for part, amount in _allocate(parts, share):
+            room = amount - len(part.label) - 2
+            if room <= 0:
+                continue
+            fragments = _excerpt(part.text, room)
+            excerpts.append(part.label + _GAP.join(fragments))
+            evidence.extend((part.page, part.section, ' '.join(s.split())) for s in fragments)
+    return '\n\n'.join(excerpts), evidence
+
+
+def page_excerpts(pages: list[str], max_chars: int = 24000) -> tuple[str, list]:
+    groups = []
+    section = 'full'
+    for page, text in enumerate(pages, 1):
+        for name, content in split_sections(text).items():
+            if not groups or name not in ('full', 'preamble'):
+                section = name
+                groups.append([])
+            if content.strip():
+                groups[-1].append(_Passage(page, section, content.strip()))
+    return _balanced_text(groups, max_chars)
+
+
+def get_key_sections(sections: dict[str, str], max_chars: int = 24000) -> str:
+    groups = [[_Passage(0, name, text)] for name, text in sections.items() if text]
+    return _balanced_text(groups, max_chars)[0]

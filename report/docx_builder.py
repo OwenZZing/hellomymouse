@@ -7,6 +7,7 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml.ns import qn
 from docx.oxml import OxmlElement
 
+from backend.report.sources import software_table, source_excerpts
 from report.templates import (
     FONT_NAME, COLOR_PRIMARY, COLOR_SECONDARY, COLOR_MUTED,
     COLOR_WARN, COLOR_GREEN_MSG, COLOR_GREEN_TEXT, COLOR_TREND,
@@ -137,6 +138,9 @@ def build_report(data: dict, output_path: str, review: dict | None = None) -> st
 
     # ── Section 2: Paper summaries ───────────────────────────
     _build_section2(doc, paper_summaries)
+    if any(p.get("source_id") for p in paper_summaries):
+        heading(doc, "2-1. 논문별 출처와 원문 인용", level=2)
+        source_excerpts(doc, paper_summaries)
 
     # ── Section 3: Hypotheses ────────────────────────────────
     _build_section3(doc, hypotheses, assigned_project, projects)
@@ -168,6 +172,9 @@ def _build_cover(doc, lab_name, field, review: dict | None = None):
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     run = p.add_run('Research Starter Kit')
     sf(run, bold=True, size=28, color=COLOR_PRIMARY)
+    p = doc.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    sf(p.add_run('신입 대학원생을 위한 연구실 입문 가이드'), size=13, color=COLOR_SECONDARY)
 
     p = doc.add_paragraph()
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -329,10 +336,11 @@ def _build_toc(doc, capabilities):
         ('',   '서문-3. 왜 이 연구가 중요한가요?', True),
         ('',   '서문-4. 어떻게 연구하나요?', True),
         ('0.', '연구실 프로젝트 파악 결과 (Stage 0)', False),
-        ('1.', '연구실 보유 기술 및 장비 (Lab Capabilities)', False),
+        ('1.', '연구실 논문에 사용된 기술·장비·소프트웨어', False),
         ('',   sub1, True),
         ('',   sub2, True),
-        ('2.', '논문별 연구 요약', False),
+        ('',   '1-3. 소프트웨어 사용 빈도', True),
+        ('2.', '논문별 연구 요약과 원문 인용', False),
         ('3.', '연구 가설 (Research Hypotheses)', False),
         ('',   '3-1. Feasibility Matrix', True),
         ('',   '3-2. Hypothesis 상세', True),
@@ -466,6 +474,7 @@ def _build_section0(doc, projects, lab_overview, assigned_project):
 
 def _build_section1(doc, capabilities):
     heading(doc, '1. Lab Capabilities', level=1)
+    body(doc, '교수님 추천 논문은 집계에서 제외했습니다. 논문에 사용된 장비의 현재 보유 여부는 연구실에 확인하세요.')
 
     techniques = capabilities.get('techniques', [])
     equipment = capabilities.get('equipment_or_models', [])
@@ -474,7 +483,7 @@ def _build_section1(doc, capabilities):
     if techniques:
         t = doc.add_table(rows=len(techniques) + 1, cols=3)
         t.style = 'Table Grid'
-        for j, h in enumerate(['Technique', '한 줄 설명', 'Lab 구축 현황']):
+        for j, h in enumerate(['Technique', '한 줄 설명', '출처']):
             t.rows[0].cells[j].text = h
         tbl_header(t)
         for i, tech in enumerate(techniques):
@@ -492,16 +501,18 @@ def _build_section1(doc, capabilities):
 
     heading(doc, '1-2. Equipment & Models', level=2)
     if equipment:
-        t = doc.add_table(rows=len(equipment) + 1, cols=3)
+        t = doc.add_table(rows=len(equipment) + 1, cols=5)
         t.style = 'Table Grid'
-        for j, h in enumerate(['Name', '한 줄 설명', '특징']):
+        for j, h in enumerate(['Name', 'Manufacturer', 'Cat. #', '한 줄 설명', '출처']):
             t.rows[0].cells[j].text = h
         tbl_header(t)
         for i, eq in enumerate(equipment):
             row = t.rows[i + 1].cells
             row[0].text = eq.get('name', '')
-            row[1].text = eq.get('description', '')
-            row[2].text = eq.get('notes', '')
+            row[1].text = eq.get('manufacturer', '') or '-'
+            row[2].text = eq.get('catalog_number', '') or '-'
+            row[3].text = eq.get('description', '')
+            row[4].text = eq.get('notes', '')
             if i % 2 == 0:
                 for cell in row:
                     cell_bg(cell, BG_ALT)
@@ -509,6 +520,9 @@ def _build_section1(doc, capabilities):
     else:
         body(doc, '(장비/모델 목록 없음)')
     doc.add_paragraph()
+
+    heading(doc, '1-3. 소프트웨어 사용 빈도', level=2)
+    software_table(doc, capabilities.get("software_and_tools", []))
 
 
 def _build_section2(doc, paper_summaries):
@@ -533,7 +547,8 @@ def _build_section2(doc, paper_summaries):
         row = t.rows[i + 1].cells
         title = s.get('title', s.get('filename', ''))
         ptype = s.get('paper_type', '').lower().split()[0] if s.get('paper_type') else ''
-        row[0].text = title[:60] + ('...' if len(title) > 60 else '')
+        prefix = f"[{s['source_id']}] " if s.get('source_id') else ''
+        row[0].text = prefix + title[:60] + ('...' if len(title) > 60 else '')
         row[1].text = s.get('method_tag', '')
         row[2].text = ptype if ptype else '-'
         row[3].text = s.get('summary', '')[:120]
@@ -637,6 +652,8 @@ def _build_section3(doc, hypotheses, assigned_project, projects):
             bullet(doc, f'Novelty: {novelty}')
 
         bullet(doc, f'Research Gap & 근거: {hypo.get("rationale", "")}')
+        if hypo.get("source_papers"):
+            bullet(doc, "근거 논문  ·  " + " / ".join(hypo["source_papers"]))
 
         # Evaluation metrics
         metrics = hypo.get('evaluation_metrics', [])

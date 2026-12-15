@@ -8,8 +8,8 @@ import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Callable
 
-from parser.pdf_reader import extract_title_abstract, extract_full_text
-from parser.section_splitter import split_sections, get_key_sections
+from parser.pdf_reader import extract_title_abstract, extract_paper_evidence, verified_quotes
+import starter_kit
 from analyzer.api_client import APIClient
 from failures import failure_reason
 from provider_errors import ProviderQuotaError
@@ -164,6 +164,7 @@ def _parse_json_response(text: str) -> dict:
 class AnalysisPipeline:
     def __init__(self, api_client: APIClient, progress_callback: ProgressCallback | None = None):
         self.api = api_client
+        self.language = 'ko'
         self.stage = 'analyze'
         self.warnings: list[dict] = []
         self._cb = progress_callback or (lambda msg, pct: None)
@@ -253,6 +254,7 @@ class AnalysisPipeline:
                 self.warnings.append({'stage': self.stage, 'reason': 'pdf_unreadable', 'paper': i + 1})
                 self._progress(f'  논문 {i + 1}번의 제목과 초록을 읽지 못했습니다.', 5)
                 continue
+            data['filename'] = os.path.basename(path).removeprefix('lab_')
             title_abstracts.append(data)
             readable_paths.append(path)
             pct = 5 + int((i + 1) / len(pdf_paths) * 20)
@@ -268,7 +270,7 @@ class AnalysisPipeline:
             try:
                 self._progress('Stage 0: Gemini File API로 PDF 업로드 중...', 22)
                 uploaded_files = self.api.upload_files_for_gemini(readable_paths)
-                filenames = [os.path.basename(p) for p in readable_paths]
+                filenames = [item['filename'] for item in title_abstracts]
                 prompt = (
                     f"아래 {len(readable_paths)}편의 연구 논문 PDF를 분석해 연구실 프로젝트를 파악해주세요.\n"
                     f"파일 목록: {', '.join(filenames)}\n\n"
@@ -309,24 +311,22 @@ class AnalysisPipeline:
     def _analyze_single_paper(self, path: str, project_context: str, is_reference: bool) -> dict | None:
         reading_pdf = True
         try:
-            full_text = extract_full_text(path)
-            if not full_text.strip():
+            key_text, evidence = extract_paper_evidence(path)
+            if not key_text.strip():
                 raise ValueError('PDF에서 본문을 읽을 수 없습니다.')
-            sections = split_sections(full_text)
-            key_text = get_key_sections(sections, max_chars=6000)
 
             # Get title from first extraction attempt
             ta = extract_title_abstract(path)
             title = ta['title']
-            filename = os.path.basename(path)
+            filename = os.path.basename(path).removeprefix('ref_' if is_reference else 'lab_')
 
             reading_pdf = False
-            prompt = build_stage1_prompt(filename, title, key_text, project_context, is_reference)
-            response = self.api.call(prompt, STAGE_1_SYSTEM, max_tokens=2048)
+            prompt = build_stage1_prompt(filename, title, key_text, project_context, is_reference, self.language)
+            response = self.api.call(prompt, STAGE_1_SYSTEM, max_tokens=3072)
             analysis = _parse_json_response(response)
-            if not isinstance(analysis, dict) or not analysis:
-                raise ValueError('Invalid JSON response')
-            return analysis
+            candidates = analysis.get('quotes') if isinstance(analysis, dict) else []
+            return starter_kit.paper_record(analysis, filename, title, is_reference,
+                                            verified_quotes(evidence, candidates))
         except ProviderQuotaError:
             raise
         except Exception as e:
@@ -395,9 +395,9 @@ class AnalysisPipeline:
     # ──────────────────────────────────────────────
     def run_stage2(self, paper_analyses: list[dict], assigned_project: str,
                    professor_instructions: str, language: str = "ko",
-                   student_level: str = "beginner") -> dict:
+                   student_level: str = "beginner", *, require_seven: bool = False) -> dict:
         """Synthesize all analyses into final report data."""
-        self.stage = 'analyze'
+        self.stage = 'reveal' if require_seven else 'analyze'
         self._progress('Stage 2: 가설 및 리포트 생성 중... (1-3분 소요)', 70)
 
         stage2_msgs = [
@@ -408,7 +408,7 @@ class AnalysisPipeline:
         ]
 
         # Detect dominant field
-        fields = [p.get('field', '') for p in paper_analyses if p.get('field')]
+        fields = [p['field'] for p in paper_analyses if p.get('field') and not p.get('is_reference')]
         detected_field = max(set(fields), key=fields.count) if fields else 'STEM research'
 
         system2 = STAGE_2_SYSTEM_EN if language == "en" else STAGE_2_SYSTEM
@@ -433,6 +433,8 @@ class AnalysisPipeline:
                 result = _parse_json_response(response)
                 if not isinstance(result, dict) or not isinstance(result.get('hypotheses'), list):
                     raise ValueError('Invalid JSON hypotheses')
+                if require_seven:
+                    starter_kit.validate_seven(result)
                 break
             except (json.JSONDecodeError, ValueError) as parse_err:
                 # Log the failing response so we can diagnose bad outputs.
@@ -533,7 +535,7 @@ class AnalysisPipeline:
             self._progress('Stage 2C 실패 · 워밍업 과제를 생성하지 못했습니다.', 95)
 
         self._progress('Stage 2 완료: 리포트 데이터 생성됨', 96)
-        return result
+        return starter_kit.attach_sources(result, paper_analyses)
 
     # ──────────────────────────────────────────────
     # Full pipeline
@@ -543,5 +545,6 @@ class AnalysisPipeline:
                           professor_instructions: str = '',
                           language: str = 'ko',
                           student_level: str = 'beginner') -> dict:
+        self.language = language
         paper_analyses = self.run_stage1(lab_pdf_paths, ref_pdf_paths, assigned_project)
         return self.run_stage2(paper_analyses, assigned_project, professor_instructions, language, student_level)

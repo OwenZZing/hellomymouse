@@ -11,7 +11,7 @@ export const metadata: Metadata = {
     template: "%s | Hellomymouse",
   },
   description:
-    "대학원생을 위한 연구 도구를 만나 보세요. Hypothesis Maker로 논문을 분석하고, FigureLab으로 그래프를 만들고, 시뮬레이터로 마우스 정위 수술을 연습할 수 있습니다.",
+    "대학원생을 위한 연구 도구를 만나 보세요. Research Starter Kit에서 논문을 분석하고, FigureLab으로 그래프를 만들고, 시뮬레이터로 마우스 정위 수술을 연습할 수 있습니다.",
   metadataBase: new URL(SITE_URL),
   alternates: { canonical: "./" },
   openGraph: {
@@ -55,10 +55,10 @@ const schemaMarkup = {
     {
       "@type": "WebApplication",
       "@id": `${SITE_URL}/tools/hypothesis-maker#app`,
-      name: "Hypothesis Maker",
+      name: "Research Starter Kit",
       url: `${SITE_URL}/tools/hypothesis-maker`,
       description:
-        "연구실 논문을 분석해 주요 연구 결과와 새로운 가설을 담은 연구 입문 가이드(Research Starter Kit)를 Word 문서로 만드는 도구입니다.",
+        "신입 대학원생을 위한 연구실 입문 가이드입니다. 연구실 논문을 분석해 Word 보고서를 만들고, 독립적 사고 모드에서는 학생이 쓴 가설에 피드백을 제공합니다.",
       applicationCategory: "ResearchApplication",
       operatingSystem: "Web",
       isAccessibleForFree: true,

@@ -1,4 +1,4 @@
-"""FastAPI backend for Hypothesis Maker web app."""
+"""FastAPI backend for Research Starter Kit."""
 from __future__ import annotations
 import asyncio
 import json
@@ -20,7 +20,9 @@ from pydantic import BaseModel
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-app = FastAPI(title="Hypothesis Maker API")
+import starter_kit
+
+app = FastAPI(title="Research Starter Kit API")
 
 # CORS: production domains + localhost for dev
 _ALLOWED_ORIGINS = [
@@ -181,6 +183,9 @@ def _persist_job_state(job_id: str, job: dict):
         "warnings": job.get("warnings", []),
         "_created": job.get("_created", time.time()),
     }
+    for key in ("study_context", "reveal_job_id"):
+        if job.get(key):
+            payload[key] = job[key]
     _write_state(_job_state_path(job_id), payload)
 
 
@@ -213,7 +218,7 @@ def _load_job_state(job_id: str) -> dict | None:
     if result_path and not os.path.isfile(result_path):
         result_path = ""
         error = "report_missing"
-    elif not result_path and not error:
+    elif not result_path and not error and not payload.get("study_context"):
         error = "job_interrupted"
     job = {
         "queue": asyncio.Queue(),
@@ -228,6 +233,9 @@ def _load_job_state(job_id: str) -> dict | None:
         "model": payload.get("model", ""),
         "session_id": payload.get("session_id", ""),
     }
+    for key in ("study_context", "reveal_job_id"):
+        if payload.get(key):
+            job[key] = payload[key]
     jobs[job_id] = job
     return job
 
@@ -335,7 +343,7 @@ threading.Thread(target=_cleanup_loop, daemon=True).start()
 
 @app.get("/")
 async def root():
-    return {"ok": True, "service": "Hypothesis Maker API"}
+    return {"ok": True, "service": "Research Starter Kit API"}
 
 
 @app.get("/api/health")
@@ -355,6 +363,16 @@ def _safe_filename(name: str) -> str:
     name = os.path.basename(name)
     name = re.sub(r'[^\w\s\-.\(\)\[\]가-힣]', '_', name)
     return name[:200] or "file.pdf"
+
+
+def _upload_path(folder, prefix, filename):
+    path = Path(folder) / (prefix + _safe_filename(filename))
+    candidate = path
+    index = 2
+    while candidate.exists():
+        candidate = path.with_name(f"{path.stem} ({index}){path.suffix}")
+        index += 1
+    return str(candidate)
 
 
 @app.post("/api/upload")
@@ -379,8 +397,7 @@ async def upload_files(
             total_size += len(content)
             if total_size > _MAX_TOTAL_SIZE:
                 raise HTTPException(413, "전체 파일 크기가 500MB를 초과합니다.")
-            safe_name = _safe_filename(f.filename)
-            dest = os.path.join(tmpdir, "lab_" + safe_name)
+            dest = _upload_path(tmpdir, "lab_", f.filename)
             with open(dest, "wb") as out:
                 out.write(content)
             lab_paths.append(dest)
@@ -394,8 +411,7 @@ async def upload_files(
             total_size += len(content)
             if total_size > _MAX_TOTAL_SIZE:
                 raise HTTPException(413, "전체 파일 크기가 500MB를 초과합니다.")
-            safe_name = _safe_filename(f.filename)
-            dest = os.path.join(tmpdir, "ref_" + safe_name)
+            dest = _upload_path(tmpdir, "ref_", f.filename)
             with open(dest, "wb") as out:
                 out.write(content)
             ref_paths.append(dest)
@@ -498,20 +514,29 @@ class AnalyzeBody(BaseModel):
     professor_instructions: str = ""
     student_level: str = "beginner"
     language: str = "ko"
+    independent_mode: bool = False
 
 
 def _job_details(job: dict) -> dict:
-    return {key: job[key] for key in ("stage", "percent", "warnings") if job.get(key)}
+    details = {key: job[key] for key in ("stage", "percent", "warnings") if job.get(key)}
+    if job.get("study_context"):
+        details["study"] = job["study_context"]["study"]
+    return details
 
 
 def _job_event(job: dict) -> dict:
     if job.get("error"):
         return {"message": "", "percent": 0, "done": True, "error": job["error"], **_job_details(job)}
-    return {"message": "리포트 생성 완료!", "done": True, **_job_details(job), "percent": 100}
+    message = "입문 가이드 준비 완료" if job.get("study_context") else "리포트 생성 완료!"
+    return {"message": message, "done": True, **_job_details(job), "percent": 100}
 
 
 @app.post("/api/analyze")
 async def start_analysis(body: AnalyzeBody, _rl=Depends(rate_limit("analyze", 10))):
+    return _start_job(body)
+
+
+def _start_job(body: AnalyzeBody, context: dict | None = None):
     session = _get_session(body.session_id)
     if session is None:
         raise HTTPException(404, "세션을 찾을 수 없습니다.")
@@ -545,55 +570,61 @@ async def start_analysis(body: AnalyzeBody, _rl=Depends(rate_limit("analyze", 10
 
             client = APIClient(body.api_provider, body.api_key, body.model)
             pipeline = AnalysisPipeline(client, cb)
+            pipeline.language = body.language
             job["warnings"] = pipeline.warnings
 
-            analyses = pipeline.run_stage1(
-                session["lab_paths"],
-                session.get("ref_paths", []),
-                body.assigned_project,
-            )
+            if context:
+                paper_analyses = context["papers"]
+                pipeline.warnings.extend(context.get("warnings", []))
+            else:
+                analyses = pipeline.run_stage1(
+                    session["lab_paths"],
+                    session.get("ref_paths", []),
+                    body.assigned_project,
+                )
 
-            paper_analyses = []
-            for number, paper in enumerate(analyses, 1):
-                if "error" in paper:
-                    reason = paper.get("reason") or failure_reason(paper["error"])
-                    pipeline.warnings.append({"stage": "stage1", "paper": number, "reason": reason})
-                else:
-                    paper_analyses.append(paper)
-            if not paper_analyses:
-                raise RuntimeError(pipeline.warnings[0]["reason"] if pipeline.warnings else "pdf_unreadable")
+                paper_analyses = []
+                for number, paper in enumerate(analyses, 1):
+                    if "error" in paper:
+                        reason = paper.get("reason") or failure_reason(paper["error"])
+                        pipeline.warnings.append({"stage": "stage1", "paper": number, "reason": reason})
+                    else:
+                        paper_analyses.append(paper)
+                if not any(not paper.get("is_reference") for paper in paper_analyses):
+                    raise RuntimeError(pipeline.warnings[0]["reason"] if pipeline.warnings else "pdf_unreadable")
+                if len(paper_analyses) > 5:
+                    _write_markdown_cache(session, paper_analyses, 5, cb)
 
-            pipeline.stage = "analyze"
-            stage2_input = paper_analyses
-            if len(paper_analyses) > 5:
-                cb("논문별 Markdown cache 및 batch synthesis 생성 중...", 70)
-                stage2_input = _write_markdown_cache(session, paper_analyses, 5, cb)
-                cb(f"{len(paper_analyses)}편을 {len(stage2_input)}개 batch로 압축 완료", 70)
+            if body.independent_mode:
+                pipeline.stage = "study"
+                cb("연구실 소개와 배경지식을 정리하고 있습니다.", 75)
+                study = starter_kit.prepare_study(client, paper_analyses, body.assigned_project,
+                                                  body.language, body.student_level)
+                job.update(percent=100, study_context={
+                    "study": study, "papers": paper_analyses, "warnings": pipeline.warnings,
+                    "assigned_project": body.assigned_project, "professor_name": body.professor_name,
+                    "professor_instructions": body.professor_instructions, "language": body.language,
+                    "student_level": body.student_level,
+                })
+            else:
+                pipeline.stage = "reveal" if context else "analyze"
+                result = pipeline.run_stage2(
+                    paper_analyses, body.assigned_project, body.professor_instructions,
+                    body.language, body.student_level, require_seven=context is not None,
+                )
+                pipeline.stage = "report"
+                cb("Word 리포트 생성 중...", 97)
+                if len(paper_analyses) > 5:
+                    result["batch_pipeline"] = {
+                        "paper_count": len(paper_analyses), "batch_count": (len(paper_analyses) + 4) // 5,
+                        "batch_size": 5,
+                    }
+                prof = re.sub(r'[^\w\s가-힣\-]', '', body.professor_name.strip())[:50]
+                filename = f"Research_Starter_Kit_{prof}.docx" if prof else "Research_Starter_Kit.docx"
+                output_path = str(_RESULT_ROOT_DIR / f"{job_id}_{filename}")
+                build_report(result, output_path)
 
-            result = pipeline.run_stage2(
-                stage2_input,
-                body.assigned_project,
-                body.professor_instructions,
-                body.language,
-                body.student_level,
-            )
-            pipeline.stage = "report"
-            cb("Word 리포트 생성 중...", 97)
-            if len(paper_analyses) > 5:
-                result["paper_summaries"] = _paper_summaries_from_analyses(paper_analyses)
-                _merge_equipment_capabilities(result, paper_analyses)
-                result["batch_pipeline"] = {
-                    "paper_count": len(paper_analyses),
-                    "batch_count": len(stage2_input),
-                    "batch_size": 5,
-                }
-
-            prof = re.sub(r'[^\w\s가-힣\-]', '', body.professor_name.strip())[:50]
-            filename = f"Research_Starter_Kit_{prof}.docx" if prof else "Research_Starter_Kit.docx"
-            output_path = str(_RESULT_ROOT_DIR / f"{job_id}_{filename}")
-            build_report(result, output_path)
-
-            job.update(result_data=result, result_path=output_path, filename=filename, percent=100)
+                job.update(result_data=result, result_path=output_path, filename=filename, percent=100)
         except Exception as e:
             if pipeline is not None:
                 job["stage"] = pipeline.stage
@@ -601,34 +632,83 @@ async def start_analysis(body: AnalyzeBody, _rl=Depends(rate_limit("analyze", 10
             job["error"] = "report_failed" if job["stage"] == "report" and reason == "unknown" else reason
         _touch_job(job_id, job)
         loop.call_soon_threadsafe(queue.put_nowait, _job_event(job))
-        if not job["error"]:
+        if job.get("result_path") and not job["error"]:
             _increment_usage_count()
 
     threading.Thread(target=run_analysis, daemon=True).start()
     return {"job_id": job_id}
 
 
+class StudyAction(BaseModel):
+    session_id: str
+    api_key: str
+
+
+class Reflection(StudyAction):
+    limitations: list[str]
+    hypothesis: str
+
+
+def _study_job(job_id: str, body: StudyAction) -> dict:
+    _verify_job_owner(job_id, body.session_id)
+    job = jobs[job_id]
+    if not job.get("study_context") or job.get("error"):
+        raise HTTPException(404, "job_missing")
+    if not body.api_key.strip():
+        raise HTTPException(401, "invalid_api_key")
+    if job.get("feedback_pending"):
+        raise HTTPException(409, "feedback_pending")
+    return job
+
+
+@app.post("/api/job/{job_id}/feedback")
+async def request_feedback(job_id: str, body: Reflection, _rl=Depends(rate_limit("feedback", 10))):
+    from analyzer.api_client import APIClient
+
+    job = _study_job(job_id, body)
+    try:
+        starter_kit.validate_reflection(body.limitations, body.hypothesis)
+    except ValueError as exc:
+        raise HTTPException(422, "invalid_reflection") from exc
+    job["feedback_pending"] = True
+    try:
+        client = APIClient(job["api_provider"], body.api_key, job["model"])
+        feedback = await asyncio.to_thread(starter_kit.give_feedback, client, job["study_context"],
+                                           body.limitations, body.hypothesis)
+        _touch_job(job_id, job)
+        return {"feedback": feedback}
+    except Exception as exc:
+        raise HTTPException(400, failure_reason(exc)) from exc
+    finally:
+        job.pop("feedback_pending", None)
+
+
+@app.post("/api/job/{job_id}/reveal")
+async def reveal_hypotheses(job_id: str, body: StudyAction, _rl=Depends(rate_limit("reveal", 10))):
+    job = _study_job(job_id, body)
+    context = job["study_context"]
+    if not context["study"].get("feedback"):
+        raise HTTPException(409, "feedback_required")
+    previous = job.get("reveal_job_id")
+    if previous:
+        report = _get_job(previous)
+        if report and not report.get("error"):
+            return {"job_id": previous}
+    request = AnalyzeBody(
+        session_id=body.session_id, api_key=body.api_key, api_provider=job["api_provider"],
+        model=job["model"], assigned_project=context["assigned_project"],
+        professor_name=context["professor_name"], professor_instructions=context["professor_instructions"],
+        language=context["language"], student_level=context["student_level"],
+    )
+    response = _start_job(request, context)
+    job["reveal_job_id"] = response["job_id"]
+    _touch_job(job_id, job)
+    return response
+
+
 def _md_list(values) -> str:
     items = [str(v).strip() for v in (values or []) if str(v).strip()]
     return "\n".join(f"- {v}" for v in items) or "- (none)"
-
-
-def _dedupe_named_records(records, limit: int = 30) -> list[dict]:
-    dedup: dict[str, dict] = {}
-    for item in records or []:
-        if not isinstance(item, dict):
-            continue
-        name = str(item.get("name", "")).strip()
-        if not name:
-            continue
-        catalog = str(item.get("catalog_number", "")).strip()
-        key = f"{name.lower()}::{catalog.lower()}" if catalog else name.lower()
-        current = dedup.setdefault(key, {"name": name})
-        for field in ("manufacturer", "catalog_number", "description", "notes", "version"):
-            value = str(item.get(field, "")).strip()
-            if value and not current.get(field):
-                current[field] = value
-    return list(dedup.values())[:limit]
 
 
 def _equipment_md_list(records) -> str:
@@ -650,40 +730,10 @@ def _equipment_md_list(records) -> str:
     return "\n".join(items) or "- (none)"
 
 
-def _paper_summaries_from_analyses(paper_analyses: list[dict]) -> list[dict]:
-    summaries = []
-    for paper in paper_analyses:
-        key_results = paper.get("key_results", []) or []
-        limitations = paper.get("limitations", []) or []
-        summaries.append({
-            "filename": paper.get("filename", ""),
-            "title": paper.get("title", paper.get("filename", "")),
-            "method_tag": paper.get("method_tag", ""),
-            "summary": paper.get("summary", ""),
-            "key_finding": key_results[0] if key_results else "",
-            "limitation": paper.get("limitation_for_hypo") or (limitations[0] if limitations else ""),
-        })
-    return summaries
-
-
-def _merge_equipment_capabilities(result: dict, paper_analyses: list[dict]) -> None:
-    equipment = []
-    for paper in paper_analyses:
-        equipment.extend(paper.get("equipment_details", []) or [])
-    merged = _dedupe_named_records(equipment)
-    if not merged:
-        return
-
-    capabilities = result.setdefault("lab_capabilities", {})
-    existing = capabilities.get("equipment_or_models", []) or []
-    capabilities["equipment_or_models"] = _dedupe_named_records(existing + merged, limit=50)
-
-
 def _write_markdown_cache(session: dict, paper_analyses: list[dict],
-                          batch_size: int, cb) -> list[dict]:
+                          batch_size: int, cb) -> None:
     cache_dir = os.path.join(session["tmpdir"], "markdown_cache")
     os.makedirs(cache_dir, exist_ok=True)
-    compressed: list[dict] = []
 
     for i, paper in enumerate(paper_analyses, start=1):
         filename = paper.get("filename", f"paper_{i}.pdf")
@@ -721,27 +771,19 @@ def _write_markdown_cache(session: dict, paper_analyses: list[dict],
     batch_size = max(2, min(batch_size, 10))
     for start in range(0, len(paper_analyses), batch_size):
         batch = paper_analyses[start:start + batch_size]
-        batch_no = len(compressed) + 1
+        batch_no = start // batch_size + 1
         md_name = f"batch_{batch_no:02d}_synthesis.md"
         md_path = os.path.join(cache_dir, md_name)
-        titles = [p.get("title") or p.get("filename", "") for p in batch]
-        techniques = []
-        limitations = []
-        futures = []
-        terms = []
-        equipment = []
-        software = []
-        for p in batch:
-            techniques.extend(p.get("techniques", []) or [])
-            limitations.extend(p.get("limitations", []) or [])
-            futures.extend(p.get("future_directions", []) or [])
-            terms.extend(p.get("key_terms", []) or [])
-            equipment.extend(p.get("equipment_details", []) or [])
-            software.extend(p.get("software_and_tools", []) or [])
-        equipment = _dedupe_named_records(equipment)
-        software = _dedupe_named_records(software)
-        summary = " / ".join((p.get("summary") or p.get("title") or "")[:220] for p in batch if p)
-        limitation = " / ".join((p.get("limitation_for_hypo") or "")[:180] for p in batch if p.get("limitation_for_hypo"))
+        titles = [f"P{i} · {p['filename']} · {p.get('title', '')}" for i, p in enumerate(batch, start + 1)]
+        lab = [p for p in batch if not p.get("is_reference")]
+        techniques = [t for p in lab for t in p.get("techniques", [])]
+        inventory = starter_kit.lab_inventory(lab)
+        equipment = inventory["equipment_or_models"]
+        software = inventory["software_and_tools"]
+        limitations = [value for p in batch for value in p.get("limitations", [])]
+        futures = [value for p in batch for value in p.get("future_directions", [])]
+        summary = " / ".join((p.get("summary") or p.get("title") or "")[:220] for p in batch)
+        limitation = " / ".join(p["limitation_for_hypo"][:180] for p in batch if p.get("limitation_for_hypo"))
         text = f"""# Batch {batch_no} Synthesis
 
 ## Papers
@@ -756,6 +798,9 @@ def _write_markdown_cache(session: dict, paper_analyses: list[dict],
 ## Equipment / Reagents / Models
 {_equipment_md_list(equipment)}
 
+## Software (lab papers)
+{_md_list([f"{item['name']} ×{item['count']}" for item in software])}
+
 ## Recurring Limitations
 {_md_list(limitations[:12])}
 
@@ -767,26 +812,7 @@ def _write_markdown_cache(session: dict, paper_analyses: list[dict],
 """
         with open(md_path, "w", encoding="utf-8") as f:
             f.write(text)
-        compressed.append({
-            "filename": md_name,
-            "title": f"Batch {batch_no} synthesis ({len(batch)} papers)",
-            "is_reference": False,
-            "field": batch[0].get("field", "research") if batch else "research",
-            "method_tag": "batch synthesis",
-            "techniques": list(dict.fromkeys(techniques))[:12],
-            "key_results": [p.get("summary", "") for p in batch if p.get("summary")][:8],
-            "limitations": limitations[:12],
-            "future_directions": futures[:12],
-            "key_terms": list(dict.fromkeys(terms))[:15],
-            "equipment_details": equipment,
-            "software_and_tools": software,
-            "paper_type": "batch",
-            "summary": summary,
-            "limitation_for_hypo": limitation,
-        })
         cb(f"Batch cache: {md_name} 생성 완료", 70)
-
-    return compressed
 
 
 # ── Reviews ──────────────────────────────────────────────────
@@ -968,13 +994,13 @@ async def progress_stream(job_id: str, session: str | None = None):
 
     async def generate():
         while True:
-            if job.get("error") or job.get("result_path"):
+            if job.get("error") or job.get("result_path") or job.get("study_context"):
                 data = _job_event(job)
             else:
                 try:
                     data = await asyncio.wait_for(queue.get(), timeout=15.0)
                 except asyncio.TimeoutError:
-                    if job.get("error") or job.get("result_path"):
+                    if job.get("error") or job.get("result_path") or job.get("study_context"):
                         continue
                     data = {"message": "", "percent": -1, "done": False}
             yield f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
@@ -996,6 +1022,8 @@ async def job_status(job_id: str, session: str | None = None):
         raise HTTPException(404, "Job not found")
     if job.get("error"):
         return {"status": "error", "error": job["error"], **_job_details(job)}
+    if job.get("study_context"):
+        return {"status": "done", **_job_details(job)}
     if job.get("result_path"):
         return {
             "status": "done",

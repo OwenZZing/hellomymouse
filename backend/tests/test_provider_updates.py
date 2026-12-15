@@ -109,7 +109,7 @@ class QuotaTests(unittest.TestCase):
         client = Mock()
         client.call.side_effect = ProviderQuotaError("Gemini API 일일 할당량 초과")
         with (
-            patch("analyzer.processor.extract_full_text", return_value="text"),
+            patch("analyzer.processor.extract_paper_evidence", return_value=("text", [])),
             patch("analyzer.processor.extract_title_abstract", return_value={"title": "Test"}),
             patch("analyzer.processor.build_stage1_prompt", return_value="test"),
             self.assertRaises(ProviderQuotaError),
@@ -119,6 +119,6 @@ class QuotaTests(unittest.TestCase):
         self.assertLessEqual(client.call.call_count, 3)
 
     def test_local_pdf_error_does_not_abort_batch(self):
-        with patch("analyzer.processor.extract_full_text", side_effect=ValueError("bad PDF")):
+        with patch("analyzer.processor.extract_paper_evidence", side_effect=ValueError("bad PDF")):
             results = AnalysisPipeline(Mock()).run_stage1(["bad.pdf"], [])
         self.assertEqual(results[0]["error"], "bad PDF")

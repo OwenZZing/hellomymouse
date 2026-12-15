@@ -3,6 +3,8 @@ from __future__ import annotations
 import os
 import re
 
+from .section_splitter import page_excerpts
+
 try:
     import pymupdf as fitz
 except ImportError:
@@ -43,23 +45,55 @@ def extract_title_abstract(pdf_path: str) -> dict:
     }
 
 
-def extract_full_text(pdf_path: str) -> str:
-    """Extract all text from the PDF, handling 2-column layouts."""
+def _read_pages(pdf_path: str) -> list[str]:
     if fitz is None:
         raise ImportError("PyMuPDF is not installed. Run: pip install PyMuPDF")
 
-    doc = fitz.open(pdf_path)
-    all_parts = []
-    for page in doc:
-        blocks = page.get_text("blocks")
-        blocks = _sort_blocks(blocks)
-        for block in blocks:
-            if block[6] == 0:
-                text = block[4].strip()
-                if text:
-                    all_parts.append(text)
-    doc.close()
-    return '\n'.join(all_parts)
+    with fitz.open(pdf_path) as doc:
+        return [
+            '\n'.join(
+                block[4].strip() for block in _sort_blocks(page.get_text('blocks'))
+                if block[6] == 0 and block[4].strip()
+            )
+            for page in doc
+        ]
+
+
+def extract_full_text(pdf_path: str) -> str:
+    return '\n'.join(page for page in _read_pages(pdf_path) if page)
+
+
+def extract_paper_evidence(pdf_path: str) -> tuple[str, list]:
+    return page_excerpts(_read_pages(pdf_path))
+
+
+def verified_quotes(evidence: list, candidates: list) -> list[dict]:
+    verified = []
+    for candidate in candidates if isinstance(candidates, list) else []:
+        if not isinstance(candidate, dict) or not isinstance(candidate.get('quote'), str):
+            continue
+        quote = ' '.join(candidate['quote'].split())
+        if not 12 <= len(quote) <= 400 or any(q['quote'] == quote for q in verified):
+            continue
+        matches = [page for page, _, text in evidence if quote in text]
+        if matches:
+            page = candidate.get('page')
+            actual = page if type(page) is int and page in matches else matches[0]
+            verified.append({'quote': quote, 'page': actual})
+            if len(verified) == 2:
+                break
+    if verified:
+        return verified
+
+    preferred = ('result', 'discussion', 'conclusion', 'abstract', '결과', '논의', '고찰', '결론', '초록')
+    passages = sorted(evidence, key=lambda entry: not any(key in entry[1] for key in preferred))
+    for page, section, text in passages:
+        if section.startswith(('references', 'acknowledg', '참고', 'preamble')):
+            continue
+        for sentence in re.split(r'(?<=[.!?。！？])\s+', text):
+            if 20 <= len(sentence) <= 350 and sentence[-1] in '.!?。！？':
+                return [{'quote': sentence, 'page': page}]
+    return []
 
 
 def _extract_title(text: str, filename: str) -> str:

@@ -65,9 +65,9 @@ function UsageCount() {
 const tools = [
   {
     slug: "hypothesis-maker",
-    name: "Hypothesis Maker",
+    name: "Research Starter Kit",
     description:
-      "연구실 논문을 PDF로 올리면 AI가 주요 연구 결과를 정리하고 새로운 가설을 제안합니다. 연구 입문 가이드(Research Starter Kit)를 Word 문서로 받아 보세요.",
+      "신입 대학원생을 위한 연구실 입문 가이드입니다. 연구실 논문을 올리고 원문 인용과 함께 주요 연구 결과를 살펴보세요. 독립적 사고 모드에서는 직접 세운 가설에 먼저 피드백을 받을 수 있습니다.",
     tags: ["Claude / GPT / Gemini / OpenRouter", "PDF 분석", "가설 생성"],
     status: "live",
   },
@@ -113,8 +113,8 @@ function commitToolName(commit: Commit) {
   if (source.includes("surgery-trainer") || source.includes("stereotaxic") || source.includes("surgery trainer")) {
     return "Mouse Stereotaxic Trainer";
   }
-  if (source.includes("hypothesis-maker") || source.includes("hypothesis maker")) {
-    return "Hypothesis Maker";
+  if (source.includes("hypothesis-maker") || source.includes("hypothesis maker") || source.includes("research starter kit")) {
+    return "Research Starter Kit";
   }
   return "Hellomymouse";
 }

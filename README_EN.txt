@@ -1,6 +1,6 @@
-# 🔭 Hypothesis Maker — User Guide (English)
+# Research Starter Kit — User Guide (English)
 
-> Lab paper PDFs → AI analysis → Research Starter Kit (.docx), automated  
+> A lab orientation guide for new graduate students
 > Made by @hellomymouse · kby930@gmail.com
 
 ---
@@ -13,7 +13,8 @@ Drop your lab's PDF papers into a folder, and the AI automatically produces a Wo
 - Lab project list and overview
 - "What is research?" intro section (written for undergrad-level readers)
 - Lab techniques and equipment with plain-language explanations
-- Per-paper summaries (key findings + limitations)
+- Individual paper summaries, sources, verified excerpts and PDF page numbers
+- Number of papers using each software tool
 - 7 research hypothesis candidates (H1–H6: safe/incremental, H7: trendy)
   - Each includes: impact stars, estimated timeline, evaluation metrics, baseline, and fallback plan
 - Cost estimates (KRW, Korean market)
@@ -62,7 +63,7 @@ Note: Deprecated root-level scripts like generate_report_*.py have been moved to
 
 Comparison:
   Item                    Program (API)        Claude Code manual
-  Paper analysis          Full PDF parsing     Abstract-level
+  Paper analysis          Up to 24,000 chars per paper     Abstract-level
   Speed                   3-10 min, auto       Instant after Claude responds
   Cost                    API credits          Depends on your Claude Code plan and usage
   Output format           Same (.docx)         Same (.docx)
@@ -114,7 +115,7 @@ The desktop app uses `keyring` to save each provider’s API key in your operati
 Click **Browse** next to "Lab Papers Folder" and select the folder containing your PDFs.
 
 ### Step 4 — (Optional) Add Reference Papers
-If your professor recommended papers outside the lab's own publications, put them in a separate folder and select it under "Additional Reference Papers Folder."
+Select a separate folder for papers recommended by your supervisor. These papers are excluded from the lab’s equipment and techniques inventory.
 
 ### Step 5 — Detect Lab Projects (Stage 0)
 Click **"🔍 Detect Project List"**.  
@@ -127,9 +128,11 @@ The AI reads only titles and abstracts to identify lab projects. (30 sec–1 min
 ### Step 7 — (Optional) Professor's Instructions
 Enter any additional guidance your professor has given: preferred methods, specific papers to reference, target direction, etc.
 
-### Step 8 — Run Full Analysis
-Click **"▶ Start Analysis"**.  
-Takes 3–10 minutes depending on the number of papers. Progress is shown in the log area.
+### Step 8 — Choose a mode
+The app samples sections of long papers and analyzes up to 24,000 characters per paper. Page numbers start at the first page of the PDF.
+
+- In **standard mode**, click **분석 시작** to prepare a full report with seven AI hypotheses.
+- Select **독립적 사고 모드** (independent thinking) before starting to read the lab overview, background and paper excerpts first. Enter three distinct limitations and your own hypothesis. Click **내 가설에 AI 피드백 받기** to send your responses to the selected AI provider for feedback. You can stop there or choose **AI 가설 7개 공개하기** to generate seven AI hypotheses and include them in the report.
 
 ### Step 9 — Save and Open
 When analysis completes, choose a save location and click **"📄 Generate Report"**.  
