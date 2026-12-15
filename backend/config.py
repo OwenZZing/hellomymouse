@@ -1,38 +1,67 @@
-DEFAULT_MODELS = {
-    'claude': 'claude-sonnet-4-6',
-    'openai': 'gpt-5-mini',
-    'gemini': 'gemini-3.6-flash',
-    'openrouter': 'openrouter/free',
+MODEL_CAPS = {
+    'claude': {
+        'claude-sonnet-5-5': 128000,
+        'claude-opus-5-5': 128000,
+        'claude-haiku-5-5': 128000,
+        'claude-opus-4-7': 128000,
+        'claude-sonnet-4-6': 64000,
+        'claude-haiku-4-5-20251001': 64000,
+    },
+    'openai': {
+        'gpt-6.1-terra': 128000,
+        'gpt-6-luna': 128000,
+        'gpt-6.2-sol': 128000,
+        'gpt-6.3-astra': 128000,
+        'gpt-5.2': 128000,
+        'gpt-4o': 16384,
+    },
+    'gemini': {
+        'gemini-4-hydrogen': 65536,
+        'gemini-4-neon': 65536,
+        'gemini-4-carbon': 65536,
+        'gemini-3.8-flash': 65536,
+        'gemini-3.6-flash': 65536,
+        'gemini-3.5-flash-lite': 65536,
+        'gemini-3.1-pro-preview': 65536,
+    },
+    'openrouter': {
+        'openrouter/free': 16384,
+        'nvidia/nemotron-3.5-super-vl:free': 131072,
+        'nvidia/nemotron-3.5-lightning:free': 65536,
+        'google/gemma-4-31b-it:free': 32768,
+        'google/gemma-4-26b-a4b-it:free': 32768,
+    }
 }
 
-# OpenRouter 무료 모델 fallback 체인 — 하나가 죽으면 다음 모델로 자동 전환
-OPENROUTER_FREE_MODELS = [
-    'openrouter/free',
-    'deepseek/deepseek-v4-flash:free',
-    'nvidia/nemotron-3-super-120b-a12b:free',
-    'qwen/qwen3-next-80b-a3b-instruct:free',
-    'openai/gpt-oss-120b:free',
-    'google/gemma-4-31b-it:free',
-    'minimax/minimax-m2.5:free',
-]
-
-MODEL_OPTIONS = {
-    'claude': [
-        'claude-opus-4-7',
-        'claude-sonnet-4-6',
-        'claude-haiku-4-5-20251001',
-    ],
-    'openai': [
-        'gpt-5.2',
-        'gpt-5-mini',
-        'gpt-5-nano',
-        'gpt-4o',
-    ],
-    'gemini': [
-        'gemini-3.6-flash',
-        'gemini-3.5-flash',
-        'gemini-3.5-flash-lite',
-        'gemini-3.1-pro-preview',
-    ],
-    'openrouter': OPENROUTER_FREE_MODELS,
+MODEL_REPLACEMENTS = {
+    'openai': {
+        'gpt-5-mini': 'gpt-6.1-terra',
+        'gpt-5-nano': 'gpt-6-luna',
+        'gpt-5': 'gpt-6.2-sol',
+    },
+    'gemini': {
+        'gemini-2.5-pro': 'gemini-3.8-flash',
+        'gemini-2.5-flash': 'gemini-3.5-flash-lite',
+        'gemini-2.5-flash-lite': 'gemini-3.5-flash-lite',
+        'gemini-3-flash-preview': 'gemini-3.6-flash',
+        'gemini-3.5-flash': 'gemini-3.6-flash',
+    },
+    'openrouter': {
+        'deepseek/deepseek-v4-flash:free': 'openrouter/free',
+        'nvidia/nemotron-3-super-120b-a12b:free': 'nvidia/nemotron-3.5-super-vl:free',
+        'qwen/qwen3-next-80b-a3b-instruct:free': 'openrouter/free',
+        'openai/gpt-oss-120b:free': 'openrouter/free',
+        'minimax/minimax-m2.5:free': 'openrouter/free',
+    }
 }
+
+MODEL_OPTIONS = {provider: list(models) for provider, models in MODEL_CAPS.items()}
+DEFAULT_MODELS = {provider: models[0] for provider, models in MODEL_OPTIONS.items()}
+OPENROUTER_FREE_MODELS = MODEL_OPTIONS['openrouter']
+MODEL_OUTPUT_CAP = {model: cap for models in MODEL_CAPS.values() for model, cap in models.items()}
+
+
+def resolve_model(provider: str, model: str) -> str:
+    if not model:
+        return DEFAULT_MODELS.get(provider, '')
+    return MODEL_REPLACEMENTS.get(provider, {}).get(model, model)

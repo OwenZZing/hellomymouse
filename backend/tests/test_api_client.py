@@ -28,7 +28,7 @@ class GeminiFallbackTests(unittest.TestCase):
     def test_retired_gemini_model_is_migrated(self, _init_gemini):
         client = APIClient("gemini", "key", "gemini-2.5-flash")
 
-        self.assertEqual(client.model, "gemini-3.6-flash")
+        self.assertEqual(client.model, "gemini-3.5-flash-lite")
 
     def test_gemini_safety_fallback_uses_different_model(self):
         client = APIClient.__new__(APIClient)

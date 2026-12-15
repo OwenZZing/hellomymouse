@@ -4,7 +4,7 @@ import os
 import re
 
 try:
-    import fitz  # PyMuPDF
+    import pymupdf as fitz
 except ImportError:
     fitz = None
 

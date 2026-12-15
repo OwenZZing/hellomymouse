@@ -1,6 +1,8 @@
 import json
 import os
 
+from backend.config import DEFAULT_MODELS, MODEL_OPTIONS, resolve_model
+
 try:
     import keyring
     _KEYRING_AVAILABLE = True
@@ -18,45 +20,6 @@ DEFAULT_CONFIG = {
     'last_ref_folder': '',
     'last_output': '',
 }
-
-DEFAULT_MODELS = {
-    'claude': 'claude-sonnet-4-6',
-    'openai': 'gpt-5-mini',
-    'gemini': 'gemini-2.5-flash',
-    'openrouter': 'openrouter/free',
-}
-
-OPENROUTER_FREE_MODELS = [
-    'openrouter/free',
-    'deepseek/deepseek-v4-flash:free',
-    'nvidia/nemotron-3-super-120b-a12b:free',
-    'qwen/qwen3-next-80b-a3b-instruct:free',
-    'openai/gpt-oss-120b:free',
-    'google/gemma-4-31b-it:free',
-    'minimax/minimax-m2.5:free',
-]
-
-MODEL_OPTIONS = {
-    'claude': [
-        'claude-opus-4-7',
-        'claude-sonnet-4-6',
-        'claude-haiku-4-5-20251001',
-    ],
-    'openai': [
-        'gpt-5.2',
-        'gpt-5-mini',
-        'gpt-5-nano',
-        'gpt-4o',
-    ],
-    'gemini': [
-        'gemini-3-flash-preview',
-        'gemini-2.5-pro',
-        'gemini-2.5-flash',
-        'gemini-2.5-flash-lite',
-    ],
-    'openrouter': OPENROUTER_FREE_MODELS,
-}
-
 
 def get_api_key(provider: str) -> str:
     if not _KEYRING_AVAILABLE or not provider:
@@ -110,6 +73,7 @@ def load_config() -> dict:
             cfg.update(data)
             provider = cfg.get('api_provider', '')
             if provider:
+                cfg['model'] = resolve_model(provider, cfg.get('model', ''))
                 cfg['api_key'] = get_api_key(provider)
             return cfg
         except Exception:

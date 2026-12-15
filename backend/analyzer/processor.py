@@ -11,6 +11,7 @@ from typing import Callable
 from parser.pdf_reader import extract_title_abstract, extract_full_text
 from parser.section_splitter import split_sections, get_key_sections
 from analyzer.api_client import APIClient
+from provider_errors import ProviderQuotaError
 from analyzer.prompts import (
     STAGE_0_SYSTEM, build_stage0_prompt,
     STAGE_1_SYSTEM, build_stage1_prompt,
@@ -198,10 +199,10 @@ class AnalysisPipeline:
             alternatives.append('Claude Opus')
         if provider != 'claude' or 'sonnet' not in model:
             alternatives.append('Claude Sonnet')
-        if provider != 'openai' or 'gpt-5-mini' not in model:
-            alternatives.append('GPT-5 mini')
-        if provider != 'gemini' or 'gemini-3.6-flash' not in model:
-            alternatives.append('Gemini 3.6 Flash')
+        if provider != 'openai' or model != 'gpt-6.1-terra':
+            alternatives.append('GPT-6.1 Terra')
+        if provider != 'gemini' or model != 'gemini-4-hydrogen':
+            alternatives.append('Gemini 4 Hydrogen')
 
         alt_str = ' / '.join(alternatives[:3]) if alternatives else '다른 모델'
         return (
@@ -267,6 +268,8 @@ class AnalysisPipeline:
                 )
                 response = self.api.call_with_files(prompt, STAGE_0_SYSTEM,
                                                     files=uploaded_files, max_tokens=2048)
+            except ProviderQuotaError:
+                raise
             except Exception as e:
                 # File API 실패 시 텍스트 방식으로 fallback
                 self._progress(f'  File API 실패, 텍스트 방식으로 재시도 중... ({e})', 22)
@@ -306,6 +309,8 @@ class AnalysisPipeline:
             prompt = build_stage1_prompt(filename, title, key_text, project_context, is_reference)
             response = self.api.call(prompt, STAGE_1_SYSTEM, max_tokens=2048)
             return _parse_json_response(response)
+        except ProviderQuotaError:
+            raise
         except Exception as e:
             return {
                 'filename': os.path.basename(path),
@@ -335,14 +340,24 @@ class AnalysisPipeline:
         results = [None] * len(all_paths)
         completed = 0
 
+        quota_hit = threading.Event()
+
         def analyze(idx_path_ref):
             idx, (path, is_ref) = idx_path_ref
-            return idx, self._analyze_single_paper(path, assigned_project, is_ref)
+            if quota_hit.is_set():
+                return idx, None
+            try:
+                return idx, self._analyze_single_paper(path, assigned_project, is_ref)
+            except ProviderQuotaError:
+                quota_hit.set()
+                raise
 
         with ThreadPoolExecutor(max_workers=3) as executor:
             futures = {executor.submit(analyze, (i, item)): i for i, item in enumerate(all_paths)}
             for future in as_completed(futures):
                 idx, result = future.result()
+                if result is None:
+                    continue
                 results[idx] = result
                 completed += 1
                 fname = os.path.basename(all_paths[idx][0])

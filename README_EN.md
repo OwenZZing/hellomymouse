@@ -72,7 +72,7 @@ python scratch/your_report_script.py
 |---|---|---|
 | Full paper analysis | ✅ Full PDF parsing | ⚠ Abstract-level |
 | Speed | 3–10 min, automated | Instant after Claude responds |
-| Cost | API credits | None (Claude Code subscription) |
+| Cost | API credits | Depends on your Claude Code plan and usage |
 | Output format | Same (.docx) | Same (.docx) |
 
 > Output files land under `Output/` as `Research_Starter_Kit_<name>.docx`.
@@ -81,19 +81,21 @@ python scratch/your_report_script.py
 
 ## Installation
 
+Both installation options require an internet connection and an API key for AI analysis.
+
 ### Option A: Executable (recommended, no Python needed)
 
 Double-click `HypothesisMaker.exe`. No installation required.
 
 ### Option B: Run from source (developers)
 
-```bash
-# Requires Python 3.11+
+Use Python 3.11 or later with Tkinter. We recommend Python 3.14 on Windows. Run these commands in PowerShell.
+
+```powershell
 cd Hypothesis-Finder
 python -m venv venv
-source venv/Scripts/activate        # Windows
-pip install -r requirements.txt
-python main.py
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
+.\venv\Scripts\python.exe main.py
 ```
 
 ---
@@ -105,19 +107,18 @@ Collect as many recent (last 5 years) PDF papers from your lab as possible into 
 **10–20 papers** is ideal. Fewer papers reduce analysis quality.
 
 ### Step 2 — Enter Your API Key
-Select an AI provider and enter your API key.
+Select a provider at the top of the window and enter its API key.
 
-| AI | Get API Key | Cost (per 10 papers) |
-|----|------------|----------------------|
-| **Claude (high quality)** | [console.anthropic.com](https://console.anthropic.com) → API Keys | ~$0.30–0.80 |
-| **OpenAI GPT-4o** | [platform.openai.com](https://platform.openai.com) → API keys | ~$0.50–1.50 |
-| **Gemini Flash (cheap / free)** | [aistudio.google.com](https://aistudio.google.com) → Get API key | ~$0.05–0.20 |
+| Provider | Default model | API keys | Pricing |
+|---|---|---|---|
+| Anthropic | Claude Sonnet 5.5 | [Get key](https://platform.claude.com/keys/api-keys) | [Pricing](https://platform.claude.com/docs/en/about-claude/pricing) |
+| OpenAI | GPT-6.1 Terra | [Get key](https://platform.openai.com/api-keys) | [Pricing](https://developers.openai.com/api/docs/pricing) |
+| Google | Gemini 4 Hydrogen | [Get key](https://aistudio.google.com/apikey) | [Pricing](https://aistudio.google.com/docs/pricing) |
+| OpenRouter | `openrouter/free` | [Get key](https://openrouter.ai/settings/keys) | [Free model routing](https://openrouter.ai/openrouter/free) |
 
-> 💡 **On a tight budget? Use Gemini Flash.**  
-> Google AI Studio offers free API keys with generous limits.
+API costs depend on the model and the number of input and output tokens. Gemini free access and [request limits](https://aistudio.google.com/docs/rate-limits) vary by model and project tier. OpenRouter selects an available free model for each request, so quality and response time can vary. [Usage limits](https://openrouter.ai/docs/api_reference/limits) apply.
 
-> API keys are saved locally at `~/.hypothesis_maker_config.json`.  
-> Delete after use on shared computers.
+The desktop app uses `keyring` to save each provider’s API key in your operating system’s credential store. It leaves the key field blank in the settings file. If the store is unavailable, enter the key again next time. On shared computers, remove the `HypothesisMaker` credentials after use.
 
 ### Step 3 — Select Lab Papers Folder
 Click **Browse** next to "Lab Papers Folder" and select the folder containing your PDFs.
@@ -172,9 +173,8 @@ Open the `.docx` file in Microsoft Word.
 
 ## Building the exe (developers)
 
-```bash
-pip install pyinstaller
-pyinstaller build.spec
+```powershell
+.\venv\Scripts\python.exe -m PyInstaller build.spec
 ```
 
 The finished executable will be at `dist/HypothesisMaker.exe`.
@@ -195,7 +195,7 @@ Hypothesis-Finder/
 │   ├── pdf_reader.py        # PDF text extraction (PyMuPDF)
 │   └── section_splitter.py  # Section detection
 ├── analyzer/
-│   ├── api_client.py        # Claude / OpenAI / Gemini client
+│   ├── api_client.py        # Claude / OpenAI / Gemini / OpenRouter client
 │   ├── prompts.py           # Stage 0 / 1 / 2 prompts
 │   └── processor.py         # Analysis pipeline
 ├── report/

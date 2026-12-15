@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import catalog from "./models.json";
 
 // ── Star background ───────────────────────────────────────────
 
@@ -16,7 +17,7 @@ const STARS = [
 
 function StarBackground() {
   return (
-    <div className="fixed inset-0 overflow-hidden pointer-events-none select-none">
+    <div className="fixed inset-0 hidden overflow-hidden pointer-events-none select-none lg:block">
       {STARS.map((s, i) => (
         <span
           key={i}
@@ -74,55 +75,19 @@ interface SavedFlowState {
   createdAt: number;
 }
 
-const MODELS: Record<Provider, string[]> = {
-  claude: ["claude-opus-4-7", "claude-sonnet-4-6", "claude-haiku-4-5-20251001"],
-  openai: ["gpt-5.2", "gpt-5-mini", "gpt-5-nano", "gpt-4o"],
-  gemini: ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-pro-preview"],
-  openrouter: [
-    "openrouter/free",
-    "deepseek/deepseek-v4-flash:free",
-    "nvidia/nemotron-3-super-120b-a12b:free",
-    "qwen/qwen3-next-80b-a3b-instruct:free",
-    "openai/gpt-oss-120b:free",
-    "google/gemma-4-31b-it:free",
-    "minimax/minimax-m2.5:free",
-  ],
+const MODELS = {
+  claude: Object.keys(catalog.models.claude),
+  openai: Object.keys(catalog.models.openai),
+  gemini: Object.keys(catalog.models.gemini),
+  openrouter: Object.keys(catalog.models.openrouter),
 };
-
-const RETIRED_GEMINI_MODELS: Record<string, string> = {
-  "gemini-2.5-pro": "gemini-3.1-pro-preview",
-  "gemini-2.5-flash": "gemini-3.6-flash",
-  "gemini-2.5-flash-lite": "gemini-3.5-flash-lite",
-};
+const MODEL_OUTPUT_CAP: Record<string, number> = Object.assign({}, ...Object.values(catalog.models));
+const REPLACEMENTS: Partial<Record<Provider, Record<string, string>>> = catalog.replacements;
 
 function supportedModel(provider: Provider, model: string): string {
-  const migrated = provider === "gemini" ? RETIRED_GEMINI_MODELS[model] ?? model : model;
+  const migrated = REPLACEMENTS[provider]?.[model] ?? model;
   return MODELS[provider].includes(migrated) ? migrated : MODELS[provider][0];
 }
-
-// Per-model output token cap (must mirror backend analyzer/api_client.py::_MAX_TOKENS)
-const MODEL_OUTPUT_CAP: Record<string, number> = {
-  "claude-opus-4-7": 128000,
-  "claude-sonnet-4-6": 64000,
-  "claude-haiku-4-5-20251001": 64000,
-  "gpt-5.2": 128000,
-  "gpt-5-mini": 128000,
-  "gpt-5-nano": 128000,
-  "gpt-4o": 16384,
-  "gemini-3-flash-preview": 65536,
-  "gemini-3.6-flash": 65536,
-  "gemini-3.5-flash": 65536,
-  "gemini-3.5-flash-lite": 65536,
-  "gemini-3.1-pro-preview": 65536,
-  // OpenRouter free models — caps from openrouter.ai/api/v1/models
-  "openrouter/free": 16384,
-  "deepseek/deepseek-v4-flash:free": 128000,
-  "nvidia/nemotron-3-super-120b-a12b:free": 128000,
-  "qwen/qwen3-next-80b-a3b-instruct:free": 32768,
-  "openai/gpt-oss-120b:free": 65536,
-  "google/gemma-4-31b-it:free": 32768,
-  "minimax/minimax-m2.5:free": 8192,
-};
 
 // Empirical: Stage 2A output costs ~2000 tokens per paper + ~4000 fixed
 // (hypotheses, intro, capabilities, costs). Returns a safety level so we can
@@ -140,13 +105,13 @@ const PROVIDER_LABELS: Record<Locale, Record<Provider, string>> = {
   ko: {
     claude: "Claude (Anthropic)",
     openai: "GPT (OpenAI)",
-    gemini: "Gemini (무료★)",
+    gemini: "Gemini (무료 티어)",
     openrouter: "OpenRouter (무료)",
   },
   en: {
     claude: "Claude (Anthropic)",
     openai: "GPT (OpenAI)",
-    gemini: "Gemini (Free★)",
+    gemini: "Gemini (Free tier)",
     openrouter: "OpenRouter (Free)",
   },
 };
@@ -155,24 +120,24 @@ const PROVIDER_LABELS: Record<Locale, Record<Provider, string>> = {
 // can create a key, with a one-line note on pricing/friction.
 const PROVIDER_GUIDES: Record<Provider, { url: string; ko: string; en: string }> = {
   claude: {
-    url: "https://console.anthropic.com/settings/keys",
-    ko: "Anthropic Console → Settings → API Keys. 카드 등록 + 최소 $5 크레딧 선결제 필요. 품질 최상.",
-    en: "Anthropic Console → Settings → API Keys. Card + $5 min credit required. Highest quality.",
+    url: "https://platform.claude.com/settings/keys",
+    ko: "Claude Console에서 API 키를 발급받으세요. Claude 구독과 API 요금은 별도입니다.",
+    en: "Create an API key in the Claude Console. API usage is billed separately from a Claude subscription.",
   },
   openai: {
     url: "https://platform.openai.com/api-keys",
-    ko: "OpenAI Platform → API Keys. 카드 등록 + 선결제 필요. GPT-5 mini는 비용/품질 균형형, GPT-5.2는 고성능 옵션입니다.",
-    en: "OpenAI Platform → API Keys. Card + prepay required. GPT-5 mini balances cost/quality; GPT-5.2 is the high-capability option.",
+    ko: "OpenAI Platform에서 API 키를 발급받고 잔액과 요청 한도를 확인하세요. ChatGPT 구독과 API 요금은 별도입니다.",
+    en: "Create a key on the OpenAI Platform and check your balance and rate limits. API usage is billed separately from ChatGPT.",
   },
   gemini: {
-    url: "https://aistudio.google.com/app/apikey",
-    ko: "★ 무료 사용 추천 ★ Google AI Studio → Get API Key. 카드 없이 시작 가능. Gemini 2.5 Flash가 안정적인 기본 추천 모델입니다.",
-    en: "★ RECOMMENDED FREE ★ Google AI Studio → Get API Key. Card-free start available. Gemini 2.5 Flash is the stable default recommended model.",
+    url: "https://aistudio.google.com/apikey",
+    ko: "Google AI Studio에서 API 키를 발급받으세요. Gemini 4 Hydrogen은 무료 한도 내에서 사용할 수 있습니다. Neon과 Carbon은 유료입니다.",
+    en: "Create a key in Google AI Studio. Gemini 4 Hydrogen has a free tier. Neon and Carbon require billing.",
   },
   openrouter: {
     url: "https://openrouter.ai/settings/keys",
-    ko: "OpenRouter → Keys. `openrouter/free`는 사용 가능한 무료 모델을 자동 선택합니다. 무료 한도는 변동될 수 있어 Gemini가 더 안정적입니다.",
-    en: "OpenRouter → Keys. `openrouter/free` automatically routes to available free models. Free limits can change, so Gemini is usually more reliable.",
+    ko: "OpenRouter에서 키를 발급받으세요. openrouter/free는 현재 사용 가능한 무료 모델을 자동 선택합니다.",
+    en: "Create an OpenRouter key. The openrouter/free option automatically selects an available free model.",
   },
 };
 
@@ -188,7 +153,7 @@ const COPY = {
     backHome: "← 홈으로",
     subtitle: "연구실 논문 PDF → AI 분석 → Research Starter Kit (.docx)",
     steps: ["API 설정", "PDF 업로드", "프로젝트 파악", "분석 설정", "분석 중", "완료"],
-    geminiWarning: "⚠ Gemini는 학술 논문 분석 시 안전 필터 차단 및 응답 지연(10분+)이 발생할 수 있습니다. Claude 또는 GPT 사용을 권장합니다.",
+    geminiWarning: "논문마다 API를 호출합니다. 여러 편을 분석할 때는 Google AI Studio에서 분당·일일 요청 한도를 먼저 확인하세요.",
     apiKeyLabel: "API Key",
     apiKeyNote: "API 키는 서버에 저장되지 않습니다.",
     modelLabel: "모델",
@@ -222,13 +187,13 @@ const COPY = {
     instrLabel: "추가 지시사항 (선택사항)",
     instrPlaceholder: "예: '교수님이 소프트 로봇 그리퍼 쪽을 맡아보라고 하셨어요' 또는 '특히 에너지 효율 관련 가설을 중점적으로 뽑아주세요'",
     costTitle: "비용 안내",
-    costDesc: "비용은 모델·논문 수·출력 길이에 따라 달라집니다. 무료 시작은 Gemini 2.5 Flash 또는 OpenRouter free, 최고 품질은 Claude Opus 4.7 / GPT-5.2, 균형형은 Claude Sonnet 4.6 / GPT-5 mini를 권장합니다.",
+    costDesc: "비용은 모델과 입력·출력 토큰 수에 따라 달라집니다. Gemini와 OpenRouter의 무료 한도는 모델 및 계정에 따라 다릅니다.",
     capacityWarnTitle: (n: number, model: string) => `⚠ 논문 ${n}편 × ${model}`,
     capacityWarnBody: (maxSafe: number) =>
-      `선택한 모델의 출력 한도에 가까워 결과가 잘릴 수 있습니다. 논문을 ${maxSafe}편 이하로 줄이거나 Claude Sonnet 4.6(64K 출력) 사용을 권장합니다.`,
+      `선택한 모델의 출력 한도에 가까워 결과가 잘릴 수 있습니다. 논문을 ${maxSafe}편 이하로 줄이거나 출력 한도가 더 큰 모델을 선택하세요.`,
     capacityDangerTitle: (n: number, model: string) => `🚫 논문 ${n}편 × ${model} — 실패 가능성 높음`,
     capacityDangerBody: (maxSafe: number) =>
-      `이 조합은 거의 확실하게 출력이 잘립니다. 이전 단계로 돌아가 Claude Sonnet 4.6으로 변경하거나 논문을 ${maxSafe}편 이하로 줄여주세요.`,
+      `결과가 잘릴 가능성이 높습니다. 출력 한도가 더 큰 모델을 선택하거나 논문을 ${maxSafe}편 이하로 줄여주세요.`,
     analyzeBtn: "분석 시작 →",
     analyzingTitle: "분석 진행 중...",
     analyzeWait: "Stage 2 (가설 생성) 단계에서 10~15분 소요될 수 있습니다. 완료되면 자동으로 다운로드됩니다.",
@@ -271,7 +236,7 @@ const COPY = {
     backHome: "← Back to Home",
     subtitle: "Lab papers PDF → AI analysis → Research Starter Kit (.docx)",
     steps: ["API Setup", "Upload PDFs", "Scan Projects", "Configure", "Analyzing", "Done"],
-    geminiWarning: "⚠ Gemini may trigger safety filter blocks and slow responses (10+ min) on academic papers. Claude or GPT is recommended.",
+    geminiWarning: "Analysis makes a separate API call for each paper. Check your per-minute and daily request limits in Google AI Studio before starting a large batch.",
     apiKeyLabel: "API Key",
     apiKeyNote: "Your API key is never stored on the server.",
     modelLabel: "Model",
@@ -305,13 +270,13 @@ const COPY = {
     instrLabel: "Additional instructions (optional)",
     instrPlaceholder: "e.g. 'My PI told me to focus on soft robotic grippers' or 'Emphasize energy-efficiency hypotheses'",
     costTitle: "Estimated cost",
-    costDesc: "Cost depends on model, paper count, and output length. For a free start use Gemini 2.5 Flash or OpenRouter free; for maximum quality use Claude Opus 4.7 / GPT-5.2; for balance use Claude Sonnet 4.6 / GPT-5 mini.",
+    costDesc: "Cost depends on the model and the number of input and output tokens. Free limits on Gemini and OpenRouter vary by model and account.",
     capacityWarnTitle: (n: number, model: string) => `⚠ ${n} papers × ${model}`,
     capacityWarnBody: (maxSafe: number) =>
-      `You're approaching this model's output limit — the JSON response may get truncated. Consider reducing to ${maxSafe} papers or switching to Claude Sonnet 4.6 (64K output).`,
+      `The response may be cut off. Reduce the batch to ${maxSafe} papers or choose a model with a higher output limit.`,
     capacityDangerTitle: (n: number, model: string) => `🚫 ${n} papers × ${model} — very likely to fail`,
     capacityDangerBody: (maxSafe: number) =>
-      `This combination will almost certainly truncate. Go back and switch to Claude Sonnet 4.6, or reduce to ${maxSafe} papers or fewer.`,
+      `The response is very likely to be cut off. Choose a model with a higher output limit or reduce the batch to ${maxSafe} papers or fewer.`,
     analyzeBtn: "Start Analysis →",
     analyzingTitle: "Analysis in progress...",
     analyzeWait: "Stage 2 (hypothesis generation) may take 10-15 minutes. The report downloads automatically when ready.",
@@ -359,11 +324,11 @@ function StepBar({ current, locale }: { current: Step; locale: Locale }) {
   const labels = COPY[locale].steps;
   const idx = STEP_KEYS.indexOf(current);
   return (
-    <div className="flex items-center gap-1 mb-10 overflow-x-auto pb-1">
+    <div className="flex items-center justify-between gap-1 mb-10">
       {STEP_KEYS.map((key, i) => (
-        <div key={key} className="flex items-center">
+        <div key={key} className="flex items-center" aria-current={i === idx ? "step" : undefined}>
           <div
-            className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-mono transition-all ${
+            className={`flex items-center gap-1 whitespace-nowrap px-1 py-1.5 sm:px-1.5 rounded-full text-xs transition-all ${
               i < idx
                 ? "bg-violet-500/20 text-violet-300"
                 : i === idx
@@ -378,11 +343,8 @@ function StepBar({ current, locale }: { current: Step; locale: Locale }) {
             >
               {i < idx ? "✓" : i + 1}
             </span>
-            {labels[i]}
+            <span className={i === idx ? "" : "sr-only sm:not-sr-only"}>{labels[i]}</span>
           </div>
-          {i < STEP_KEYS.length - 1 && (
-            <div className={`w-4 h-px mx-1 ${i < idx ? "bg-violet-500/40" : "bg-zinc-700"}`} />
-          )}
         </div>
       ))}
     </div>
@@ -842,7 +804,7 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
     setSessionId(pending.sessionId);
     setJobId(pending.jobId);
     setProvider(pending.provider);
-    setModel(pending.model);
+    setModel(supportedModel(pending.provider, pending.model));
     setLabFileCount(pending.paperCount);
     setProgress(0);
     setProgressMsg(c.resumeWait);
@@ -1102,7 +1064,14 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
                 {(["claude", "openai", "gemini", "openrouter"] as Provider[]).map((p) => (
                   <button
                     key={p}
-                    onClick={() => { setProvider(p); setModel(MODELS[p][0]); }}
+                    disabled={loading}
+                    onClick={() => {
+                      if (provider === p) return;
+                      setApiKey("");
+                      setError("");
+                      setProvider(p);
+                      setModel(MODELS[p][0]);
+                    }}
                     className={`py-2.5 px-3 rounded-lg border text-sm font-medium transition-all ${
                       provider === p
                         ? "border-violet-500 bg-violet-500/10 text-violet-300"
@@ -1140,6 +1109,7 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
               <label className="block text-sm text-zinc-400 mb-2">{c.apiKeyLabel}</label>
               <input
                 type="password"
+                disabled={loading}
                 value={apiKey}
                 onChange={(e) => setApiKey(e.target.value)}
                 placeholder={
@@ -1156,13 +1126,14 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
             <div>
               <label className="block text-sm text-zinc-400 mb-2">{c.modelLabel}</label>
               <select
+                disabled={loading}
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
                 className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-4 py-3 text-sm text-zinc-100 focus:outline-none focus:border-violet-500 transition-colors"
               >
                 {MODELS[provider].map((m) => {
                   const cap = MODEL_OUTPUT_CAP[m] ?? 8192;
-                  const maxPapers = Math.max(1, Math.floor((cap * 0.85 - 4000) / 2000));
+                  const maxPapers = Math.min(MAX_FILE_COUNT, Math.max(1, Math.floor((cap * 0.85 - 4000) / 2000)));
                   return (
                     <option key={m} value={m}>
                       {m} ({locale === "en" ? `≤${maxPapers} papers` : `≤${maxPapers}편 권장`})

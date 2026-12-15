@@ -1,14 +1,15 @@
 """Unified AI API client supporting Claude, OpenAI, Gemini, and OpenRouter."""
 from __future__ import annotations
 import time
-from config import DEFAULT_MODELS, OPENROUTER_FREE_MODELS
+from backend.config import MODEL_OUTPUT_CAP, OPENROUTER_FREE_MODELS, resolve_model
+from backend.provider_errors import check_gemini_quota, openai_limit_error
 
 
 class APIClient:
     def __init__(self, provider: str, api_key: str, model: str = ''):
         self.provider = provider.lower()
         self.api_key = api_key
-        self.model = model or DEFAULT_MODELS.get(self.provider, '')
+        self.model = resolve_model(self.provider, model)
 
         if self.provider == 'claude':
             self._init_claude()
@@ -47,44 +48,18 @@ class APIClient:
 
     def _init_gemini(self):
         try:
-            import google.generativeai as genai
-            genai.configure(api_key=self.api_key)
-            self._genai = genai
+            from google import genai
+            self._client = genai.Client(api_key=self.api_key)
             self._safety_settings = [
                 {"category": "HARM_CATEGORY_HARASSMENT", "threshold": "BLOCK_NONE"},
                 {"category": "HARM_CATEGORY_HATE_SPEECH", "threshold": "BLOCK_NONE"},
                 {"category": "HARM_CATEGORY_SEXUALLY_EXPLICIT", "threshold": "BLOCK_NONE"},
                 {"category": "HARM_CATEGORY_DANGEROUS_CONTENT", "threshold": "BLOCK_NONE"},
             ]
-            self._client = genai.GenerativeModel(self.model)
         except ImportError:
-            raise ImportError('google-generativeai not installed. Run: pip install google-generativeai')
+            raise ImportError('google-genai not installed. Run: pip install google-genai')
 
-    # Per-model safe output token caps
-    _MAX_TOKENS = {
-        # Claude 4.x
-        'claude-opus-4-7':             128000,
-        'claude-sonnet-4-6':            64000,
-        'claude-haiku-4-5-20251001':    64000,
-        # OpenAI
-        'gpt-5.2':                     128000,
-        'gpt-5-mini':                  128000,
-        'gpt-5-nano':                  128000,
-        'gpt-4o':                       16384,
-        # Gemini
-        'gemini-3-flash-preview':       65536,
-        'gemini-2.5-pro':               65536,
-        'gemini-2.5-flash':             65536,
-        'gemini-2.5-flash-lite':        65536,
-        # OpenRouter free models
-        'openrouter/free':               16384,
-        'deepseek/deepseek-v4-flash:free': 128000,
-        'nvidia/nemotron-3-super-120b-a12b:free': 128000,
-        'qwen/qwen3-next-80b-a3b-instruct:free': 32768,
-        'openai/gpt-oss-120b:free':      65536,
-        'google/gemma-4-31b-it:free':    32768,
-        'minimax/minimax-m2.5:free':      8192,
-    }
+    _MAX_TOKENS = MODEL_OUTPUT_CAP
 
     def call(self, user_prompt: str, system_prompt: str = '', max_tokens: int = 4096) -> str:
         """Send prompt and return response text."""
@@ -109,8 +84,8 @@ class APIClient:
         if system_prompt:
             kwargs['system'] = system_prompt
         try:
-            response = self._client.messages.create(**kwargs)
-            return response.content[0].text
+            with self._client.messages.stream(**kwargs) as stream:
+                return ''.join(stream.text_stream)
         except anthropic.AuthenticationError:
             raise ValueError('Claude API 키가 올바르지 않습니다.')
         except anthropic.RateLimitError:
@@ -129,12 +104,13 @@ class APIClient:
                 model=self.model,
                 messages=messages,
                 max_completion_tokens=max_tokens,
+                store=False,
             )
             return response.choices[0].message.content
         except openai.AuthenticationError:
             raise ValueError('OpenAI API 키가 올바르지 않습니다.')
-        except openai.RateLimitError:
-            raise RuntimeError('OpenAI API rate limit에 도달했습니다. 잠시 후 다시 시도하세요.')
+        except openai.RateLimitError as e:
+            raise openai_limit_error(e) from e
         except Exception as e:
             raise RuntimeError(f'OpenAI API 오류: {e}')
 
@@ -185,19 +161,19 @@ class APIClient:
     def _call_gemini(self, user_prompt: str, system_prompt: str, max_tokens: int) -> str:
         try:
             full_prompt = f'{system_prompt}\n\n{user_prompt}' if system_prompt else user_prompt
-            response = self._client.generate_content(
-                full_prompt,
-                generation_config={'max_output_tokens': max_tokens},
-                safety_settings=getattr(self, '_safety_settings', None),
+            response = self._client.models.generate_content(
+                model=self.model,
+                contents=full_prompt,
+                config={
+                    'max_output_tokens': max_tokens,
+                    'safety_settings': self._safety_settings,
+                },
             )
-            # finish_reason 2 = SAFETY block
-            if not response.candidates:
-                raise RuntimeError('Gemini 안전 필터에 의해 응답이 차단됐습니다. Claude 또는 OpenAI 모델을 사용해보세요.')
-            candidate = response.candidates[0]
-            if candidate.finish_reason == 2:
+            if not response.candidates or response.candidates[0].finish_reason == 'SAFETY':
                 raise RuntimeError('Gemini 안전 필터에 의해 응답이 차단됐습니다. Claude 또는 OpenAI 모델을 사용해보세요.')
             return response.text
         except Exception as e:
+            check_gemini_quota(e)
             err = str(e).lower()
             if 'api_key' in err or 'authentication' in err or 'api key not valid' in err or 'invalid api key' in err:
                 raise ValueError(

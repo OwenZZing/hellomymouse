@@ -44,6 +44,7 @@ app.add_middleware(
 sessions: dict[str, dict] = {}
 jobs: dict[str, dict] = {}
 import sheets  # Google Sheets persistence
+from config import resolve_model
 
 _STATE_ROOT = Path(tempfile.gettempdir()) / "hypothesis_maker_state"
 _SESSION_STATE_DIR = _STATE_ROOT / "sessions"
@@ -429,7 +430,8 @@ async def preflight(body: PreflightBody, _rl=Depends(rate_limit("preflight", 30)
     try:
         client = APIClient(body.api_provider, body.api_key, body.model)
         # 매우 짧은 요청으로 인증 + 모델 작동 확인
-        client.call(
+        await asyncio.to_thread(
+            client.call,
             user_prompt="Reply with just 'OK'",
             system_prompt="",
             max_tokens=10,
@@ -458,7 +460,7 @@ async def run_stage0(body: Stage0Body, _rl=Depends(rate_limit("stage0", 20))):
     try:
         client = APIClient(body.api_provider, body.api_key, body.model)
         pipeline = AnalysisPipeline(client)
-        result = pipeline.run_stage0(session["lab_paths"])
+        result = await asyncio.to_thread(pipeline.run_stage0, session["lab_paths"])
     except (ValueError, RuntimeError) as e:
         raise HTTPException(400, str(e))
 
@@ -497,7 +499,7 @@ async def start_analysis(body: AnalyzeBody, _rl=Depends(rate_limit("analyze", 10
     job_id = str(uuid.uuid4())
     queue: asyncio.Queue = asyncio.Queue()
     jobs[job_id] = {"queue": queue, "result_path": None, "error": None, "_created": time.time(),
-                     "api_provider": body.api_provider, "model": body.model,
+                     "api_provider": body.api_provider, "model": resolve_model(body.api_provider.lower(), body.model),
                      "session_id": body.session_id}
     _persist_job_state(job_id, jobs[job_id])
 
@@ -857,10 +859,11 @@ _FAILURE_STAGE_RULES: list[tuple[str, tuple[str, ...]]] = [
 
 _FAILURE_SIGNATURE_RULES: list[tuple[str, tuple[str, ...]]] = [
     ("invalid_api_key", ("api key not valid", "invalid api key", "authentication", "api 키가 올바르지", "api 키가 유효하지")),
-    ("quota_exhausted", ("quota exceeded", "resource_exhausted", "free-models-per-day", "daily limit", "add 10 credits")),
+    ("quota_exhausted", ("quota exceeded", "resource_exhausted", "free-models-per-day", "daily limit", "add 10 credits", "할당량", "insufficient_quota", "credit_balance_exhausted")),
     ("rate_limit", ("rate limit", "too many requests", "429", "요청이 너무 많습니다")),
     ("service_overloaded", ("503", "unavailable", "overloaded", "high demand", "과부하")),
     ("model_unavailable", ("model is no longer available", "model models/", "not found")),
+    ("connection_lost", ("서버 연결이 끊겼", "server connection lost")),
     ("gemini_safety_block", ("safety", "recitation", "차단", "안전 필터")),
     ("json_parse_failure", ("json", "parse", "valid json", "truncated", "올바른 json")),
     ("download_session_expired", ("session expired", "세션이 만료")),
@@ -912,8 +915,8 @@ async def submit_failure_feedback(body: FailureFeedbackBody):
     else:
         j = None
     if j:
-        provider = provider or j.get("api_provider", "")
-        model = model or j.get("model", "")
+        provider = j.get("api_provider") or provider
+        model = j.get("model") or model
         error = error or (j.get("error") or "")
 
     entry = {

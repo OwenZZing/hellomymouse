@@ -1,38 +1,22 @@
 """Unified AI API client supporting Claude, OpenAI, Gemini, and OpenRouter."""
 from __future__ import annotations
 import time
-from config import DEFAULT_MODELS, OPENROUTER_FREE_MODELS
+from config import MODEL_OUTPUT_CAP, OPENROUTER_FREE_MODELS, resolve_model
+from provider_errors import ProviderQuotaError, check_gemini_quota, openai_limit_error
 
-# Gemini models known to have stricter safety enforcement
-_GEMINI_STRICT_MODELS = {
-    'gemini-3-flash-preview',
-    'gemini-3.6-flash',
-    'gemini-3.5-flash',
-    'gemini-3.5-flash-lite',
-    'gemini-3.1-pro-preview',
-}
 # Safety fallback order. We skip the current model so the "fallback" path
 # always tries a genuinely different model instead of repeating the same call.
 _GEMINI_FALLBACK_MODELS = [
     'gemini-3.6-flash',
     'gemini-3.5-flash-lite',
-    'gemini-3.5-flash',
 ]
-
-_GEMINI_RETIRED_MODEL_REPLACEMENTS = {
-    'gemini-2.5-pro': 'gemini-3.1-pro-preview',
-    'gemini-2.5-flash': 'gemini-3.6-flash',
-    'gemini-2.5-flash-lite': 'gemini-3.5-flash-lite',
-}
 
 
 class APIClient:
     def __init__(self, provider: str, api_key: str, model: str = ''):
         self.provider = provider.lower()
         self.api_key = api_key
-        self.model = model or DEFAULT_MODELS.get(self.provider, '')
-        if self.provider == 'gemini':
-            self.model = _GEMINI_RETIRED_MODEL_REPLACEMENTS.get(self.model, self.model)
+        self.model = resolve_model(self.provider, model)
 
         if self.provider == 'claude':
             self._init_claude()
@@ -62,11 +46,10 @@ class APIClient:
     def _init_openrouter(self):
         try:
             import openai
-            import httpx
             self._client = openai.OpenAI(
                 api_key=self.api_key,
                 base_url='https://openrouter.ai/api/v1',
-                timeout=httpx.Timeout(300.0, connect=30.0),
+                timeout=openai.Timeout(300.0, connect=30.0),
                 default_headers={
                     'HTTP-Referer': 'https://hellomymouse.com',
                     'X-Title': 'Hypothesis Maker',
@@ -113,32 +96,7 @@ class APIClient:
         max_tokens = min(max_tokens, safe_max)
         return self._call_gemini_with_files(user_prompt, system_prompt, files, max_tokens)
 
-    # Per-model safe output token caps (match each model's actual limit)
-    _MAX_TOKENS = {
-        # Claude 4.x
-        'claude-opus-4-7':             128000,
-        'claude-sonnet-4-6':            64000,
-        'claude-haiku-4-5-20251001':    64000,
-        # OpenAI
-        'gpt-5.2':                     128000,
-        'gpt-5-mini':                  128000,
-        'gpt-5-nano':                  128000,
-        'gpt-4o':                       16384,
-        # Gemini
-        'gemini-3-flash-preview':       65536,
-        'gemini-3.6-flash':             65536,
-        'gemini-3.5-flash':             65536,
-        'gemini-3.5-flash-lite':        65536,
-        'gemini-3.1-pro-preview':       65536,
-        # OpenRouter free models
-        'openrouter/free':               16384,
-        'deepseek/deepseek-v4-flash:free': 128000,
-        'nvidia/nemotron-3-super-120b-a12b:free': 128000,
-        'qwen/qwen3-next-80b-a3b-instruct:free': 32768,
-        'openai/gpt-oss-120b:free':      65536,
-        'google/gemma-4-31b-it:free':    32768,
-        'minimax/minimax-m2.5:free':      8192,
-    }
+    _MAX_TOKENS = MODEL_OUTPUT_CAP
 
     def call(self, user_prompt: str, system_prompt: str = '', max_tokens: int = 4096) -> str:
         """Send prompt and return response text."""
@@ -194,18 +152,15 @@ class APIClient:
                 model=self.model,
                 messages=messages,
                 max_completion_tokens=max_tokens,
+                store=False,
             )
             return response.choices[0].message.content
         except openai.AuthenticationError:
-            label = 'OpenRouter' if self.provider == 'openrouter' else 'OpenAI'
-            raise ValueError(f'{label} API 키가 올바르지 않습니다.')
-        except openai.RateLimitError:
-            label = 'OpenRouter' if self.provider == 'openrouter' else 'OpenAI'
-            hint = ' (무료 모델은 사용량 제한이 엄격합니다)' if self.provider == 'openrouter' else ''
-            raise RuntimeError(f'{label} API rate limit에 도달했습니다. 잠시 후 다시 시도하세요.{hint}')
+            raise ValueError('OpenAI API 키가 올바르지 않습니다.')
+        except openai.RateLimitError as e:
+            raise openai_limit_error(e) from e
         except Exception as e:
-            label = 'OpenRouter' if self.provider == 'openrouter' else 'OpenAI'
-            raise RuntimeError(f'{label} API 오류: {e}')
+            raise RuntimeError(f'OpenAI API 오류: {e}')
 
     def _call_openrouter(self, user_prompt: str, system_prompt: str, max_tokens: int) -> str:
         """OpenRouter 무료 모델 fallback 체인으로 호출."""
@@ -257,15 +212,13 @@ class APIClient:
                 continue
 
         if daily_limit_hit:
-            raise RuntimeError(
-                'OpenRouter 무료 일일 한도(약 50회)를 초과했습니다. '
-                '더 안정적인 무료 옵션은 Gemini 3.5 Flash입니다. '
-                'API 제공자에서 Google Gemini를 선택해보세요. '
-                '또는 OpenRouter에 $10 충전 시 일일 1,000회로 확장됩니다.'
+            raise ProviderQuotaError(
+                'OpenRouter 무료 일일 할당량을 초과했습니다. '
+                '한도 초기화 후 다시 시도하거나 Gemini 무료 티어 한도를 확인해주세요.'
             )
         raise RuntimeError(
             f'OpenRouter 무료 모델이 모두 응답하지 않습니다. '
-            f'잠시 후 다시 시도하거나, Gemini 3.5 Flash를 사용해보세요. '
+            f'잠시 후 다시 시도하거나, Gemini 4 Hydrogen을 사용해보세요. '
             f'(마지막 오류: {last_error})'
         )
 
@@ -301,6 +254,7 @@ class APIClient:
                     ),
                 )
             except Exception as e:
+                check_gemini_quota(e)
                 err = str(e).lower()
                 # 503/UNAVAILABLE/overloaded — 재시도 가능
                 if '503' in err or 'unavailable' in err or 'overloaded' in err or 'high demand' in err:
@@ -341,6 +295,8 @@ class APIClient:
             response = self._gemini_generate(self.model, contents, max_tokens)
             if not self._is_safety_blocked(response):
                 return response.text
+        except ProviderQuotaError:
+            raise
         except Exception as e:
             err = str(e).lower()
             if 'api_key' in err or 'authentication' in err or 'api key not valid' in err or 'invalid api key' in err:
@@ -379,11 +335,13 @@ class APIClient:
             response = self._gemini_generate(self.model, contents_v2, max_tokens)
             if not self._is_safety_blocked(response):
                 return response.text
+        except ProviderQuotaError:
+            raise
         except Exception:
             pass  # Fall through to model fallback
 
         # Attempt 3: fallback to a different model
-        if self.model in _GEMINI_STRICT_MODELS:
+        if self.model in {'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-pro-preview'}:
             for fallback_model in _GEMINI_FALLBACK_MODELS:
                 if fallback_model == self.model:
                     continue
@@ -392,6 +350,8 @@ class APIClient:
                     response = self._gemini_generate(fallback_model, contents_v2, max_tokens)
                     if not self._is_safety_blocked(response):
                         return response.text
+                except ProviderQuotaError:
+                    raise
                 except Exception:
                     continue
 

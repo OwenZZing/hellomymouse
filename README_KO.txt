@@ -64,12 +64,14 @@ Claude Code에 논문 초록을 직접 붙여넣으면 동일한 포맷의 리�
   항목                    프로그램 (API)       Claude Code 수동
   논문 전체 분석          PDF 전체 파싱        초록 위주
   속도                    3~10분 자동          Claude 응답 후 즉시
-  비용                    API 크레딧 소모      없음 (Claude Code 구독)
+  비용                    API 사용량에 따름    Claude Code 요금제와 사용량에 따름
   출력 포맷               동일 (.docx)         동일 (.docx)
 
 ---
 
 ## 설치 방법
+
+설치 방식과 관계없이 AI 분석에는 인터넷 연결과 API 키가 필요합니다.
 
 ### 방법 A: exe 파일 (권장, 비개발자)
 
@@ -78,13 +80,13 @@ Claude Code에 논문 초록을 직접 붙여넣으면 동일한 포맷의 리�
 
 ### 방법 B: Python으로 직접 실행 (개발자)
 
-```bash
-# Python 3.11 이상 필요
+Tkinter를 포함한 Python 3.11 이상이 필요합니다. Windows에서는 Python 3.14를 권장합니다. 아래 명령은 PowerShell에서 실행하세요.
+
+```powershell
 cd Hypothesis-Finder
 python -m venv venv
-source venv/Scripts/activate        # Windows
-pip install -r requirements.txt
-python main.py
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
+.\venv\Scripts\python.exe main.py
 ```
 
 ---
@@ -96,19 +98,18 @@ python main.py
 **10~20편** 정도가 적당합니다. 너무 적으면 분석 품질이 낮아집니다.
 
 ### Step 2 — API Key 입력
-프로그램 상단에서 AI를 선택하고 API Key를 입력합니다.
+프로그램 상단에서 제공사를 선택하고 해당 제공사의 API 키를 입력하세요.
 
-| AI | API Key 발급 | 비용 (논문 10편 기준) |
-|----|------------|----------------------|
-| **Claude (고품질)** | [console.anthropic.com](https://console.anthropic.com) → API Keys | ~$0.3~0.8 (₩400~1,100) |
-| **OpenAI GPT-4o** | [platform.openai.com](https://platform.openai.com) → API keys | ~$0.5~1.5 (₩700~2,000) |
-| **Gemini Flash (저렴/무료)** | [aistudio.google.com](https://aistudio.google.com) → Get API key | ~$0.05~0.2 (₩70~280) |
+| 제공사 | 기본 모델 | API 키 발급 | 요금 안내 |
+|---|---|---|---|
+| Anthropic | Claude Sonnet 5.5 | [키 발급](https://platform.claude.com/keys/api-keys) | [요금표](https://platform.claude.com/docs/en/about-claude/pricing) |
+| OpenAI | GPT-6.1 Terra | [키 발급](https://platform.openai.com/api-keys) | [요금표](https://developers.openai.com/api/docs/pricing) |
+| Google | Gemini 4 Hydrogen | [키 발급](https://aistudio.google.com/apikey) | [요금표](https://aistudio.google.com/docs/pricing) |
+| OpenRouter | `openrouter/free` | [키 발급](https://openrouter.ai/settings/keys) | [무료 모델 선택 방식](https://openrouter.ai/openrouter/free) |
 
-> 💡 **비용이 걱정된다면 Gemini Flash를 추천합니다.**  
-> Google AI Studio에서 무료로 API Key를 발급받을 수 있습니다.
+API 비용은 모델과 입출력 토큰 수에 따라 달라집니다. Gemini의 무료 사용 가능 여부와 [요청 한도](https://aistudio.google.com/docs/rate-limits)는 모델과 프로젝트의 요금 등급에 따라 다릅니다. OpenRouter는 요청마다 사용 가능한 무료 모델을 선택하므로 응답 품질과 대기 시간이 달라질 수 있으며 [사용 한도](https://openrouter.ai/docs/api_reference/limits)가 적용됩니다.
 
-> API Key는 로컬에 저장됩니다 (`~/.hypothesis_maker_config.json`).  
-> 공용 컴퓨터 사용 후에는 Key를 삭제하세요.
+데스크톱 앱은 `keyring`을 통해 제공사별 API 키를 운영체제의 자격 증명 저장소에 보관합니다. 설정 파일에는 키를 비워 둡니다. 저장소를 사용할 수 없으면 다음 실행 때 키를 다시 입력하세요. 공용 컴퓨터에서는 사용 후 저장소의 `HypothesisMaker` 항목을 삭제하세요.
 
 ### Step 3 — 논문 폴더 선택
 "연구실 논문 폴더" 옆 **찾기** 버튼으로 폴더를 선택합니다.
@@ -162,9 +163,8 @@ AI가 논문 제목·초록만 빠르게 읽어 프로젝트 목록을 추출합
 
 ## exe 빌드 방법 (개발자용)
 
-```bash
-pip install pyinstaller
-pyinstaller build.spec
+```powershell
+.\venv\Scripts\python.exe -m PyInstaller build.spec
 ```
 
 빌드 완료 후 `dist/HypothesisMaker.exe` 파일을 배포하면 됩니다.

@@ -2,34 +2,21 @@
 # PyInstaller spec for Hypothesis Maker
 # Build command: pyinstaller build.spec
 
-import os, sys
+from PyInstaller.utils.hooks import collect_dynamic_libs
 block_cipher = None
-
-# pymupdf package dir (contains .pyd and .dll)
-import pymupdf as _pymupdf
-PYMUPDF_DIR = os.path.dirname(_pymupdf.__file__)
 
 a = Analysis(
     ['main.py'],
     pathex=[],
-    binaries=[
-        (os.path.join(PYMUPDF_DIR, '_mupdf.pyd'),   'pymupdf'),
-        (os.path.join(PYMUPDF_DIR, '_extra.pyd'),    'pymupdf'),
-        (os.path.join(PYMUPDF_DIR, 'mupdfcpp64.dll'), 'pymupdf'),
-    ],
-    datas=[
-        (PYMUPDF_DIR, 'pymupdf'),
-    ],
+    binaries=collect_dynamic_libs('pymupdf', search_patterns=['*.pyd', '*.dll']),
     hiddenimports=[
         'pymupdf',
-        'fitz',
         'anthropic',
         'anthropic._models',
         'anthropic.types',
         'openai',
         'openai.resources',
-        'google.generativeai',
-        'google.ai.generativelanguage_v1beta',
+        'google.genai',
         'docx',
         'docx.oxml',
         'docx.oxml.ns',

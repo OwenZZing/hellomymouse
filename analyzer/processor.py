@@ -11,6 +11,7 @@ from typing import Callable
 from parser.pdf_reader import extract_title_abstract, extract_full_text
 from parser.section_splitter import split_sections, get_key_sections
 from analyzer.api_client import APIClient
+from backend.provider_errors import ProviderQuotaError
 from analyzer.prompts import (
     STAGE_0_SYSTEM, build_stage0_prompt,
     STAGE_1_SYSTEM, build_stage1_prompt,
@@ -131,6 +132,8 @@ class AnalysisPipeline:
             prompt = build_stage1_prompt(filename, title, key_text, project_context, is_reference)
             response = self.api.call(prompt, STAGE_1_SYSTEM, max_tokens=2048)
             return _parse_json_response(response)
+        except ProviderQuotaError:
+            raise
         except Exception as e:
             return {
                 'filename': os.path.basename(path),
@@ -158,14 +161,24 @@ class AnalysisPipeline:
         results = [None] * len(all_paths)
         completed = 0
 
+        quota_hit = threading.Event()
+
         def analyze(idx_path_ref):
             idx, (path, is_ref) = idx_path_ref
-            return idx, self._analyze_single_paper(path, assigned_project, is_ref)
+            if quota_hit.is_set():
+                return idx, None
+            try:
+                return idx, self._analyze_single_paper(path, assigned_project, is_ref)
+            except ProviderQuotaError:
+                quota_hit.set()
+                raise
 
         with ThreadPoolExecutor(max_workers=3) as executor:
             futures = {executor.submit(analyze, (i, item)): i for i, item in enumerate(all_paths)}
             for future in as_completed(futures):
                 idx, result = future.result()
+                if result is None:
+                    continue
                 results[idx] = result
                 completed += 1
                 fname = os.path.basename(all_paths[idx][0])
