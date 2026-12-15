@@ -55,16 +55,22 @@ def _sheet(tab: str) -> gspread.Worksheet:
 
 def append_review(review: dict):
     ws = _sheet("Reviews")
-    if not ws.row_values(1):
-        ws.append_row(_REVIEW_HEADERS)
     row = [review.get(h, "") for h in _REVIEW_HEADERS]
     ws.append_row(row)
 
 
 def get_reviews() -> list[dict]:
     ws = _sheet("Reviews")
-    rows = ws.get_all_records()
-    return rows
+    text_columns = [i for i, key in enumerate(_REVIEW_HEADERS, 1) if key not in ("stars", "created")]
+    reviews = []
+    for row in ws.get_all_records(numericise_ignore=text_columns):
+        review = {key: row.get(key, "") for key in _REVIEW_HEADERS}
+        if not any(review.values()):
+            continue
+        if review["stars"] not in range(6):
+            review["stars"] = 0
+        reviews.append(review)
+    return reviews
 
 
 def delete_review(row_index: int):

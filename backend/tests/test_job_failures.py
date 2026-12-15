@@ -1,0 +1,133 @@
+import asyncio
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from fastapi import HTTPException
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import main
+from analyzer.processor import AnalysisPipeline
+from report import docx_builder
+
+
+class JobFailureTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.dict(main.jobs, clear=True))
+        self.enterContext(patch.object(main, "_JOB_STATE_DIR", self.root))
+        self.enterContext(patch.object(main, "_RESULT_ROOT_DIR", self.root))
+
+    async def check_terminal(self, job_id, **expected):
+        status = await main.job_status(job_id, "owner")
+        stream = await main.progress_stream(job_id, "owner")
+        data = await asyncio.wait_for(anext(stream.body_iterator), timeout=1)
+        event = json.loads(data.removeprefix("data: "))
+        self.assertTrue(event["done"])
+        self.assertEqual(status["status"], "error" if "error" in expected else "done")
+        for response in (status, event):
+            for key, value in expected.items():
+                self.assertEqual(response[key], value)
+            self.assertNotIn("private-detail", str(response))
+
+    async def test_interrupted_job_and_lost_report_retain_last_stage_on_restart(self):
+        for reason, path, stage, pct in (
+            ("job_interrupted", "", "stage2b", 84),
+            ("report_missing", str(self.root / "missing.docx"), "report", 100),
+        ):
+            with self.subTest(reason=reason):
+                main._persist_job_state(reason, {
+                    "session_id": "owner", "stage": stage, "percent": pct, "result_path": path,
+                })
+                await self.check_terminal(reason, error=reason, stage=stage, percent=pct)
+
+    async def test_legacy_failure_is_sanitized_on_restore(self):
+        main._persist_job_state("legacy", {
+            "session_id": "owner", "stage": "analyze", "percent": 75,
+            "error": "JSON parse failed: private-detail",
+        })
+        await self.check_terminal("legacy", error="json_parse_failure", stage="analyze", percent=75)
+        self.assertNotIn("private-detail", main._job_state_path("legacy").read_text(encoding="utf-8"))
+
+    async def test_other_session_cannot_read_job_details(self):
+        main.jobs["job"] = {"session_id": "owner", "error": "provider_timeout"}
+        for endpoint in (main.job_status, main.progress_stream):
+            with self.assertRaises(HTTPException) as caught:
+                await endpoint("job", "other")
+            self.assertEqual(caught.exception.status_code, 404)
+            self.assertNotIn("provider_timeout", caught.exception.detail)
+
+    async def test_preflight_explains_failures_without_returning_provider_details(self):
+        body = main.PreflightBody(api_provider="openai", api_key="demo")
+        for raw, expected in (
+            ("429 RESOURCE_EXHAUSTED quota exceeded per minute", "quota_minute"),
+            ("429 일일 할당량을 초과했습니다", "quota_day"),
+            ("429 insufficient_quota", "credit_exhausted"),
+            ("429 rate limit exceeded", "rate_limit"),
+            ("503 overloaded", "service_overloaded"),
+            ("invalid api key", "invalid_api_key"),
+            ("unrecognized error", "unknown"),
+        ):
+            with self.subTest(reason=expected), patch("analyzer.api_client.APIClient") as client:
+                client.return_value.call.side_effect = RuntimeError(raw + " private-detail")
+                with self.assertRaises(HTTPException) as caught:
+                    await main.preflight(body)
+                self.assertEqual(caught.exception.detail, expected)
+
+    async def test_no_live_stream_consumer_is_required_to_detect_completion(self):
+        job = {"session_id": "owner", "queue": asyncio.Queue(), "percent": 61, "stage": "stage1"}
+        main.jobs["pending"] = job
+
+        async def timeout(awaitable, timeout):
+            awaitable.close()
+            job["error"] = "quota_minute"
+            raise asyncio.TimeoutError
+
+        stream = await main.progress_stream("pending", "owner")
+        with patch.object(main.asyncio, "wait_for", side_effect=timeout):
+            event = json.loads((await anext(stream.body_iterator)).removeprefix("data: "))
+        self.assertTrue(event["done"])
+        self.assertEqual(event["error"], "quota_minute")
+        self.assertEqual(event["percent"], 61)
+
+    async def analyze(self, papers):
+        session = {"lab_paths": list(papers)}
+        body = main.AnalyzeBody(session_id="owner", api_provider="gemini", api_key="test")
+        with (
+            patch.object(main, "_get_session", return_value=session),
+            patch.object(main, "_touch_session"),
+            patch.object(main, "_increment_usage_count"),
+            patch.object(main, "threading") as threading,
+            patch("analyzer.api_client.APIClient"),
+            patch.object(AnalysisPipeline, "_analyze_single_paper", side_effect=lambda path, *_: papers[path]),
+            patch.object(AnalysisPipeline, "run_stage2", return_value={}) as synthesize,
+            patch.object(docx_builder, "build_report", side_effect=lambda _, path: Path(path).touch()) as build,
+        ):
+            job_id = (await main.start_analysis(body))["job_id"]
+            threading.Thread.call_args.kwargs["target"]()
+        self.assertNotIn("private-detail", main._job_state_path(job_id).read_text(encoding="utf-8"))
+        main.jobs.clear()
+        return job_id, synthesize, build
+
+    async def test_partial_failure_excludes_paper_and_restores_warning_on_completion(self):
+        good = {"title": "valid"}
+        job_id, synthesize, build = await self.analyze({
+            "a.pdf": good, "b.pdf": {"error": "bad PDF private-detail"},
+        })
+        self.assertEqual(synthesize.call_args.args[0], [good])
+        build.assert_called_once()
+        await self.check_terminal(job_id, stage="report", percent=100, warnings=[
+            {"stage": "stage1", "paper": 2, "reason": "pdf_unreadable"},
+        ])
+
+    async def test_all_papers_failed_stops_before_synthesis_without_exposing_error(self):
+        job_id, synthesize, build = await self.analyze({"a.pdf": {"error": "timeout private-detail"}})
+        synthesize.assert_not_called()
+        build.assert_not_called()
+        await self.check_terminal(job_id, stage="stage1", percent=70, error="provider_timeout", warnings=[
+            {"stage": "stage1", "paper": 1, "reason": "provider_timeout"},
+        ])

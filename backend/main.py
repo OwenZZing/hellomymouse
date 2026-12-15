@@ -45,6 +45,7 @@ sessions: dict[str, dict] = {}
 jobs: dict[str, dict] = {}
 import sheets  # Google Sheets persistence
 from config import resolve_model
+from failures import failure_reason, failure_signature
 
 _STATE_ROOT = Path(tempfile.gettempdir()) / "hypothesis_maker_state"
 _SESSION_STATE_DIR = _STATE_ROOT / "sessions"
@@ -175,6 +176,9 @@ def _persist_job_state(job_id: str, job: dict):
         "result_path": job.get("result_path", ""),
         "filename": job.get("filename", ""),
         "error": job.get("error", ""),
+        "stage": job.get("stage", ""),
+        "percent": job.get("percent", 0),
+        "warnings": job.get("warnings", []),
         "_created": job.get("_created", time.time()),
     }
     _write_state(_job_state_path(job_id), payload)
@@ -205,13 +209,20 @@ def _load_job_state(job_id: str) -> dict | None:
         _delete_state(_job_state_path(job_id))
         return None
     result_path = payload.get("result_path", "")
-    if result_path and not os.path.exists(result_path):
+    error = failure_reason(payload["error"]) if payload.get("error") else ""
+    if result_path and not os.path.isfile(result_path):
         result_path = ""
+        error = "report_missing"
+    elif not result_path and not error:
+        error = "job_interrupted"
     job = {
         "queue": asyncio.Queue(),
         "result_path": result_path,
         "filename": payload.get("filename", ""),
-        "error": payload.get("error", ""),
+        "error": error or "",
+        "stage": payload.get("stage", ""),
+        "percent": payload.get("percent", 0),
+        "warnings": payload.get("warnings", []),
         "_created": created or time.time(),
         "api_provider": payload.get("api_provider", ""),
         "model": payload.get("model", ""),
@@ -438,13 +449,11 @@ async def preflight(body: PreflightBody, _rl=Depends(rate_limit("preflight", 30)
         )
         return {"ok": True, "model": client.model}
     except ValueError as e:
-        # 인증 오류 — 키 문제
-        raise HTTPException(401, str(e))
+        raise HTTPException(401, failure_reason(e)) from e
     except RuntimeError as e:
-        # API/모델 오류 — 다른 옵션 권장
-        raise HTTPException(503, str(e))
+        raise HTTPException(503, failure_reason(e)) from e
     except Exception as e:
-        raise HTTPException(500, f"사전 점검 실패: {e}")
+        raise HTTPException(500, failure_reason(e)) from e
 
 
 @app.post("/api/stage0")
@@ -461,13 +470,14 @@ async def run_stage0(body: Stage0Body, _rl=Depends(rate_limit("stage0", 20))):
         client = APIClient(body.api_provider, body.api_key, body.model)
         pipeline = AnalysisPipeline(client)
         result = await asyncio.to_thread(pipeline.run_stage0, session["lab_paths"])
-    except (ValueError, RuntimeError) as e:
-        raise HTTPException(400, str(e))
+    except Exception as e:
+        raise HTTPException(400 if isinstance(e, (RuntimeError, ValueError)) else 500, failure_reason(e)) from e
 
     session["stage0_result"] = result
     return {
         "projects": result.get("projects", []),
         "lab_name_guess": result.get("lab_name_guess", ""),
+        "warnings": pipeline.warnings,
     }
 
 
@@ -490,6 +500,16 @@ class AnalyzeBody(BaseModel):
     language: str = "ko"
 
 
+def _job_details(job: dict) -> dict:
+    return {key: job[key] for key in ("stage", "percent", "warnings") if job.get(key)}
+
+
+def _job_event(job: dict) -> dict:
+    if job.get("error"):
+        return {"message": "", "percent": 0, "done": True, "error": job["error"], **_job_details(job)}
+    return {"message": "리포트 생성 완료!", "done": True, **_job_details(job), "percent": 100}
+
+
 @app.post("/api/analyze")
 async def start_analysis(body: AnalyzeBody, _rl=Depends(rate_limit("analyze", 10))):
     session = _get_session(body.session_id)
@@ -500,34 +520,50 @@ async def start_analysis(body: AnalyzeBody, _rl=Depends(rate_limit("analyze", 10
     queue: asyncio.Queue = asyncio.Queue()
     jobs[job_id] = {"queue": queue, "result_path": None, "error": None, "_created": time.time(),
                      "api_provider": body.api_provider, "model": resolve_model(body.api_provider.lower(), body.model),
-                     "session_id": body.session_id}
+                     "session_id": body.session_id, "stage": "analyze_start", "warnings": []}
     _persist_job_state(job_id, jobs[job_id])
 
     loop = asyncio.get_event_loop()
 
     def run_analysis():
-        from analyzer.api_client import APIClient
-        from analyzer.processor import AnalysisPipeline
-        from report.docx_builder import build_report
+        job = jobs[job_id]
+        pipeline = None
 
         def cb(msg: str, pct: int):
+            job.update(stage=pipeline.stage, percent=pct)
             _touch_job(job_id)
             _touch_session(body.session_id, session)
             loop.call_soon_threadsafe(
                 queue.put_nowait,
-                {"message": msg, "percent": pct, "done": False},
+                {"message": msg, "percent": pct, "done": False, "stage": job["stage"]},
             )
 
         try:
+            from analyzer.api_client import APIClient
+            from analyzer.processor import AnalysisPipeline
+            from report.docx_builder import build_report
+
             client = APIClient(body.api_provider, body.api_key, body.model)
             pipeline = AnalysisPipeline(client, cb)
+            job["warnings"] = pipeline.warnings
 
-            paper_analyses = pipeline.run_stage1(
+            analyses = pipeline.run_stage1(
                 session["lab_paths"],
                 session.get("ref_paths", []),
                 body.assigned_project,
             )
 
+            paper_analyses = []
+            for number, paper in enumerate(analyses, 1):
+                if "error" in paper:
+                    reason = paper.get("reason") or failure_reason(paper["error"])
+                    pipeline.warnings.append({"stage": "stage1", "paper": number, "reason": reason})
+                else:
+                    paper_analyses.append(paper)
+            if not paper_analyses:
+                raise RuntimeError(pipeline.warnings[0]["reason"] if pipeline.warnings else "pdf_unreadable")
+
+            pipeline.stage = "analyze"
             stage2_input = paper_analyses
             if len(paper_analyses) > 5:
                 cb("논문별 Markdown cache 및 batch synthesis 생성 중...", 70)
@@ -541,6 +577,8 @@ async def start_analysis(body: AnalyzeBody, _rl=Depends(rate_limit("analyze", 10
                 body.language,
                 body.student_level,
             )
+            pipeline.stage = "report"
+            cb("Word 리포트 생성 중...", 97)
             if len(paper_analyses) > 5:
                 result["paper_summaries"] = _paper_summaries_from_analyses(paper_analyses)
                 _merge_equipment_capabilities(result, paper_analyses)
@@ -555,24 +593,16 @@ async def start_analysis(body: AnalyzeBody, _rl=Depends(rate_limit("analyze", 10
             output_path = str(_RESULT_ROOT_DIR / f"{job_id}_{filename}")
             build_report(result, output_path)
 
-            jobs[job_id]["result_data"] = result
-            jobs[job_id]["result_path"] = output_path
-            jobs[job_id]["filename"] = filename
-            _touch_job(job_id, jobs[job_id])
-            # Count this as one successful use (cumulative counter, Sheets-backed)
-            _increment_usage_count()
-            loop.call_soon_threadsafe(
-                queue.put_nowait,
-                {"message": "리포트 생성 완료!", "percent": 100, "done": True},
-            )
+            job.update(result_data=result, result_path=output_path, filename=filename, percent=100)
         except Exception as e:
-            err = str(e)
-            jobs[job_id]["error"] = err
-            _touch_job(job_id, jobs[job_id])
-            loop.call_soon_threadsafe(
-                queue.put_nowait,
-                {"message": err, "percent": 0, "done": True, "error": err},
-            )
+            if pipeline is not None:
+                job["stage"] = pipeline.stage
+            reason = failure_reason(e)
+            job["error"] = "report_failed" if job["stage"] == "report" and reason == "unknown" else reason
+        _touch_job(job_id, job)
+        loop.call_soon_threadsafe(queue.put_nowait, _job_event(job))
+        if not job["error"]:
+            _increment_usage_count()
 
     threading.Thread(target=run_analysis, daemon=True).start()
     return {"job_id": job_id}
@@ -769,46 +799,39 @@ class ReviewBody(BaseModel):
     review_comment: str = ""
 
 
-@app.post("/api/review/{job_id}")
-async def submit_review(job_id: str, body: ReviewBody, session: str | None = None):
-    _verify_job_owner(job_id, session)
-
+async def _save_review(body: ReviewBody, job: dict):
     review = {
         "name":     body.review_name.strip(),
         "field":    body.review_field.strip(),
         "position": body.review_position.strip(),
         "stars":    body.review_stars,
         "comment":  body.review_comment.strip(),
-        "provider": jobs[job_id].get("api_provider", ""),
-        "model":    jobs[job_id].get("model", ""),
+        "provider": job.get("api_provider", ""),
+        "model":    job.get("model", ""),
         "created":  time.time(),
     }
+    if not 0 <= review["stars"] <= 5:
+        raise HTTPException(400, "별점은 0~5 사이로 입력해 주세요.")
+    if not any(review[key] for key in ("name", "field", "position", "stars", "comment")):
+        raise HTTPException(400, "리뷰 내용을 입력해 주세요.")
     try:
-        sheets.append_review(review)
+        await asyncio.to_thread(sheets.append_review, review)
     except Exception as e:
-        print(f"[sheets] append_review failed: {e}")
-    return {"ok": True}
+        print(f"[sheets] append_review failed: {type(e).__name__}")
+        raise HTTPException(503, "리뷰 저장을 확인할 수 없습니다. 잠시 후 다시 시도해 주세요.") from e
+    return {"ok": True, "review": review}
+
+
+@app.post("/api/review/{job_id}")
+async def submit_review(job_id: str, body: ReviewBody, session: str | None = None):
+    _verify_job_owner(job_id, session)
+    return await _save_review(body, jobs[job_id])
 
 
 @app.post("/api/review-direct")
 async def submit_review_direct(body: ReviewBody):
     """job_id 없이 리뷰 직접 등록 (수동 추가용)."""
-    review = {
-        "name":     body.review_name.strip(),
-        "field":    body.review_field.strip(),
-        "position": body.review_position.strip(),
-        "stars":    body.review_stars,
-        "comment":  body.review_comment.strip(),
-        "provider": "",
-        "model":    "",
-        "created":  time.time(),
-    }
-    try:
-        sheets.append_review(review)
-    except Exception as e:
-        print(f"[sheets] append_review failed: {e}")
-        raise HTTPException(500, f"Sheets error: {e}")
-    return {"ok": True}
+    return await _save_review(body, {})
 
 
 @app.delete("/api/review/{row_index}")
@@ -824,10 +847,10 @@ async def delete_review(row_index: int):
 @app.get("/api/reviews")
 async def get_reviews():
     try:
-        return {"reviews": sheets.get_reviews()}
+        return {"reviews": await asyncio.to_thread(sheets.get_reviews)}
     except Exception as e:
-        print(f"[sheets] get_reviews failed: {e}")
-        return {"reviews": []}
+        print(f"[sheets] get_reviews failed: {type(e).__name__}")
+        raise HTTPException(503, "리뷰를 불러올 수 없습니다. 잠시 후 다시 시도해 주세요.") from e
 
 
 # ── Failure feedback ─────────────────────────────────────────
@@ -854,24 +877,9 @@ _FAILURE_STAGE_RULES: list[tuple[str, tuple[str, ...]]] = [
     ("download", ("download", "다운로드", "session expired", "세션이 만료")),
     ("progress_stream", ("progress_stream", "eventsource", "server connection lost", "연결이 끊겼")),
     ("analyze_start", ("analyze_start", "starting analysis", "분석 시작")),
+    ("report", ("word 리포트 생성", "report_failed")),
     ("analyze", ("stage 2", "stage2", "hypothesis", "json", "parse", "가설", "리포트 생성", "synthesis")),
 ]
-
-_FAILURE_SIGNATURE_RULES: list[tuple[str, tuple[str, ...]]] = [
-    ("invalid_api_key", ("api key not valid", "invalid api key", "authentication", "api 키가 올바르지", "api 키가 유효하지")),
-    ("quota_exhausted", ("quota exceeded", "resource_exhausted", "free-models-per-day", "daily limit", "add 10 credits", "할당량", "insufficient_quota", "credit_balance_exhausted")),
-    ("rate_limit", ("rate limit", "too many requests", "429", "요청이 너무 많습니다")),
-    ("service_overloaded", ("503", "unavailable", "overloaded", "high demand", "과부하")),
-    ("model_unavailable", ("model is no longer available", "model models/", "not found")),
-    ("connection_lost", ("서버 연결이 끊겼", "server connection lost")),
-    ("gemini_safety_block", ("safety", "recitation", "차단", "안전 필터")),
-    ("json_parse_failure", ("json", "parse", "valid json", "truncated", "올바른 json")),
-    ("download_session_expired", ("session expired", "세션이 만료")),
-    ("file_too_large", ("50mb", "파일이 너무 큽니다")),
-    ("total_upload_too_large", ("500mb", "전체 파일 크기")),
-    ("sheets_rate_limit", ("sheets api", "read requests", "spreadsheets", "sheets error")),
-]
-
 
 def _canonicalize_failure_stage(stage: str, error: str = "", user_comment: str = "") -> str:
     direct = (stage or "").strip().lower().replace("-", "_").replace(" ", "_")
@@ -895,10 +903,9 @@ def _annotate_failure_error(error: str) -> str:
     if raw.startswith("[sig:"):
         return raw[:2000]
 
-    lower = raw.lower()
-    for signature, needles in _FAILURE_SIGNATURE_RULES:
-        if any(needle in lower for needle in needles):
-            return f"[sig:{signature}] {raw}"[:2000]
+    signature = failure_signature(raw)
+    if signature != "unknown":
+        return f"[sig:{signature}] {raw}"[:2000]
     return raw[:2000]
 
 
@@ -960,22 +967,19 @@ async def progress_stream(job_id: str, session: str | None = None):
     queue = job["queue"]
 
     async def generate():
-        current = _get_job(job_id) or job
-        if current.get("error"):
-            err = current["error"]
-            yield f"data: {json.dumps({'message': err, 'percent': 0, 'done': True, 'error': err}, ensure_ascii=False)}\n\n"
-            return
-        if current.get("result_path"):
-            yield f"data: {json.dumps({'message': '리포트 생성 완료!', 'percent': 100, 'done': True}, ensure_ascii=False)}\n\n"
-            return
         while True:
-            try:
-                data = await asyncio.wait_for(queue.get(), timeout=60.0)
-                yield f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
-                if data.get("done"):
-                    break
-            except asyncio.TimeoutError:
-                yield 'data: {"message":"...","percent":-1,"done":false}\n\n'
+            if job.get("error") or job.get("result_path"):
+                data = _job_event(job)
+            else:
+                try:
+                    data = await asyncio.wait_for(queue.get(), timeout=15.0)
+                except asyncio.TimeoutError:
+                    if job.get("error") or job.get("result_path"):
+                        continue
+                    data = {"message": "", "percent": -1, "done": False}
+            yield f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
+            if data.get("done"):
+                return
 
     return StreamingResponse(
         generate(),
@@ -991,13 +995,14 @@ async def job_status(job_id: str, session: str | None = None):
     if job is None:
         raise HTTPException(404, "Job not found")
     if job.get("error"):
-        return {"status": "error", "error": job["error"]}
+        return {"status": "error", "error": job["error"], **_job_details(job)}
     if job.get("result_path"):
         return {
             "status": "done",
             "filename": job.get("filename", "Research_Starter_Kit.docx"),
+            **_job_details(job),
         }
-    return {"status": "running"}
+    return {"status": "running", **_job_details(job)}
 
 
 # ── Download docx ─────────────────────────────────────────────

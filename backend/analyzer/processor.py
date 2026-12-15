@@ -11,6 +11,7 @@ from typing import Callable
 from parser.pdf_reader import extract_title_abstract, extract_full_text
 from parser.section_splitter import split_sections, get_key_sections
 from analyzer.api_client import APIClient
+from failures import failure_reason
 from provider_errors import ProviderQuotaError
 from analyzer.prompts import (
     STAGE_0_SYSTEM, build_stage0_prompt,
@@ -163,6 +164,8 @@ def _parse_json_response(text: str) -> dict:
 class AnalysisPipeline:
     def __init__(self, api_client: APIClient, progress_callback: ProgressCallback | None = None):
         self.api = api_client
+        self.stage = 'analyze'
+        self.warnings: list[dict] = []
         self._cb = progress_callback or (lambda msg, pct: None)
 
     def _progress(self, msg: str, pct: int):
@@ -238,17 +241,22 @@ class AnalysisPipeline:
     # ──────────────────────────────────────────────
     def run_stage0(self, pdf_paths: list[str]) -> dict:
         """Extract title+abstract from all PDFs, detect projects."""
+        self.stage = 'stage0'
         self._progress('Stage 0: 논문 제목/초록 추출 중...', 5)
 
         title_abstracts = []
+        readable_paths = []
         for i, path in enumerate(pdf_paths):
             try:
                 data = extract_title_abstract(path)
-                title_abstracts.append(data)
-                pct = 5 + int((i + 1) / len(pdf_paths) * 20)
-                self._progress(f'  읽는 중: {os.path.basename(path)}', pct)
-            except Exception as e:
-                self._progress(f'  ⚠ 파싱 실패: {os.path.basename(path)} — {e}', 5)
+            except Exception:
+                self.warnings.append({'stage': self.stage, 'reason': 'pdf_unreadable', 'paper': i + 1})
+                self._progress(f'  논문 {i + 1}번의 제목과 초록을 읽지 못했습니다.', 5)
+                continue
+            title_abstracts.append(data)
+            readable_paths.append(path)
+            pct = 5 + int((i + 1) / len(pdf_paths) * 20)
+            self._progress(f'  읽는 중: {os.path.basename(path)}', pct)
 
         if not title_abstracts:
             raise RuntimeError('읽을 수 있는 PDF가 없습니다.')
@@ -259,10 +267,10 @@ class AnalysisPipeline:
         if self.api.provider == 'gemini':
             try:
                 self._progress('Stage 0: Gemini File API로 PDF 업로드 중...', 22)
-                uploaded_files = self.api.upload_files_for_gemini(pdf_paths)
-                filenames = [os.path.basename(p) for p in pdf_paths]
+                uploaded_files = self.api.upload_files_for_gemini(readable_paths)
+                filenames = [os.path.basename(p) for p in readable_paths]
                 prompt = (
-                    f"아래 {len(pdf_paths)}편의 연구 논문 PDF를 분석해 연구실 프로젝트를 파악해주세요.\n"
+                    f"아래 {len(readable_paths)}편의 연구 논문 PDF를 분석해 연구실 프로젝트를 파악해주세요.\n"
                     f"파일 목록: {', '.join(filenames)}\n\n"
                     "각 논문의 제목과 초록을 읽고 연구 주제를 분류하세요."
                 )
@@ -270,9 +278,9 @@ class AnalysisPipeline:
                                                     files=uploaded_files, max_tokens=2048)
             except ProviderQuotaError:
                 raise
-            except Exception as e:
+            except Exception:
                 # File API 실패 시 텍스트 방식으로 fallback
-                self._progress(f'  File API 실패, 텍스트 방식으로 재시도 중... ({e})', 22)
+                self._progress('  File API 실패, 텍스트 방식으로 재시도 중...', 22)
                 prompt = build_stage0_prompt(title_abstracts)
                 response = self.api.call(prompt, STAGE_0_SYSTEM, max_tokens=2048)
         else:
@@ -282,6 +290,9 @@ class AnalysisPipeline:
         try:
             result = _parse_json_response(response)
         except json.JSONDecodeError:
+            result = None
+        if not isinstance(result, dict) or not isinstance(result.get('projects'), list):
+            self.warnings.append({'stage': self.stage, 'reason': 'json_parse_failure'})
             # Fallback: return single project
             result = {
                 'lab_name_guess': 'Research Lab',
@@ -296,8 +307,11 @@ class AnalysisPipeline:
     # Stage 1: Per-paper deep analysis
     # ──────────────────────────────────────────────
     def _analyze_single_paper(self, path: str, project_context: str, is_reference: bool) -> dict | None:
+        reading_pdf = True
         try:
             full_text = extract_full_text(path)
+            if not full_text.strip():
+                raise ValueError('PDF에서 본문을 읽을 수 없습니다.')
             sections = split_sections(full_text)
             key_text = get_key_sections(sections, max_chars=6000)
 
@@ -306,9 +320,13 @@ class AnalysisPipeline:
             title = ta['title']
             filename = os.path.basename(path)
 
+            reading_pdf = False
             prompt = build_stage1_prompt(filename, title, key_text, project_context, is_reference)
             response = self.api.call(prompt, STAGE_1_SYSTEM, max_tokens=2048)
-            return _parse_json_response(response)
+            analysis = _parse_json_response(response)
+            if not isinstance(analysis, dict) or not analysis:
+                raise ValueError('Invalid JSON response')
+            return analysis
         except ProviderQuotaError:
             raise
         except Exception as e:
@@ -317,6 +335,7 @@ class AnalysisPipeline:
                 'title': os.path.basename(path),
                 'is_reference': is_reference,
                 'error': str(e),
+                'reason': 'pdf_unreadable' if reading_pdf else failure_reason(e),
                 'field': 'unknown',
                 'method_tag': '?',
                 'techniques': [],
@@ -326,13 +345,14 @@ class AnalysisPipeline:
                 'key_terms': [],
                 'equipment_details': [],
                 'software_and_tools': [],
-                'summary': f'[분석 실패: {e}]',
+                'summary': '[분석 실패]',
                 'limitation_for_hypo': '',
             }
 
     def run_stage1(self, lab_pdf_paths: list[str], ref_pdf_paths: list[str],
                    assigned_project: str = '') -> list[dict]:
         """Analyze each paper concurrently."""
+        self.stage = 'stage1'
         total = len(lab_pdf_paths) + len(ref_pdf_paths)
         self._progress('Stage 1: 논문 심층 분석 시작...', 30)
 
@@ -363,9 +383,11 @@ class AnalysisPipeline:
                 fname = os.path.basename(all_paths[idx][0])
                 tag = '[참조]' if all_paths[idx][1] else ''
                 pct = 30 + int(completed / total * 40)
-                self._progress(f'  완료 {tag}: {fname}', pct)
+                status = '실패' if 'error' in result else '완료'
+                self._progress(f'  {status} {tag}: {fname}', pct)
 
-        self._progress('Stage 1 완료', 70)
+        failed_count = sum('error' in r for r in results if r is not None)
+        self._progress(f'Stage 1 종료 · {failed_count}편 실패' if failed_count else 'Stage 1 완료', 70)
         return [r for r in results if r is not None]
 
     # ──────────────────────────────────────────────
@@ -375,6 +397,7 @@ class AnalysisPipeline:
                    professor_instructions: str, language: str = "ko",
                    student_level: str = "beginner") -> dict:
         """Synthesize all analyses into final report data."""
+        self.stage = 'analyze'
         self._progress('Stage 2: 가설 및 리포트 생성 중... (1-3분 소요)', 70)
 
         stage2_msgs = [
@@ -408,6 +431,8 @@ class AnalysisPipeline:
         for attempt in range(2):
             try:
                 result = _parse_json_response(response)
+                if not isinstance(result, dict) or not isinstance(result.get('hypotheses'), list):
+                    raise ValueError('Invalid JSON hypotheses')
                 break
             except (json.JSONDecodeError, ValueError) as parse_err:
                 # Log the failing response so we can diagnose bad outputs.
@@ -440,6 +465,8 @@ class AnalysisPipeline:
                             lambda: self.api.call(prompt, retry_system,
                                                   max_tokens=stage2_max_tokens),
                         )
+                    except ProviderQuotaError:
+                        raise
                     except Exception as retry_err:
                         raise RuntimeError(f'재시도 중 API 오류: {retry_err}')
                 else:
@@ -456,12 +483,18 @@ class AnalysisPipeline:
         )
 
         # Stage 2B: checklist / background / roadmap (separate smaller call)
+        self.stage = 'stage2b'
         try:
             self._progress('Stage 2B: 체크리스트·배경지식·로드맵 생성 중...', 89)
             system2b = STAGE_2B_SYSTEM_EN if language == "en" else STAGE_2B_SYSTEM
             prompt2b = build_stage2b_prompt(hypo_summary, detected_field, assigned_project, language)
             response2b = self.api.call(prompt2b, system2b, max_tokens=8192)
             result2b = _parse_json_response(response2b)
+            if not isinstance(result2b, dict) or not all(
+                isinstance(result2b.get(key), kind)
+                for key, kind in (('checklist', list), ('background_knowledge', dict), ('roadmap', list))
+            ):
+                raise ValueError('Invalid JSON checklist, background or roadmap')
             checklist = result2b.get('checklist', [])
             bg = result2b.get('background_knowledge', {})
             roadmap = result2b.get('roadmap', [])
@@ -473,17 +506,14 @@ class AnalysisPipeline:
                 f'개념 {len(bg.get("core_concepts", []))}개, '
                 f'로드맵 {len(roadmap)}개월', 91
             )
+        except ProviderQuotaError:
+            raise
         except Exception as e:
-            import traceback, os
-            _log_path = os.path.join(os.path.expanduser('~'), 'HypothesisMaker_debug.log')
-            try:
-                with open(_log_path, 'a', encoding='utf-8') as _f:
-                    _f.write(f'[Stage2B ERROR] {e}\n{traceback.format_exc()}\n')
-            except Exception:
-                pass
-            self._progress(f'  ⚠ Stage 2B 실패 — 로그 확인: {e}', 91)
+            self.warnings.append({'stage': self.stage, 'reason': failure_reason(e)})
+            self._progress('Stage 2B 실패 · 체크리스트와 배경지식, 로드맵을 완성하지 못했습니다.', 91)
 
         # Stage 2C: starter tasks (undergraduate-level warmup, grounded in lab context)
+        self.stage = 'stage2c'
         try:
             self._progress('Stage 2C: 학부생용 워밍업 과제 생성 중...', 93)
             system2c = STAGE_2C_SYSTEM_EN if language == "en" else STAGE_2C_SYSTEM
@@ -491,18 +521,16 @@ class AnalysisPipeline:
                                             assigned_project, language)
             response2c = self.api.call(prompt2c, system2c, max_tokens=6000)
             result2c = _parse_json_response(response2c)
+            if not isinstance(result2c, dict) or not isinstance(result2c.get('starter_tasks'), list):
+                raise ValueError('Invalid JSON starter tasks')
             starter_tasks = result2c.get('starter_tasks', [])
             result['starter_tasks'] = starter_tasks
             self._progress(f'Stage 2C 완료: 워밍업 과제 {len(starter_tasks)}개 생성', 95)
+        except ProviderQuotaError:
+            raise
         except Exception as e:
-            import traceback, os
-            _log_path = os.path.join(os.path.expanduser('~'), 'HypothesisMaker_debug.log')
-            try:
-                with open(_log_path, 'a', encoding='utf-8') as _f:
-                    _f.write(f'[Stage2C ERROR] {e}\n{traceback.format_exc()}\n')
-            except Exception:
-                pass
-            self._progress(f'  ⚠ Stage 2C 실패 — 가설은 정상 생성됨: {e}', 95)
+            self.warnings.append({'stage': self.stage, 'reason': failure_reason(e)})
+            self._progress('Stage 2C 실패 · 워밍업 과제를 생성하지 못했습니다.', 95)
 
         self._progress('Stage 2 완료: 리포트 데이터 생성됨', 96)
         return result
