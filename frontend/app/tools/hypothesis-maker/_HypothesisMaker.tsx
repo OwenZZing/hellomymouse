@@ -6,7 +6,7 @@ import catalog from "./models.json";
 import ReviewSky from "./ReviewSky";
 import { reviewsForTool, useReviews } from "./Reviews";
 import { FailureNotice, WarningList, httpError, reasonCode, type JobStatus, type AnalysisWarning } from "./FailureNotice";
-import HandbookFiles, { downloadParams, retryPlan, type DownloadTarget } from "./HandbookFiles";
+import HandbookFiles, { downloadParams, hasLegacyIntro, retryPlan, type DownloadTarget } from "./HandbookFiles";
 import PriceGuide from "./PriceGuide";
 import { starterKitIntro } from "./starterKitIntro";
 import { ChoiceGroup, GettingStarted, PrivacyLink, ReviewRating, UploadPrivacy } from "./ToolGuide";
@@ -36,6 +36,10 @@ type Tool = keyof typeof TOOL_CONFIG;
 export function matchesTool(tool: Tool, status: JobStatus) {
   if (status.tool && status.tool !== tool) return false;
   return !status.files?.some(file => (file.id === "hypotheses") !== (tool === "hypotheses"));
+}
+
+export function usesNumberedReferences(tool: Tool, { chapters }: JobStatus) {
+  return tool === "handbook" && !!chapters?.length && !hasLegacyIntro(chapters);
 }
 
 export function navigationGuard(remember: boolean, hasWork: boolean, locale: Locale) {
@@ -1218,7 +1222,10 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
             </button>
           </div>
         )}
-        {["configure", "analyze", "done"].includes(step) && <WarningList warnings={[...scanWarnings, ...warnings]} locale={locale} />}
+        {["configure", "analyze", "done"].includes(step) && (
+          <WarningList warnings={[...scanWarnings, ...warnings]} locale={locale}
+            numberedReferences={usesNumberedReferences(tool, result)} />
+        )}
         {step === "setup" && returnStep && (
           <p className="mb-5 rounded-lg border border-violet-400/25 bg-violet-400/5 p-4 text-sm leading-relaxed text-violet-200">
             {locale === "ko" ? "업로드와 설정을 이어서 사용합니다. API 키를 확인한 뒤 계속하세요." : "Resume with your existing files and settings. Verify your API key to continue."}

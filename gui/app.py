@@ -161,7 +161,7 @@ class HypothesisMakerApp:
                                      'Your Lab Handbook.docx is saved as a single document in a new subfolder.'))
         review = ttk.LabelFrame(f, text=tr('리뷰 (선택)', 'Review (optional)'), padding=10)
         review.pack(**pad)
-        self._note(review, tr('입력한 리뷰는 04장 부록 끝에만 담습니다.', 'Your review appears only in the Chapter 04 appendix.'))
+        self._note(review, tr('입력한 리뷰는 내 사용설명서에만 담습니다.', 'Your review appears only in your handbook.'))
         self._entry(review, tr('이름', 'Name'), self._review_name)
         self._entry(review, tr('연구 분야', 'Research field'), self._review_field)
         rating = ttk.Frame(review)
@@ -523,14 +523,18 @@ class HypothesisMakerApp:
                 self._retry_button()
             return
         document = self._manifest['files'][0]
-        chapters = sorted(self._manifest['chapters'], key=lambda item: item['id'])
+        chapters = self._manifest['chapters']
         titles = TITLES[self._language.get() == 'en']
-        failed = {item['id'] for item in chapters if item['status'] == 'failed'}
+        failed = [item['id'] for item in chapters if item['status'] == 'failed']
+        ready = {item['id'] for item in chapters if item['status'] == 'ready'}
         available = document['status'] == 'ready'
-        if available and any(item['id'] == '00' and item['status'] == 'ready' for item in chapters):
-            self._note(frame, tr('첫 부분에는 어떤 논문을 먼저 읽으면 좋은지, 그 논문이 연구 주제를 이해하는 데 왜 중요한지 정리했어요.',
-                                 'The opening section suggests which papers to read first and explains why they '
-                                 'matter for understanding your research topic.'), '#285d71')
+        if available and '02' in ready:
+            guide = tr('첫 장에서 연구실 논문을 이해하는 데 필요한 배경지식과 용어를 살펴보세요.',
+                       'Start with the concepts and terms you’ll need to read your lab’s papers.')
+            if '00' in ready:
+                guide += tr(' 본문의 [1] 같은 번호는 맨 뒤 참고문헌과 연결됩니다.',
+                            ' Numbers such as [1] point to the references at the end.')
+            self._note(frame, guide, '#285d71')
         row = ttk.Frame(frame)
         row.pack(fill='x', pady=(6, 4))
         self._open_btn = ttk.Button(row, text=tr('사용설명서 열기', 'Open handbook'),
@@ -541,7 +545,7 @@ class HypothesisMakerApp:
         if document['status'] == 'failed':
             self._note(frame, reason_text(document.get('error'), tr), '#9c472b')
         elif available and failed:
-            missing = ', '.join(titles[int(code)] for code in sorted(failed))
+            missing = ', '.join(titles[int(code)] for code in failed)
             self._note(frame, tr(f'완성된 내용은 지금 읽을 수 있습니다. 빠진 항목은 {missing}입니다.',
                                  f'You can read the completed sections now. Retry {missing} to finish the handbook.'),
                        '#9c472b')
@@ -550,8 +554,7 @@ class HypothesisMakerApp:
             state = {'ready': tr('완료', 'Ready'), 'pending': tr('준비 중', 'Pending'),
                      'failed': tr('실패', 'Failed')}[status]
             title = titles[int(code)]
-            label = title if code == '00' else tr(f'{code}장  {title}', f'Chapter {code}  {title}')
-            self._chapter_labels[code] = self._note(frame, f'{label}  ·  {state}',
+            self._chapter_labels[code] = self._note(frame, f'{title}  ·  {state}',
                                                     '#9c472b' if status == 'failed' else '#285d71')
             if status == 'failed':
                 self._note(frame, reason_text(item.get('error'), tr), '#9c472b')
@@ -565,8 +568,10 @@ class HypothesisMakerApp:
 
     def _warning_text(self, warning):
         number = warning.get('paper')
-        section = {'overview': '01', 'concepts': '02', 'methods': '03', 'practice': '04'}
-        label = f'P{number:02}' if isinstance(number, int) else section.get(warning.get('stage'))
+        section = {'overview': 1, 'concepts': 2, 'methods': 3, 'practice': 4}.get(warning.get('stage'))
+        label = f'[{number}]' if isinstance(number, int) else ''
+        if not label and section is not None:
+            label = TITLES[self._language.get() == 'en'][section]
         return (label + ' · ' if label else '') + reason_text(warning.get('reason'), self._t)
 
     def _retry_button(self):

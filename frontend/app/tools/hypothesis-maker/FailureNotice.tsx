@@ -137,7 +137,9 @@ export function FailureNotice({ stage, reason, locale, model }: {
   );
 }
 
-export function WarningList({ warnings, locale }: { warnings: AnalysisWarning[]; locale: Locale }) {
+export function WarningList({ warnings, locale, numberedReferences }: {
+  warnings: AnalysisWarning[]; locale: Locale; numberedReferences?: boolean;
+}) {
   const ko = locale === "ko";
   const i = ko ? 0 : 1;
   if (!warnings.length) return null;
@@ -156,7 +158,7 @@ export function WarningList({ warnings, locale }: { warnings: AnalysisWarning[];
           <li key={key}>
             <span className="font-medium text-amber-100">
               {stages[stage]?.[i] ?? (ko ? "논문 분석" : "Paper analysis")}
-              {papers.length > 0 && " · " + papers.map(n => "P" + String(n).padStart(2, "0")).join(", ")}
+              {papers.length > 0 && " · " + papers.map(n => numberedReferences ? `[${n}]` : "P" + String(n).padStart(2, "0")).join(", ")}
             </span>
             <p className="mt-0.5 text-xs leading-relaxed">{reasons[reasonCode(reason)][i]}</p>
             {stage === "stage0" && reason === "json_parse_failure" && (

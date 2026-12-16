@@ -4,8 +4,9 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from .analysis import analyze
+from .bibliography import metadata
 from .content import render_chapter
-from .word import Handbook, validate_document
+from .word import CHAPTER_ORDER, Handbook, validate_document
 
 
 def atomic(target, action):
@@ -23,16 +24,20 @@ def build_handbook(client, lab_paths, ref_paths, options, output_dir, progress, 
     root = Path(output_dir)
     root.mkdir(parents=True, exist_ok=True)
     data, errors = analyze(client, lab_paths, ref_paths, options, progress, cache)
+    for paper in data["papers"]:
+        source = cache["sources"].get(paper["id"], {})
+        paper["reference"] = metadata(paper, source)
+        paper["year"] = paper["reference"].get("year") or paper.get("year", "")
     en = data["en"]
     cache["stage"] = "report"
     book = Handbook(data)
     base = {"status": "pending", "error": "", "needs_api": False}
-    chapters = {f"{i:02}": dict(base, id=f"{i:02}") for i in range(len(book.titles))}
+    chapters = {key: dict(base, id=key) for key in CHAPTER_ORDER}
     file = dict(base, id="handbook", filename=book.title + ".docx")
     result = dict(files=[file], chapters=list(chapters.values()), warnings=cache["warnings"],
                   needs_api=not cache["analysis_complete"])
     ready = {}
-    for i, number in enumerate(["01", "02", "03", "04", "00"]):
+    for i, number in enumerate(CHAPTER_ORDER):
         row = chapters[number]
         progress(("Creating Word handbook" if en else "Word 사용설명서 제작 중") + " · " + book.chapter_title(number),
                  81+i*3)

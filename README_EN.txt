@@ -12,13 +12,13 @@ Knowing what your lab is trying to find out helps you spot the findings that mat
 
 | Chapter | When to read it |
 |---|---|
-| First Papers and Key Concepts | See which papers to read first and why. The opening section highlights up to three papers and the key concepts and methods behind them. |
-| 01 Lab and Projects | See how your topic connects to the lab’s published work and find questions for a first meeting with your advisor. |
-| 02 Concepts and Terms | Look up definitions, prerequisites, abbreviations and the papers and methods that use them. |
-| 03 Methods and Tools | Find out why a method was used, what kind of output it produces and how to interpret it. |
-| 04 Reading and Practice | Prepare for journal club or explain a figure. After reading, check results and verified PDF excerpts in the appendix. |
+| Concepts and Terms | Start with the key ideas and abbreviations you’ll need to understand your lab’s papers. |
+| Lab and Projects | See how your topic connects to the lab’s published work and find questions for a first meeting with your advisor. |
+| Methods and Tools | Find out why a method was used, what kind of output it produces and how to interpret it. |
+| Reading and Practice | Choose a reading order, interpret a figure or prepare for journal club. |
+| References | Find a paper’s title and source by citation number. |
 
-Use the contents at the front to jump to a chapter. Chapters 01–04 also have their own contents and indexes. Word’s Navigation pane lists headings. In print, follow the chapter number and section title. Paper IDs such as `P01` stay the same throughout the handbook. Page counts vary with the number of topics and papers, available fonts and print settings.
+Choose a heading in Word’s Navigation pane to jump to a section. Each citation, such as `[1]`, points to the matching entry in the reference list at the end. Page counts vary with the number of topics and papers, available fonts and print settings.
 
 ## Getting started
 
@@ -27,7 +27,7 @@ Use the contents at the front to jump to a chapter. Chapters 01–04 also have t
 3. Choose at least one lab PDF with readable text. Put external recommendations in the separate reference group. Web uploads allow up to 20 files per group, 50 MB per file and 500 MB in total. The desktop app searches subfolders and treats papers in both selections as external.
 4. On the web, select **Identify Projects** and choose your document language. On desktop, you can use **Find projects** and **Choose from list**. Select a topic or type an assigned project to see it first, alongside the broader research.
 5. Beginners start with plain explanations and prerequisites. Students with some background start with papers and data. Experienced readers start with comparisons to familiar methods. You may leave lab name, major, experience, known skills, goal, project and supervisor’s instructions blank. The lab name appears only if you provide it.
-6. On the web, check the cost notice and select **Create my handbook**. On desktop, choose a destination folder and select **Create Your Lab Handbook**. If you enter a desktop review, it appears in the Chapter 04 appendix.
+6. On the web, check the cost notice and select **Create my handbook**. On desktop, choose a destination folder and select **Create Your Lab Handbook**. A review entered in the desktop app appears only in your handbook.
 
 ## Saving and retrying
 
@@ -41,7 +41,7 @@ Use the contents at the front to jump to a chapter. Chapters 01–04 also have t
 
 - The app samples up to **24,000 characters per paper** across the pages of long PDFs. It flags partial coverage and pages without readable text. A scan or locked file may require a searchable, readable copy.
 - A verified excerpt’s `PDF p.` counts from page 1 of the original PDF. The Word footer counts pages in that handbook file. Check important claims against the original because AI explanations may be inaccurate.
-- Each tool counts once per lab paper, even if mentioned several times. The denominator includes successfully analyzed lab papers only. External papers do not contribute to the lab’s method or equipment counts.
+- The app also checks the PDF text outside the excerpts for evidence of software use. It groups spelling variants such as `ImageJ` and `Image J` and counts each tool once per paper. The denominator includes successfully analyzed lab papers only. External papers do not contribute to the lab’s method or equipment counts.
 - This handbook helps you understand the papers. Published use does not establish current equipment access or project status. Ask a senior student if you need to know what is still in use.
 
 ## Hypothesis Maker on the web

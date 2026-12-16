@@ -100,7 +100,8 @@ class StarterKitTests(unittest.TestCase):
         cache['analysis_complete'] = not self.needs_api
         filename = 'Your Lab Handbook.docx' if options['language'] == 'en' else '우리 연구실 사용설명서.docx'
         document = {'id': 'handbook', 'filename': filename, 'status': 'pending', 'error': '', 'needs_api': False}
-        chapters = [{'id': f'{i:02}', 'status': 'pending', 'error': '', 'needs_api': False} for i in range(5)]
+        chapters = [{'id': code, 'status': 'pending', 'error': '', 'needs_api': False}
+                    for code in ('02', '01', '03', '04', '00')]
         manifest = {'files': [document], 'chapters': chapters, 'needs_api': self.needs_api,
                     'warnings': [{'stage': 'paper', 'reason': 'partial_excerpt', 'paper': 1}]}
         for chapter in chapters:
@@ -214,8 +215,10 @@ class StarterKitTests(unittest.TestCase):
         self.assertEqual(options['review']['stars'], 4)
         self.assertEqual(output.name, 'Your Lab Handbook')
         self.assertEqual(list(output.iterdir()), [output / 'Your Lab Handbook.docx'])
-        self.assertEqual(self.app._chapter_labels['00'].cget('text'), 'First Papers and Key Concepts  ·  Ready')
-        self.assertIn('Chapter 01', self.app._chapter_labels['01'].cget('text'))
+        self.assertEqual(list(self.app._chapter_labels), ['02', '01', '03', '04', '00'])
+        self.assertEqual(self.app._chapter_labels['02'].cget('text'), 'Concepts and Terms  ·  Ready')
+        self.assertEqual(self.app._chapter_labels['00'].cget('text'), 'References  ·  Ready')
+        self.assertTrue(self.app._warning_text({'stage': 'methods'}).startswith('Methods and Tools · '))
         self.app._ref_sel._path_var.set('')
         self.assertTrue(self.app._select_proj_btn.instate(['disabled']))
 
@@ -224,24 +227,32 @@ class StarterKitTests(unittest.TestCase):
             text = '\n'.join(str(w.cget('text')) for frame in (self.app._out_sel, self.app._out_frame)
                              for w in frame.winfo_children() if 'text' in w.keys())
             text = text.replace(str(self.app._output_dir), '')
-            self.assertNotIn('00', text)
+            self.assertNotRegex(text, r'\b0[0-4]장|Chapter 0[0-4]|\bP01\b')
             return text
 
         self.fail = '00'
         self._run()
-        self.assertIn('빠진 항목은 먼저 읽을 논문과 핵심 개념입니다.', visible_text())
-        self.assertNotIn('첫 부분에는', visible_text())
+        self.assertIn('빠진 항목은 참고문헌입니다.', visible_text())
+        self.assertIn('첫 장에서', visible_text())
+        self.assertNotIn('맨 뒤 참고문헌', visible_text())
         self.app._lang_buttons[0].invoke()
-        self.assertIn('Retry First Papers and Key Concepts', visible_text())
-        self.assertNotIn('The opening section', visible_text())
+        self.assertIn('Retry References', visible_text())
+        self.assertNotIn('references at the end', visible_text())
+        self.fail = '02'
+        self.app._retry_btn.invoke()
+        self._finish_task()
+        self.assertIn('Retry Concepts and Terms', visible_text())
+        self.assertNotIn('Start with the concepts', visible_text())
         self.fail = None
         self.app._retry_btn.invoke()
         self._finish_task()
-        self.assertIn('which papers to read first', visible_text())
+        self.assertIn('Start with the concepts', visible_text())
+        self.assertIn('[1] point to the references', visible_text())
         self.app._lang_buttons[1].invoke()
-        self.assertIn('먼저 읽을 논문과 핵심 개념  ·  완료', visible_text())
-        self.assertIn('01장  연구실과 프로젝트', visible_text())
-        self.assertIn('연구 주제를 이해하는 데 왜 중요한지', visible_text())
+        self.assertIn('배경지식과 용어  ·  완료', visible_text())
+        self.assertIn('연구실과 프로젝트  ·  완료', visible_text())
+        self.assertIn('본문의 [1] 같은 번호', visible_text())
+        self.assertIn('[1] · ', visible_text())
         self.app._make_api_client.assert_called_once()
 
     def test_korean_estimate_updates_for_selected_model_and_nested_external_folder(self):
@@ -295,7 +306,7 @@ class StarterKitTests(unittest.TestCase):
         self.assertTrue(self.app._open_btn.instate(['!disabled']))
         self.assertIn('실패', self.app._chapter_labels['03'].cget('text'))
         self.assertIn('완료', self.app._chapter_labels['04'].cget('text'))
-        self.assertEqual(partial.read_text(), '00 01 02 04')
+        self.assertEqual(partial.read_text(), '02 01 04 00')
         self.fail = None
         self.app._retry_btn.invoke()
         self._finish_task()
@@ -304,8 +315,8 @@ class StarterKitTests(unittest.TestCase):
         self.assertIs(self.build.call_args_list[0].args[6], self.build.call_args_list[1].args[6])
         complete = self.app._output_dir / old.name
         self.assertNotEqual(complete, partial)
-        self.assertEqual(partial.read_text(), '00 01 02 04')
-        self.assertEqual(complete.read_text(), '00 01 02 03 04')
+        self.assertEqual(partial.read_text(), '02 01 04 00')
+        self.assertEqual(complete.read_text(), '02 01 03 04 00')
         self.assertIn('완료', self.app._chapter_labels['03'].cget('text'))
         self.assertIsNone(self.app._retry_btn)
 
@@ -415,8 +426,8 @@ class StarterKitTests(unittest.TestCase):
             return [p.text for p in Document(path).paragraphs if p.style.name == 'Heading 1']
 
         self.assertNotIn(' · 00', self.app._progress._log.get('1.0', 'end'))
-        self.assertEqual(headings(partial), ['First Papers and Key Concepts', '01 Lab and Projects',
-                                             '02 Concepts and Terms', '04 Reading and Practice'])
+        self.assertEqual(headings(partial), ['Concepts and Terms', 'Lab and Projects',
+                                             'Reading and Practice', 'References'])
         self.app._retry_btn.invoke()
         self._finish_task()
         self.assertEqual(len(calls), 5)
@@ -425,8 +436,8 @@ class StarterKitTests(unittest.TestCase):
         folder = self.app._output_dir
         book = folder / 'Your Lab Handbook.docx'
         self.assertEqual(list(folder.iterdir()), [book])
-        self.assertEqual(headings(book), ['First Papers and Key Concepts', '01 Lab and Projects', '02 Concepts and Terms',
-                                          '03 Methods and Tools', '04 Reading and Practice'])
+        self.assertEqual(headings(book), ['Concepts and Terms', 'Lab and Projects', 'Methods and Tools',
+                                          'Reading and Practice', 'References'])
         self.assertNotEqual(book, partial)
         with patch.object(handbook, 'validate_document', side_effect=OSError):
             self._run()

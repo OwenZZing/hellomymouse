@@ -4,7 +4,7 @@ const { createElement } = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
 const compiled = "../.next/cache/handbook-tests";
 const shared = compiled + "/tools/hypothesis-maker";
-const { default: StarterKit, matchesTool, TOOL_CONFIG } = require(shared + "/_HypothesisMaker.js");
+const { default: StarterKit, matchesTool, usesNumberedReferences, TOOL_CONFIG } = require(shared + "/_HypothesisMaker.js");
 const { default: Files, downloadParams, retryPlan } = require(shared + "/HandbookFiles.js");
 const { default: Pricing } = require(shared + "/PriceGuide.js");
 const { estimateReport, formatEstimate } = require(shared + "/reportCost.js");
@@ -39,7 +39,7 @@ const { WarningList, httpError } = require(shared + "/FailureNotice.js");
 const { models } = require("../app/tools/hypothesis-maker/models.json");
 
 const render = (component, props) => renderToStaticMarkup(createElement(component, props));
-const readyChapters = ["01", "02", "03", "04", "00"].map(id => ({ id, status: "ready" }));
+const readyChapters = ["02", "01", "03", "04", "00"].map(id => ({ id, status: "ready" }));
 const missingChapter = readyChapters.map(item => item.id === "03"
   ? { ...item, status: "failed", error: "provider_timeout", needs_api: true } : item);
 const handbook = { id: "handbook", filename: "Your Lab Handbook.docx", status: "ready" };
@@ -125,10 +125,13 @@ for (const locale of ["ko", "en"]) {
     const full = results(readyChapters);
     assert.equal(buttonCount(full), 1);
     assert.ok(full.includes(filename));
-    const intro = ko ? "먼저 읽을 논문과 핵심 개념" : "First Papers and Key Concepts";
-    assert.ok(full.includes(intro) && full.indexOf(intro) < full.indexOf("01 "));
-    assert.ok(full.includes(ko ? "추천 논문과 선정 이유" : "why each one matters"));
-    assert.doesNotMatch(full, />00 |00만 읽|Chapter 00/);
+    const labels = ko
+      ? ["배경지식과 용어", "연구실과 프로젝트", "연구 방법과 분석 도구", "논문 읽기와 연습", "참고문헌"]
+      : ["Concepts and Terms", "Lab and Projects", "Methods and Tools", "Reading and Practice", "References"];
+    const list = full.slice(full.indexOf("<ol"));
+    assert.deepEqual([...list.matchAll(/<li [^>]*><div [^>]*><span [^>]*>([^<]+)/g)].map(match => match[1]), labels);
+    assert.ok(full.includes(ko ? "본문의 [1] 같은 번호" : "[1] point to the references"));
+    assert.doesNotMatch(full, />0[0-4] |0[0-4]장|Chapter 0[0-4]/);
     assert.equal((full.match(/<li /g) ?? []).length, 5);
     assert.doesNotMatch(full, /zip|0[0-4]\.docx/i);
     assert.equal(buttonCount(results(readyChapters, { ...handbook, status: "pending" })), 0);
@@ -137,17 +140,24 @@ for (const locale of ["ko", "en"]) {
   test(locale + " missing chapter still offers one Word download and explains the cause", () => {
     const partial = results(missingChapter);
     assert.equal(buttonCount(partial), 1);
-    assert.ok(partial.includes(ko ? "누락된 장 · 03" : "Missing chapters · 03"));
+    assert.ok(partial.includes(ko ? "누락된 장 · 연구 방법과 분석 도구" : "Missing chapters · Methods and Tools"));
     assert.ok(partial.includes(ko ? "응답 시간이 초과" : "too long to respond"));
     const failed = results(readyChapters, failedDocument);
     assert.ok(failed.includes(ko ? "분석 내용을 Word" : "Word generation failed"));
     assert.equal(buttonCount(failed), 0);
-    const noStart = results(readyChapters.map(ch => ch.id === "00" ? { ...ch, status: "failed" } : ch));
-    assert.ok(noStart.includes(ko ? "누락된 장 · 먼저 읽을 논문과 핵심 개념" : "Missing chapters · First Papers and Key Concepts"));
-    assert.doesNotMatch(noStart, /추천 논문과 선정 이유|why each one matters|· 00|>00 /);
+    const without = id => results(readyChapters.map(ch => ch.id === id ? { ...ch, status: "failed" } : ch));
+    const noStart = without("02");
+    assert.ok(noStart.includes(ko ? "누락된 장 · 배경지식과 용어" : "Missing chapters · Concepts and Terms"));
+    assert.doesNotMatch(noStart, /첫 장에서|Start with the concepts|· 02|>02 /);
+    const noReferences = without("00");
+    assert.ok(noReferences.includes(ko ? "누락된 장 · 참고문헌" : "Missing chapters · References"));
+    assert.doesNotMatch(noReferences, /\[1\]|· 00|>00 /);
   });
 
   test(locale + " previous sessions retain original downloads until rebuilt", () => {
+    const previous = results([...readyChapters].sort((a, b) => a.id.localeCompare(b.id)));
+    assert.ok(previous.includes(ko ? "먼저 읽을 논문과 핵심 개념" : "First Papers and Key Concepts"));
+    assert.doesNotMatch(previous, /참고문헌|References|\[1\]/);
     const files = readyChapters.map(ch => ({ ...ch, filename: ch.id + ".docx" }));
     const zip = { filename: "set.zip", status: "ready" };
     assert.equal(buttonCount(render(Files, { files, zip, locale, onDownload: assert.fail })), 6);
@@ -155,11 +165,20 @@ for (const locale of ["ko", "en"]) {
   });
 
   test(locale + " source coverage distinguishes excerpting from unreadable pages", () => {
-    const warnings = render(WarningList, { locale, warnings: [
+    const props = { locale, warnings: [
       { stage: "paper", reason: "unreadable_pages", paper: 3 },
       { stage: "paper", reason: "partial_excerpt", paper: 5 },
-    ] });
+    ] };
+    const coverage = (status, tool = "handbook") =>
+      render(WarningList, { ...props, numberedReferences: usesNumberedReferences(tool, status) });
+    const numbered = coverage({ chapters: readyChapters });
+    assert.ok(numbered.includes("[3]") && numbered.includes("[5]"));
+    assert.doesNotMatch(numbered, /P03|P05/);
+    const warnings = coverage({ files: [{ id: "00", status: "ready", filename: "00.docx" }] });
     assert.ok(warnings.includes("P03") && warnings.includes("P05"));
+    assert.equal(coverage({ chapters: [] }), warnings);
+    assert.equal(coverage({ chapters: [...readyChapters].sort((a, b) => a.id.localeCompare(b.id)) }), warnings);
+    assert.equal(coverage({ chapters: readyChapters }, "hypotheses"), warnings);
     assert.ok(warnings.includes(ko ? "텍스트를 추출할 수 없는" : "Pages without readable text"));
     assert.ok(warnings.includes(ko ? "여러 쪽" : "different pages"));
   });

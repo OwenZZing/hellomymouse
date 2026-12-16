@@ -3,6 +3,8 @@ import json
 import re
 from pathlib import Path
 
+from .software import scan_usage, supplement_methods
+
 if __package__.startswith("backend."):
     from ..failures import failure_reason
     from ..parser.pdf_reader import _read_pages, _extract_title, page_excerpts, verified_quotes
@@ -69,6 +71,8 @@ READING_GUIDANCE = """Describe why each paper and concept matters for the resear
 In a paper's connection field, give one sentence on how its method, comparison or assumption
 addresses that question, without revealing the finding. Leave it blank if unsupported.
 Use reflective questions and optional exercises. Do not ask the reader to explain, restate or submit anything."""
+CITATION_GUIDANCE = """Keep author names, titles, filenames and citation labels out of narrative prose.
+Preserve verbatim evidence, titles in metadata and the requested structured IDs. The document supplies numbered references."""
 _PREVIOUS_TASKS = {
     "paper": TASKS["paper"].replace('"connection":""', '"explain":"what to explain afterwards"'),
     "practice": TASKS["practice"].replace("comparing a figure with its caption", "preparing a figure explanation"),
@@ -115,7 +119,8 @@ def extract(path, filename):
     header = clean(pages[0], 1400)
     year = YEAR.search(header)
     return {
-        "excerpt": text, "evidence": evidence, "title": clean(_extract_title(pages[0], filename)),
+        "excerpt": text, "evidence": evidence, "usage": scan_usage(pages),
+        "title": clean(_extract_title(pages[0], filename)),
         "year": year[1] if year else "", "blank": [i for i, x in enumerate(pages, 1) if not x.strip()],
         "partial": "[…]" in text or sum(len(" ".join(x.split())) for x in pages) > 24000,
     }
@@ -230,15 +235,17 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
     def ask(kind, payload, check):
         nonlocal stopped
         prefix = f"HB:{kind}\n{system}\n"
-        instruction = prefix + READING_GUIDANCE + "\n" + TASKS[kind]
+        prior_instruction = prefix + READING_GUIDANCE + "\n" + TASKS[kind]
+        instruction = prefix + READING_GUIDANCE + "\n" + CITATION_GUIDANCE + "\n" + TASKS[kind]
         prompt = json.dumps({"student": profile, **payload}, ensure_ascii=False, separators=(",", ":"))
         digest = fingerprint([instruction, prompt])
         if digest in responses:
             return responses[digest]
         if responses:
-            previous = fingerprint([prefix + _PREVIOUS_TASKS.get(kind, TASKS[kind]), prompt])
-            if previous in responses:
-                return responses[previous]
+            for legacy in (prior_instruction, prefix + _PREVIOUS_TASKS.get(kind, TASKS[kind])):
+                previous = fingerprint([legacy, prompt])
+                if previous in responses:
+                    return responses[previous]
         if stopped or client is None:
             raise RuntimeError(stopped or "provider_error")
         try:
@@ -277,7 +284,7 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
             except Exception:
                 sources[pid] = {"error": "pdf_unreadable"}
         source = sources[pid]
-        paper.update({k: v for k, v in source.items() if k not in ("excerpt", "evidence")})
+        paper.update({k: v for k, v in source.items() if k not in ("excerpt", "evidence", "usage")})
         if "error" not in paper:
             try:
                 paper.update(ask("paper", {"id": pid, "lab": lab, "text": source["excerpt"]},
@@ -343,6 +350,8 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
                     v.update(result[v["id"]])
             elif stopped:
                 break
+    supplement_methods(methods, labs, sources, en)
+    methods.sort(key=lambda v: (not focus.intersection(v["uses"]), -len(v["uses"])))
     cache['stage'] = 'practice'
     progress("Preparing optional practice" if en else "논문 읽기 연습 정리 중", 79)
     examples = {p["id"]: {**summaries[p["id"]], "look": p["look"]} for p in valid[:4] if p["lab"]}

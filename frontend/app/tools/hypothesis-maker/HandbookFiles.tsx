@@ -2,14 +2,14 @@ import { reasonCode, reasonText, type HandbookChapter, type HandbookFile, type J
 
 const titles = {
   ko: {
-    "00": "먼저 읽을 논문과 핵심 개념",
+    "00": "참고문헌",
     "01": "연구실과 프로젝트",
     "02": "배경지식과 용어",
     "03": "연구 방법과 분석 도구",
     "04": "논문 읽기와 연습",
   },
   en: {
-    "00": "First Papers and Key Concepts",
+    "00": "References",
     "01": "Lab and Projects",
     "02": "Concepts and Terms",
     "03": "Methods and Tools",
@@ -18,6 +18,10 @@ const titles = {
 };
 
 export type DownloadTarget = { id: HandbookFile["id"] | "zip"; filename: string };
+
+export function hasLegacyIntro(chapters?: HandbookChapter[]) {
+  return chapters?.[0]?.id === "00";
+}
 
 export function downloadParams(session: string, target?: DownloadTarget) {
   const params = new URLSearchParams({ session });
@@ -87,9 +91,13 @@ export default function HandbookFiles(props: Props) {
   const hypotheses = report.id === "hypotheses";
   const chapters = hypotheses ? [] : props.chapters ?? [];
   const ready = report.status === "ready";
-  const chapterLabel = (id: HandbookChapter["id"]) => (id === "00" ? "" : id + " ") + titles[locale][id];
+  const legacy = hasLegacyIntro(chapters);
+  const chapterLabel = (id: HandbookChapter["id"]) => legacy && id === "00"
+    ? (ko ? "먼저 읽을 논문과 핵심 개념" : "First Papers and Key Concepts")
+    : titles[locale][id];
   const missing = chapters.filter(item => item.status === "failed").map(item => chapterLabel(item.id));
-  const first = chapters.find(chapter => chapter.id === "00");
+  const conceptsReady = !legacy && chapters.some(item => item.id === "02" && item.status === "ready");
+  const referencesReady = chapters.some(item => item.id === "00" && item.status === "ready");
   return (
     <section className="mb-6 space-y-4 rounded-xl border border-violet-500/40 bg-violet-500/5 p-5">
       <h2 className="text-xl font-semibold text-zinc-100">
@@ -102,10 +110,12 @@ export default function HandbookFiles(props: Props) {
             : "Compare the evidence and impact ratings for H1–H7 in the Word report. Stars indicate each idea’s potential research impact."}
         </p>
       )}
-      {ready && !updating && first?.status === "ready" && (
+      {ready && !updating && conceptsReady && (
         <p className="text-sm text-violet-200">
-          {ko ? "설명서 첫 부분에 추천 논문과 선정 이유를 담았어요. 각 논문이 연구실의 핵심 질문과 어떻게 연결되는지 한눈에 볼 수 있어요."
-            : "The opening section shows which papers to read first and why each one matters to your lab’s research."}
+          {ko ? "첫 장에서 연구실 논문을 이해하는 데 필요한 배경지식과 용어를 살펴보세요."
+            : "Start with the concepts and terms you’ll need to read your lab’s papers."}
+          {referencesReady && (ko ? " 본문의 [1] 같은 번호는 맨 뒤 참고문헌과 연결됩니다."
+            : " Numbers such as [1] point to the references at the end.")}
         </p>
       )}
       {ready && updating && (
@@ -135,10 +145,10 @@ export default function HandbookFiles(props: Props) {
       )}
       {chapters.length > 0 && (
         <ol aria-label={ko ? "문서 구성" : "Chapters"} className="divide-y divide-zinc-700/60 text-sm">
-          {chapters.slice().sort((a, b) => a.id.localeCompare(b.id)).map(chapter => (
+          {chapters.map(chapter => (
             <li key={chapter.id} className="py-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className={chapter.id === "00" ? "font-medium text-violet-200" : "text-zinc-200"}>
+                <span className={chapter === chapters[0] ? "font-medium text-violet-200" : "text-zinc-200"}>
                   {chapterLabel(chapter.id)}
                 </span>
                 {chapter.status === "failed" ? (

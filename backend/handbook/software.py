@@ -1,0 +1,189 @@
+import re
+
+if __package__.startswith("backend."):
+    from ..parser.section_splitter import split_sections
+else:
+    from parser.section_splitter import split_sections
+
+
+_NAMES = {
+    "Prism": r"(?:GraphPad\s*)?Prism",
+    "ImageJ": r"(?:NIH\s+)?Image\s*J",
+    "Microsoft Excel": r"(?:Microsoft\s+|MS\s+)?Excel",
+    "MATLAB": r"MATLAB",
+    "ANOVA": r"ANOVA|analysis of variance",
+    "Tukey": r"Tukey",
+    "CellProfiler": r"Cell\s*Profiler",
+    "SigmaStat": r"Sigma\s*Stat",
+    "SPSS": r"(?:IBM\s+)?SPSS(?: Statistics)?",
+    "RStudio": r"RStudio",
+    "NumPy": r"NumPy",
+    "SciPy": r"SciPy",
+    "scikit-learn": r"scikit[- ]learn",
+    "PyTorch": r"PyTorch",
+    "TensorFlow": r"TensorFlow",
+}
+_LABELS = tuple(_NAMES)
+_TOOL = re.compile(r"(?<![\w.-])(?:" + "|".join(f"({s})" for s in _NAMES.values()) +
+                   r")(?![a-z_])", re.I | re.ASCII)
+_VERSION = re.compile(r"\s*\(?\s*((?:(?:version|ver\.?|v\.?)\s*)?(?:R20\d\d[ab]|\d+(?:\.\d+)*[a-z]?))\b", re.I | re.ASCII)
+_EXCLUDE = re.compile(r"references|acknowledg|bibliography|introduction|background|related work|"
+                      r"literature review|future work|참고\s*문헌|서론|연구\s*배경|이론적\s*배경|한계", re.I)
+_NEGATIVE = re.compile(
+    r"\b(?:not|never|without|instead of|rather than|could|would|might|will|(?:previous|earlier|prior|other) "
+    r"(?:work|studies|study|groups?|authors?|researchers?)|et al)\b|사용하지|선행\s*연구|이전\s*연구", re.I)
+_BEFORE = re.compile(
+    r"\b(?:using|used|utili[sz]ed|via|exported to|code in|implemented in|performed|"
+    r"computed|analy[sz]ed|processed|quantified|calculated|measured|recorded|segmented|"
+    r"generated|simulated|trained|test(?:s|ing)?|compared|fit(?:ted)?|plotted)\b.{0,82}$", re.I)
+_AFTER = re.compile(r"^.{0,45}?\b(?:was|were|is)\s+(?:used|employed|applied|performed|conducted)\b|"
+                    r"^.{0,34}?(?:이용|활용|사용|분석|측정|처리|검정)", re.I)
+_STATISTICS = re.compile(r"\b(?:one|two|three|multi)[- ]way|repeated[- ]measures|post[- ]?hoc|"
+                         r"multiple[- ]comparisons?|followed by|HSD|revealed|showed|[pF]\s*[=(<]", re.I)
+_ANALYSIS = re.compile(r"(?mi)^[ \t]*(?:data analysis|statistical analyses|statistics|자료 분석|통계 처리)[ \t]*$")
+_CITATION = re.compile(r"(?m)^[ \t]*(?:\d+[.)]|\[\d+\])\s+[A-Z]")
+
+
+def _label(match):
+    return _LABELS[match.lastindex - 1]
+
+
+def _canonical(name):
+    if re.fullmatch(r"(?:(?:one|two|three)[- ]way )?(?:repeated[- ]measures )?ANOVA", name, re.I):
+        return "ANOVA"
+    if re.fullmatch(r"Tukey(?:[’']s)?(?: (?:HSD|post[- ]?hoc|multiple[- ]comparisons?|tests?))+", name, re.I):
+        return "Tukey"
+    match = _TOOL.match(name)
+    if match:
+        suffix = name[match.end():].strip()
+        if not suffix or _VERSION.match(suffix) or suffix.casefold() == "software":
+            return _label(match)
+    return name
+
+
+def scan_usage(pages):
+    found = {}
+    skip = False
+    for page, raw in enumerate(pages, 1):
+        raw = re.sub(r"(?mi)^\s*(bibliography|works cited|references and notes)\s*$", "References", raw)
+        for section, text in split_sections(raw).items():
+            if section not in ("full", "preamble"):
+                skip = bool(_EXCLUDE.match(section))
+            if skip:
+                analysis = _ANALYSIS.search(text)
+                if not analysis:
+                    continue
+                text = _CITATION.split(text[analysis.end():], maxsplit=1)[0]
+            normalized = " ".join(text.split())
+            for match in _TOOL.finditer(normalized):
+                name = _label(match)
+                if name in found:
+                    continue
+                left = normalized[max(0, match.start()-105):match.start()]
+                right = normalized[match.end():match.end()+90]
+                before = re.split(r"[.!?]\s+", left)[-1]
+                after = re.split(r"[.!?]\s+", right, maxsplit=1)[0]
+                if _NEGATIVE.search(before) or _NEGATIVE.search(after[:35]):
+                    continue
+                stats = name in {"ANOVA", "Tukey"}
+                if not (_BEFORE.search(before) or _AFTER.search(after) or
+                        (stats and _STATISTICS.search(before + after))):
+                    continue
+                if name == "Prism" and match[0] != "Prism" and not re.search(
+                        r"graphpad|statistics|software|analysis|\btest|분석|통계", before + match[0] + after, re.I):
+                    continue
+                version = None if stats else _VERSION.match(after)
+                lead = re.split(r"[\x00-\x1f]", before[-70:])[-1]
+                end = re.split(r"[\x00-\x1f]", after[:50], maxsplit=1)[0]
+                evidence = (lead + match[0] + end).strip()
+                found[name] = dict(page=page, evidence=evidence, spec=version[1] if version else "")
+    return found
+
+
+def _local_method(name, en):
+    def tr(ko, english):
+        return english if en else ko
+
+    stats = name in {"ANOVA", "Tukey"}
+    if name == "ANOVA":
+        purpose = tr("집단 평균이 서로 다를까?", "Do the group means differ?")
+        principle = tr("집단 사이의 변동을 집단 안의 변동과 비교합니다.", "Compare between-group and within-group variation.")
+        output = tr("F 통계량과 p값", "F statistic and p-value")
+        caution = tr("어느 두 집단이 다른지는 별도로 확인합니다.", "An overall result does not identify the differing pairs.")
+    elif name == "Tukey":
+        purpose = tr("어떤 집단 쌍의 평균이 다를까?", "Which pairs of means differ?")
+        principle = tr("여러 평균을 한꺼번에 비교할 때 생기는 오류를 고려합니다.", "Accounts for testing many pairs together.")
+        output = tr("쌍별 평균 차이와 보정된 비교 결과", "Pairwise mean differences and adjusted comparisons")
+        caution = tr("차이의 크기와 불확실성도 함께 봅니다.", "Check effect sizes and uncertainty alongside significance.")
+    elif name in {"ImageJ", "CellProfiler"}:
+        purpose = tr("이미지에서 어떤 차이를 수치로 비교할까?", "Which image properties can be compared?")
+        principle = tr("화소값과 영역 정보를 수치로 요약합니다.", "Summarize pixel values and regions numerically.")
+        output = tr("영역별 측정값", "Measurements by region")
+        caution = tr("영상의 축척과 측정 기준이 같은지 확인합니다.", "Check image scales and measurement criteria.")
+    elif name == "Microsoft Excel":
+        purpose = tr("표에서 무엇을 비교할까?", "What is compared in the table?")
+        principle = tr("행과 열로 관측값과 변수를 구분합니다.", "Rows and columns organize observations and variables.")
+        output = tr("데이터 표와 요약값", "Data tables and summaries")
+        caution = tr("빈 셀과 0의 의미를 구분합니다.", "Distinguish missing cells from zeros.")
+    else:
+        purpose = tr("자료의 차이나 패턴을 어떻게 비교할까?", "How do the measurements compare?")
+        principle = tr("관측값에 논문에서 선택한 계산법을 적용합니다.", "Computations depend on the analysis chosen by the authors.")
+        output = tr("분석 결과와 요약값", "Analysis results and summaries")
+        caution = tr("프로그램 이름만으로 어떤 검정을 썼는지 알 수 없습니다.", "Software names alone do not identify a test.")
+    return dict(name=name, category=tr("통계", "Statistics") if stats else tr("소프트웨어", "Software"),
+                purpose=purpose, principle=principle, output=output, caution=caution,
+                prerequisite=tr("측정 단위와 비교 대상", "Measurement units and comparison groups"),
+                difficulty=tr("기초. 먼저 결과표의 변수와 단위를 구별합니다.", "Basic. Start with variable names and units."),
+                contrast="", uses={})
+
+
+_USES = {
+    "ANOVA": ("분산분석으로 집단 간 차이를 검정했습니다.", "Tested group differences by analysis of variance."),
+    "Tukey": ("여러 집단의 평균을 쌍별로 비교했습니다.", "Compared pairs of group means."),
+    "Prism": ("자료의 통계 분석에 사용했습니다.", "Used for statistical analysis."),
+    "Microsoft Excel": ("표 형식의 자료를 처리했습니다.", "Processed tabular data."),
+    "ImageJ": ("영상 분석에 사용했습니다.", "Used for image analysis."),
+    "CellProfiler": ("영상 분석에 사용했습니다.", "Used for image analysis."),
+}
+
+
+def _verified_usage(source, usage):
+    fragment = usage["evidence"]
+    if not fragment:
+        return False
+    for page, section, text in source.get("evidence", ()):
+        if page != usage["page"] or _EXCLUDE.match(section) or fragment not in text:
+            continue
+        start = text.index(fragment)
+        before = re.split(r"[.!?]\s+", text[max(0, start-105):start])[-1]
+        after = re.split(r"[.!?]\s+", text[start+len(fragment):start+len(fragment)+45], maxsplit=1)[0]
+        if not _NEGATIVE.search(before + fragment + after):
+            return True
+    return False
+
+
+def supplement_methods(methods, labs, sources, en):
+    merged = {}
+    for entry in methods:
+        name = _canonical(entry["name"])
+        target = merged.setdefault(name, {**entry, "name": name, "uses": {}})
+        for pid, usage in entry["uses"].items():
+            hits = sources[pid].get("usage")
+            if hits is not None and name in _NAMES and name not in hits and not _verified_usage(sources[pid], usage):
+                continue
+            if hits and name in hits and not usage["spec"] and usage["page"] == hits[name]["page"]:
+                usage = dict(usage, spec=hits[name]["spec"])
+            target["uses"].setdefault(pid, usage)
+    next_id = len(methods) + 1
+    for paper in labs:
+        pid = paper["id"]
+        for name, evidence in sources[pid].get("usage", {}).items():
+            if name not in merged:
+                merged[name] = dict(_local_method(name, en), id=f"M{next_id:02}")
+                next_id += 1
+            entry = merged[name]
+            uses = entry["uses"]
+            if pid not in uses:
+                description = _USES.get(name, ("자료 처리에 사용했습니다.", "Used in data processing."))
+                uses[pid] = dict(evidence, use=description[en])
+    methods[:] = [entry for entry in merged.values() if entry["uses"]]

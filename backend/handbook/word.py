@@ -1,3 +1,4 @@
+import re
 from contextlib import contextmanager
 from itertools import count
 from pathlib import Path
@@ -10,10 +11,16 @@ from docx.shared import Mm, Pt, RGBColor
 from lxml import etree
 
 
+CHAPTER_ORDER = ("02", "01", "03", "04", "00")
 TITLES = {
-    False: ["먼저 읽을 논문과 핵심 개념", "연구실과 프로젝트", "배경지식과 용어", "연구 방법과 분석 도구", "논문 읽기와 연습"],
-    True: ["First Papers and Key Concepts", "Lab and Projects", "Concepts and Terms", "Methods and Tools", "Reading and Practice"],
+    False: ["참고문헌", "연구실과 프로젝트", "배경지식과 용어", "연구 방법과 분석 도구", "논문 읽기와 연습"],
+    True: ["References", "Lab and Projects", "Concepts and Terms", "Methods and Tools", "Reading and Practice"],
 }
+NAV = {
+    False: ["참고문헌", "연구실", "배경지식", "방법과 도구", "논문 읽기"],
+    True: ["References", "Projects", "Concepts", "Methods", "Reading"],
+}
+PAPER_ID = re.compile(r"(?<![A-Za-z0-9_])P[0-9]{2,}(?![A-Za-z0-9_])")
 BOOK_TITLE = {False: "우리 연구실 사용설명서", True: "Your Lab Handbook"}
 INK, BLUE, GRAY = "162F45", "125C76", "455B6D"
 
@@ -34,10 +41,10 @@ def run(p, value, bold=False, color=INK, size=None):
     return r
 
 
-def link(p, anchor, caption):
+def link(p, anchor, caption, *, size=10.5, underline=True):
     a = node("hyperlink", anchor=anchor)
-    r = run(p, caption, color=BLUE, size=10.5)
-    r.underline = True
+    r = run(p, caption, color=BLUE, size=size)
+    r.underline = underline
     a.append(r._r)
     p._p.append(a)
 
@@ -51,17 +58,19 @@ class Handbook:
     def __init__(self, data):
         self.en = data["en"]
         self.titles = TITLES[self.en]
+        self.papers = {p["id"]: p for p in data.get("papers", [])}
+        self.citations = {pid: f"[{n}]" for n, pid in enumerate(self.papers, 1)}
         self.doc = doc = Document()
         self.title = BOOK_TITLE[self.en]
         self.ids = count(1)
         doc.core_properties.title = self.title
         doc.core_properties.author = "Research Starter Kit"
         sec = doc.sections[0]
-        sec.page_width, sec.page_height = Mm(210), Mm(297)
-        sec.left_margin = sec.right_margin = Mm(21)
-        sec.top_margin = sec.bottom_margin = Mm(21)
-        sec.header_distance = sec.footer_distance = Mm(10)
-        for name, size in (("Normal", 11.5), ("Heading 1", 16), ("Heading 2", 13), ("Heading 3", 12)):
+        sec.page_width, sec.page_height = Mm(176), Mm(250)
+        sec.left_margin = sec.right_margin = Mm(16)
+        sec.top_margin = sec.bottom_margin = Mm(18)
+        sec.header_distance = sec.footer_distance = Mm(8)
+        for name, size in (("Normal", 12), ("Heading 1", 19), ("Heading 2", 15), ("Heading 3", 13)):
             style = doc.styles[name]
             style.font.name = "Calibri"
             style.font.size = Pt(size)
@@ -71,8 +80,10 @@ class Handbook:
             for attr in ("asciiTheme", "hAnsiTheme", "eastAsiaTheme"):
                 fonts.attrib.pop(qn("w:" + attr), None)
             fmt = style.paragraph_format
-            fmt.space_after, fmt.space_before = Pt(4), Pt(0 if name == "Normal" else 8)
-            fmt.line_spacing = 1.10
+            fmt.space_after, fmt.space_before = Pt(5), Pt(0 if name == "Normal" else 9)
+            fmt.line_spacing = Pt(18.5) if name == "Normal" else 1.10
+            if name == "Heading 2":
+                style.font.color.rgb = RGBColor.from_string(BLUE)
             fmt.widow_control = True
             if name != "Normal":
                 fmt.keep_with_next = True
@@ -84,9 +95,14 @@ class Handbook:
         footer._p.append(node("fldSimple", instr="PAGE"))
         p = doc.add_paragraph()
         p.paragraph_format.keep_with_next = True
-        run(p, self.title, True, INK, 20)
+        p.paragraph_format.line_spacing = 1.05
+        run(p, self.title, True, INK, 23)
         self.contents = doc.add_paragraph()
         self.contents.paragraph_format.keep_with_next = True
+        self.contents.paragraph_format.space_after = Pt(9)
+        border = node("pBdr")
+        border.append(node("bottom", val="single", sz=7, space=6, color="A9C7CD"))
+        self.contents._p.get_or_add_pPr().append(border)
         bookmark(self.contents, "contents", 0)
 
     def t(self, ko, en):
@@ -97,8 +113,7 @@ class Handbook:
         return f"ch{number}_{name}"
 
     def chapter_title(self, number):
-        title = self.titles[int(number)]
-        return title if number == "00" else f"{number} {title}"
+        return self.titles[int(number)]
 
     @contextmanager
     def chapter(self, number):
@@ -108,16 +123,19 @@ class Handbook:
         body = self.doc._element.body
         first = len(body) - 1
         try:
-            self.heading("top", self.chapter_title(number), 1)
+            top = self.heading("top", self.chapter_title(number), 1)
+            if first > body.index(self.contents._p) + 1:
+                if number in ("03", "04"):
+                    top.paragraph_format.page_break_before = True
+                else:
+                    top.paragraph_format.space_before = Pt(22)
             if number != "00":
-                self.toc = self.doc.add_paragraph()
+                self.toc = top if number == "02" else self.doc.add_paragraph()
                 self.toc.paragraph_format.keep_with_next = True
-                bookmark(self.toc, self.anchor("toc"), next(self.ids))
+                if number != "02":
+                    bookmark(self.toc, self.anchor("toc"), next(self.ids))
             yield
-            if number == "00":
-                for element in reversed(body[first:-1]):
-                    self.contents._p.addnext(element)
-            else:
+            if number not in ("00", "02"):
                 self.section_links()
         except Exception:
             for element in body[first:-1]:
@@ -130,19 +148,38 @@ class Handbook:
         p = self.doc.add_heading(title, level)
         self.headings[key] = title
         bookmark(p, self.anchor(key), next(self.ids))
+        return p
 
-    def section(self, key, n, title):
-        self.heading(key, f"§{n} {title}", 2)
-        self.sections.append(key)
+    def section(self, key, title, caption=None):
+        self.heading(key, title, 2)
+        self.sections.append((key, caption or title))
 
-    def paragraph(self, text, label="", compact=False):
+    def cite(self, paragraph, ids, *, leading=True):
+        for pid in dict.fromkeys(ids):
+            if leading:
+                run(paragraph, "\u00a0", size=10)
+            self.reference(paragraph, ("00", pid), self.citations[pid], size=11)
+            leading = True
+
+    def paragraph(self, text, label="", compact=False, *, sources=(), literal=False):
         if not text:
             return
         p = self.doc.add_paragraph()
-        size = 10.5 if compact else None
+        size = 11 if compact else None
+        if compact:
+            p.paragraph_format.line_spacing = Pt(16.5)
         if label:
-            run(p, label + "   ", True, BLUE, size)
-        run(p, text, color=GRAY if compact else INK, size=size)
+            run(p, label + "  ", True, BLUE, size)
+        pos = 0
+        if not literal:
+            for match in PAPER_ID.finditer(text):
+                pid = match[0]
+                if pid in self.citations:
+                    run(p, text[pos:match.start()], color=GRAY if compact else INK, size=size)
+                    self.cite(p, [pid], leading=False)
+                    pos = match.end()
+        run(p, text[pos:], color=GRAY if compact else INK, size=size)
+        self.cite(p, sources)
         return p
 
     def links(self, pairs, label=""):
@@ -157,19 +194,32 @@ class Handbook:
             self.reference(p, key, title)
         return p
 
-    def reference(self, p, key, title):
+    def reference(self, p, key, title, size=11):
         if key is None:
-            run(p, title, size=10.5)
+            run(p, title, size=size)
         else:
-            link(p, self.anchor(key), title)
+            link(p, self.anchor(key), title, size=size, underline=False)
 
-    def back(self):
-        self.links([("toc", self.t("목차로", "Contents")), ("idx", self.t("색인으로", "Index"))])
+    def bibliography_entry(self, pid, source, doi):
+        p = self.doc.add_paragraph()
+        p.paragraph_format.left_indent = Mm(10)
+        p.paragraph_format.first_line_indent = Mm(-10)
+        p.paragraph_format.keep_together = True
+        p.paragraph_format.keep_with_next = True
+        p.paragraph_format.space_before = Pt(7)
+        p.paragraph_format.space_after = Pt(2)
+        run(p, self.citations[pid] + "   ", True, BLUE)
+        run(p, source)
+        if doi:
+            run(p, "  DOI " + doi, color=GRAY, size=10.5)
+        bookmark(p, self.anchor(pid), next(self.ids))
+        self.headings[pid] = source
 
     def table(self, labels, rows, widths, anchors=None):
         rows = [row for row in rows if any(row)]
         if not rows:
             return
+        widths = [144 * width / sum(widths) for width in widths]
         table = self.doc.add_table(rows=0, cols=len(widths))
         table.autofit = False
         for col, width in zip(table.columns, widths):
@@ -201,28 +251,38 @@ class Handbook:
 
     def index(self, groups):
         title = self.t("용어·약어 찾아보기", "Term and abbreviation index") if self.num == "02" else self.t("찾아보기", "Index")
-        self.section("idx", len(self.sections)+1, title)
-        for title, pairs in groups:
+        self.section("idx", title, self.t("색인", "Index"))
+        for label, pairs in groups:
             if not pairs:
                 continue
-            pairs = sorted(set(pairs), key=lambda pair: pair[1].casefold())
-            for pos in range(0, len(pairs), 4):
-                self.links(pairs[pos:pos+4], title if pos == 0 else "")
-        p = self.doc.paragraphs[-1]
-        run(p, "   /   ", color=GRAY, size=10)
-        link(p, self.anchor("toc"), self.t("목차로", "Contents"))
+            if all(re.fullmatch(r"\[\d+\]", caption) for _, caption in pairs):
+                pairs = sorted(set(pairs), key=lambda pair: int(pair[1][1:-1]))
+            else:
+                pairs = sorted(set(pairs), key=lambda pair: (pair[1].casefold(), pair[0]))
+            self.links(pairs, label)
+        key = "top" if self.num == "02" else "toc"
+        self.links([(key, self.t("장 처음으로", "Chapter start"))])
+        link(self.doc.paragraphs[-1], "contents", self.t("     전체 목차", "     All chapters"), underline=False)
 
     def section_links(self):
-        link(self.toc, "contents", self.t("전체 목차", "All chapters"))
-        for key in self.sections:
-            run(self.toc, "   /   ", color=GRAY, size=10)
-            link(self.toc, self.anchor(key), self.headings[key])
+        for i, (key, label) in enumerate(self.sections):
+            if i:
+                run(self.toc, "   ·   ", color=GRAY, size=10)
+            self.reference(self.toc, key, label)
 
     def save(self, path, ready):
-        for i, number in enumerate(sorted(ready)):
+        for i, number in enumerate(ready):
             if i:
-                run(self.contents, "   ·   ", color=GRAY, size=10)
-            link(self.contents, self.anchor((number, "top")), ready[number]["top"])
+                run(self.contents, "    ·    ", color=GRAY, size=10)
+            self.reference(self.contents, (number, "top"), NAV[self.en][int(number)])
+        if "02" in ready and "idx" in ready["02"]:
+            run(self.contents, "    ·    ", color=GRAY, size=10)
+            self.reference(self.contents, ("02", "idx"), self.t("용어 색인", "Glossary"))
+        if self.papers and "00" not in ready:
+            self.doc.add_heading(self.t("출처 목록", "Source list"), 2)
+            for pid, paper in self.papers.items():
+                p = self.paragraph(paper.get("title") or paper["filename"], self.citations[pid], literal=True)
+                bookmark(p, self.anchor(("00", pid)), next(self.ids))
         self.doc.save(str(path))
 
 
