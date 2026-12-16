@@ -112,8 +112,8 @@ export default function HandbookFiles(props: Props) {
       )}
       {ready && !updating && conceptsReady && (
         <p className="text-sm text-violet-200">
-          {ko ? "첫 장에서 연구실 논문을 이해하는 데 필요한 배경지식과 용어를 살펴보세요."
-            : "Start with the concepts and terms you’ll need to read your lab’s papers."}
+          {ko ? "연구실의 핵심 질문이 무엇인지, 왜 중요한지, 연구진이 그 질문에 어떻게 접근했는지 먼저 살펴보세요. 이어서 배경지식과 용어를 읽으면 됩니다."
+            : "Start with the lab’s main question, why it matters and how the researchers approached it. Then turn to Concepts and Terms."}
           {referencesReady && (ko ? " 본문의 [1] 같은 번호는 맨 뒤 참고문헌과 연결됩니다."
             : " Numbers such as [1] point to the references at the end.")}
         </p>

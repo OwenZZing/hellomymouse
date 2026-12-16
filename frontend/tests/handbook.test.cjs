@@ -130,6 +130,7 @@ for (const locale of ["ko", "en"]) {
       : ["Concepts and Terms", "Lab and Projects", "Methods and Tools", "Reading and Practice", "References"];
     const list = full.slice(full.indexOf("<ol"));
     assert.deepEqual([...list.matchAll(/<li [^>]*><div [^>]*><span [^>]*>([^<]+)/g)].map(match => match[1]), labels);
+    assert.match(full, ko ? /핵심 질문.+이어서 배경지식과 용어/ : /main question.+how the researchers approached it.+Then turn to Concepts and Terms/);
     assert.ok(full.includes(ko ? "본문의 [1] 같은 번호" : "[1] point to the references"));
     assert.doesNotMatch(full, />0[0-4] |0[0-4]장|Chapter 0[0-4]/);
     assert.equal((full.match(/<li /g) ?? []).length, 5);
@@ -148,7 +149,7 @@ for (const locale of ["ko", "en"]) {
     const without = id => results(readyChapters.map(ch => ch.id === id ? { ...ch, status: "failed" } : ch));
     const noStart = without("02");
     assert.ok(noStart.includes(ko ? "누락된 장 · 배경지식과 용어" : "Missing chapters · Concepts and Terms"));
-    assert.doesNotMatch(noStart, /첫 장에서|Start with the concepts|· 02|>02 /);
+    assert.doesNotMatch(noStart, /이어서 배경지식과 용어|Then turn to Concepts and Terms|· 02|>02 /);
     const noReferences = without("00");
     assert.ok(noReferences.includes(ko ? "누락된 장 · 참고문헌" : "Missing chapters · References"));
     assert.doesNotMatch(noReferences, /\[1\]|· 00|>00 /);
@@ -157,7 +158,7 @@ for (const locale of ["ko", "en"]) {
   test(locale + " previous sessions retain original downloads until rebuilt", () => {
     const previous = results([...readyChapters].sort((a, b) => a.id.localeCompare(b.id)));
     assert.ok(previous.includes(ko ? "먼저 읽을 논문과 핵심 개념" : "First Papers and Key Concepts"));
-    assert.doesNotMatch(previous, /참고문헌|References|\[1\]/);
+    assert.doesNotMatch(previous, /이어서 배경지식과 용어|Then turn to Concepts and Terms|참고문헌|References|\[1\]/);
     const files = readyChapters.map(ch => ({ ...ch, filename: ch.id + ".docx" }));
     const zip = { filename: "set.zip", status: "ready" };
     assert.equal(buttonCount(render(Files, { files, zip, locale, onDownload: assert.fail })), 6);

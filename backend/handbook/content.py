@@ -42,10 +42,22 @@ def references(doc, data, ready):
             doc.paragraph(", ".join(map(str, paper["blank"])), t("텍스트 추출 불가 · PDF", "Unreadable text · PDF"), True)
 
 
+def introduction(data):
+    overview = data["overview"]
+    paper = next(p for p in data["reading"] if p["lab"])
+    opening = overview.get("intro") or paper["question"]
+    paragraphs = [(opening, [] if overview.get("intro") else [paper["id"]])]
+    significance = overview.get("significance") or paper.get("importance")
+    if significance and significance not in opening:
+        paragraphs.append((significance, [] if overview.get("significance") else [paper["id"]]))
+    approach = overview.get("approach") or paper.get("connection")
+    if approach and not any(approach in text for text, _ in paragraphs):
+        paragraphs.append((approach, overview.get("source_ids") or [paper["id"]]))
+    return paragraphs
+
+
 def lab(doc, data, ready):
     t, overview = doc.t, data["overview"]
-    if "02" not in ready:
-        doc.paragraph(overview["intro"])
     doc.paragraph(t("논문에서 확인한 주제입니다. 현재 진행 중인 과제는 연구실에서 확인해 보세요.",
                     "These themes come from published papers. Ask the lab which projects are active."), compact=True)
     for k, name in (("assigned_project", t("배정 프로젝트", "Assigned project")),
@@ -91,8 +103,7 @@ def lab(doc, data, ready):
 
 def concepts(doc, data, ready):
     t = doc.t
-    intro = data["overview"].get("intro") or data["labs"][0]["question"]
-    doc.paragraph(intro)
+    intro = " ".join(text for text, _ in data["introduction"])
     entries = data["concepts"]
     if not entries:
         doc.section("first", t("원문에서 출발하기", "Start from the text"))

@@ -115,6 +115,13 @@ class Handbook:
         number, name = key if isinstance(key, tuple) else (self.num, key)
         return f"ch{number}_{name}"
 
+    def introduction(self, paragraphs):
+        title = self.t("서론", "Introduction")
+        bookmark(self.doc.add_heading(title, 1), "introduction", next(self.ids))
+        link(self.contents, "introduction", title, size=11, underline=False)
+        for text, sources in paragraphs:
+            self.paragraph(text, sources=sources)
+
     def chapter_title(self, number):
         return self.titles[int(number)]
 
@@ -302,12 +309,12 @@ class Handbook:
             self.reference(self.toc, key, label)
 
     def save(self, path, ready):
-        for i, number in enumerate(ready):
-            if i:
-                run(self.contents, "    ·    ", color=GRAY, size=10)
+        for number in ready:
+            if self.contents.text:
+                run(self.contents, "  ·  ", color=GRAY, size=10)
             self.reference(self.contents, (number, "top"), NAV[self.en][int(number)])
         if "02" in ready and "idx" in ready["02"]:
-            run(self.contents, "    ·    ", color=GRAY, size=10)
+            run(self.contents, "  ·  ", color=GRAY, size=10)
             self.reference(self.contents, ("02", "idx"), self.t("용어 색인", "Glossary"))
         if self.papers and "00" not in ready:
             self.doc.add_heading(self.t("출처 목록", "Source list"), 2)

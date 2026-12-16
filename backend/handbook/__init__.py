@@ -5,7 +5,7 @@ from tempfile import NamedTemporaryFile
 
 from .analysis import analyze
 from .bibliography import metadata
-from .content import render_chapter
+from .content import introduction, render_chapter
 from .word import CHAPTER_ORDER, Handbook, validate_document
 
 
@@ -31,6 +31,8 @@ def build_handbook(client, lab_paths, ref_paths, options, output_dir, progress, 
     en = data["en"]
     cache["stage"] = "report"
     book = Handbook(data)
+    data["introduction"] = introduction(data)
+    book.introduction(data["introduction"])
     base = {"status": "pending", "error": "", "needs_api": False}
     chapters = {key: dict(base, id=key) for key in CHAPTER_ORDER}
     file = dict(base, id="handbook", filename=book.title + ".docx")

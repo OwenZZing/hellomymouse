@@ -57,11 +57,12 @@ class HandbookTests(unittest.TestCase):
         self.assertFalse(set(links) - set(names))
         expected = [c["id"] for c in manifest["chapters"] if c["status"] == "ready"]
         self.assertEqual([c["id"] for c in manifest["chapters"]], ["02", "01", "03", "04", "00"])
-        intro = TITLES[en][0]
+        references = TITLES[en][0]
+        self.assertEqual(links.count("introduction"), 1)
         self.assertEqual([p.text for p in doc.paragraphs if p.style.name == "Heading 1"],
-                         [TITLES[en][int(n)] for n in expected])
+                         ["Introduction" if en else "서론"] + [TITLES[en][int(n)] for n in expected])
         self.assertNotIn(" · 00", " ".join(self.messages))
-        self.assertIn(intro, " ".join(self.messages))
+        self.assertIn(references, " ".join(self.messages))
         for n in expected:
             self.assertIn(f"ch{n}_top", links)
             if n != "00":
@@ -78,7 +79,7 @@ class HandbookTests(unittest.TestCase):
         for element in root.iter(qn("w:hyperlink")):
             anchor = element.get(qn("w:anchor"))
             if anchor == "ch00_top":
-                self.assertEqual(text(element), intro)
+                self.assertEqual(text(element), references)
             if anchor.startswith("ch00_P"):
                 label = f"[{int(anchor[6:])}]"
                 self.assertEqual(text(element), label)
@@ -99,6 +100,44 @@ class HandbookTests(unittest.TestCase):
         self.assertNotRegex(text(root), r"(?i)roadmap|hypotheses|First 90 Days|로드맵|Fake Lab|sk-private|unverified model")
         self.assertNotRegex(text(root), r"(?i)00 (먼저 읽을|First Papers|여기부터|Start Here)|내 말로|읽은 뒤 설명해 보기|Explain afterwards|your own words")
         return content
+
+    def test_intro_is_grounded_in_lab_papers_and_survives_local_rebuild(self):
+        paths, refs, opts = example(self.root / "papers", 2)
+        call = self.reader.call
+        opening = "같은 물체가 사진마다 다르게 보이는 이유는 무엇일까요?"
+        why = "사진의 잡음이 측정 결과에 영향을 줄 수 있습니다."
+        approach = "연구진은 여러 사진에서 같은 타일의 길이를 비교했습니다."
+
+        def contextual(prompt, system, max_tokens):
+            result = json.loads(call(prompt, system, max_tokens))
+            if system.startswith("HB:overview"):
+                self.assertEqual(set(json.loads(prompt)["papers"]), {"P01", "P02"})
+                result.update(intro=opening, significance=why, approach=approach, source_ids=["P02", "P01"])
+            return json.dumps(result)
+
+        args = paths, refs, opts
+        with patch.object(self.reader, "call", contextual):
+            manifest = self.run_job(*args)
+        self.assertEqual(sum(stage == "HB:overview" for stage, *_ in self.reader.calls), 1)
+        for local in (False, True):
+            result = self.run_job(*args, local=True) if local else manifest
+            self.verify(result)
+            paragraphs = [p.text for p in Document(self.root / result["files"][0]["filename"]).paragraphs]
+            self.assertEqual(paragraphs[2:7], ["서론", opening, why, approach + "\xa0[2]\xa0[1]", "배경지식과 용어"])
+            self.assertEqual(paragraphs.count(opening), 1)
+            self.assertNotIn("[3]", "".join(paragraphs[2:6]))
+
+    def test_intro_skips_invalid_sources_and_uses_a_lab_paper_when_the_overview_fails(self):
+        paper = dict(id="P01", lab=True, question="What changed?", importance="It affects accuracy.",
+                     connection="The study compared two measurements.")
+        for ids in (["P02"], ["P01", "P99"], "P01", [{}], []):
+            overview = analysis.validate("overview", dict(intro="What changed?", questions=["How?"],
+                                         approach="Unsupported statement", source_ids=ids), {"P01": {}})
+            self.assertEqual(handbook.introduction(dict(overview=overview, reading=[paper]))[-1],
+                             (paper["connection"], ["P01"]))
+        fallback = handbook.introduction(dict(overview={}, reading=[{"lab": False}, paper]))
+        self.assertEqual([text for text, ids in fallback], [paper["question"], paper["importance"], paper["connection"]])
+        self.assertTrue(all(ids == ["P01"] for _, ids in fallback))
 
     def test_sizes_roles_and_references(self):
         for count, en, level in [(1, True, "advanced"), (5, False, "beginner"),
@@ -273,8 +312,8 @@ class HandbookTests(unittest.TestCase):
             previous = prefix + analysis._PREVIOUS_TASKS.get(kind, analysis.TASKS[kind])
             previous_keys[analysis.fingerprint([system, prompt])] = analysis.fingerprint([previous, prompt])
             recent = system.replace(analysis.CITATION_GUIDANCE + "\n", "")
-            if kind == "concepts":
-                recent = prefix + analysis.READING_GUIDANCE + "\n" + analysis._PREVIOUS_TASKS["concepts"]
+            if kind in ("concepts", "overview"):
+                recent = prefix + analysis.READING_GUIDANCE + "\n" + analysis._PREVIOUS_TASKS[kind]
             if kind == "paper":
                 self.assertNotIn("tier", system)
                 recent = recent.replace(analysis.TASKS["paper"], analysis._TIERED_PAPER)

@@ -233,7 +233,7 @@ class StarterKitTests(unittest.TestCase):
         self.fail = '00'
         self._run()
         self.assertIn('빠진 항목은 참고문헌입니다.', visible_text())
-        self.assertIn('첫 장에서', visible_text())
+        self.assertIn('연구실의 핵심 질문', visible_text())
         self.assertNotIn('맨 뒤 참고문헌', visible_text())
         self.app._lang_buttons[0].invoke()
         self.assertIn('Retry References', visible_text())
@@ -242,11 +242,11 @@ class StarterKitTests(unittest.TestCase):
         self.app._retry_btn.invoke()
         self._finish_task()
         self.assertIn('Retry Concepts and Terms', visible_text())
-        self.assertNotIn('Start with the concepts', visible_text())
+        self.assertNotIn('Start with the lab', visible_text())
         self.fail = None
         self.app._retry_btn.invoke()
         self._finish_task()
-        self.assertIn('Start with the concepts', visible_text())
+        self.assertIn('Start with the lab', visible_text())
         self.assertIn('[1] point to the references', visible_text())
         self.app._lang_buttons[1].invoke()
         self.assertIn('배경지식과 용어  ·  완료', visible_text())
@@ -426,7 +426,7 @@ class StarterKitTests(unittest.TestCase):
             return [p.text for p in Document(path).paragraphs if p.style.name == 'Heading 1']
 
         self.assertNotIn(' · 00', self.app._progress._log.get('1.0', 'end'))
-        self.assertEqual(headings(partial), ['Concepts and Terms', 'Lab and Projects',
+        self.assertEqual(headings(partial), ['Introduction', 'Concepts and Terms', 'Lab and Projects',
                                              'Reading and Practice', 'References'])
         self.app._retry_btn.invoke()
         self._finish_task()
@@ -436,7 +436,7 @@ class StarterKitTests(unittest.TestCase):
         folder = self.app._output_dir
         book = folder / 'Your Lab Handbook.docx'
         self.assertEqual(list(folder.iterdir()), [book])
-        self.assertEqual(headings(book), ['Concepts and Terms', 'Lab and Projects', 'Methods and Tools',
+        self.assertEqual(headings(book), ['Introduction', 'Concepts and Terms', 'Lab and Projects', 'Methods and Tools',
                                           'Reading and Practice', 'References'])
         self.assertNotEqual(book, partial)
         with patch.object(handbook, 'validate_document', side_effect=OSError):

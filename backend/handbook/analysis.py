@@ -48,11 +48,15 @@ for an English guide. Use abbr only when the source explicitly pairs it with tha
 "terms":[{"source":"literal term","ko":"","en":"full term","abbr":"",
 "sense":"specific meaning in context"}],
 "methods":[{"name":"","category":"","use":"specific role in this paper","spec":"","evidence":""}]}""",
-    "overview": """Synthesize the lab papers for a non-specialist. Start with the big question and why it
-matters in at most 280 characters. Highlight assigned topic without hiding others. For each supplied theme
-give a short interpretation of its significance and a connection only when supported by shared evidence. Describe a possible link from an earlier paper to a later one if supported,
-otherwise leave connection empty. Suggest two specific questions for meeting the advisor.
-{"intro":"","themes":[{"id":"J01","importance":"","connection":""}],"questions":["",""]}""",
+    "overview": """Write a short introduction for a new student in three connected paragraphs, 1–3 sentences each.
+In intro, start with a familiar observation or puzzle and name the lab's research question in plain language.
+In significance, explain why the answer matters, e.g. which two explanations look alike but have different implications.
+In approach, show how the papers addressed it through a concrete comparison, observation or reasoning step.
+Ground approach in one to three supplied lab papers and list their IDs in source_ids. If unclear, leave both empty.
+Avoid unexplained jargon, generic advice and detailed results. Prioritize the assigned theme without forcing a common
+story across unrelated papers. For each theme briefly explain its significance and connect studies only if supported.
+Suggest two specific questions for a first meeting with the advisor.
+{"intro":"","significance":"","approach":"","source_ids":[],"themes":[{"id":"J01","importance":"","connection":""}],"questions":["",""]}""",
     "concepts": """For each ID, write one clear explanation for a newcomer in 5–7 short sentences.
 The heading already names the term. Write consecutive prose without field labels, lists, quizzes, tasks,
 or search suggestions. Explain unfamiliar words when they first appear. Avoid circular definitions.
@@ -83,6 +87,11 @@ _TIERED_PAPER = TASKS["paper"].replace(
     "Set difficulty to exactly one of intro, core, advanced. Set tier to exactly one of basic, core, advanced."
 ).replace('"abbr":"",\n"sense"', '"abbr":"","tier":"basic|core|advanced",\n"sense"')
 _PREVIOUS_TASKS = {
+    "overview": """Synthesize the lab papers for a non-specialist. Start with the big question and why it
+matters in at most 280 characters. Highlight assigned topic without hiding others. For each supplied theme
+give a short interpretation of its significance and a connection only when supported by shared evidence. Describe a possible link from an earlier paper to a later one if supported,
+otherwise leave connection empty. Suggest two specific questions for meeting the advisor.
+{"intro":"","themes":[{"id":"J01","importance":"","connection":""}],"questions":["",""]}""",
     "concepts": """For each ID supply a tailored mini lesson. Define first in one sentence with both names,
 then an accessible explanation and a precise one. Expand key concepts with examples, common misconceptions,
 prerequisites, search words and a question. For secondary terms be brief. Connect to the given papers only.
@@ -206,7 +215,13 @@ def catalogue(labs, detected, assigned):
 
 def validate(kind, raw, batch):
     if kind == "overview":
-        result = fields(raw, "intro")
+        result = fields(raw, "intro significance approach")
+        ids = raw.get("source_ids")
+        if (result["approach"] and isinstance(ids, list) and 1 <= len(ids) <= 3
+                and all(isinstance(pid, str) and pid in batch for pid in ids)):
+            result["source_ids"] = list(dict.fromkeys(ids))
+        else:
+            result["approach"], result["source_ids"] = "", []
         q = raw.get("questions")
         require(result["intro"] and isinstance(q, list))
         result["questions"] = [UNVERIFIED.sub("", clean(v)) for v in q if clean(v)][:3]
@@ -255,7 +270,8 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
         if digest in responses:
             return responses[digest]
         if responses:
-            prior = {"paper": _TIERED_PAPER, "concepts": _PREVIOUS_TASKS["concepts"]}.get(kind, TASKS[kind])
+            prior = _TIERED_PAPER if kind == "paper" else (
+                _PREVIOUS_TASKS[kind] if kind in ("concepts", "overview") else TASKS[kind])
             for legacy in (current + prior, guidance + prior, prefix + _PREVIOUS_TASKS.get(kind, TASKS[kind])):
                 previous = fingerprint([legacy, prompt])
                 if previous in responses:
@@ -348,8 +364,8 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
         return {**results[0], **results[1]} if all(results) else None
 
     cache['stage'] = 'overview'
-    progress("Connecting research themes" if en else "연구실 논문과 프로젝트 연결 중", 58)
-    data["overview"] = section("01", "overview", {"themes": projects, "papers": summaries}, {}) or {}
+    progress("Introducing the lab’s research" if en else "서론과 연구 주제 정리 중", 58)
+    data["overview"] = section("01", "overview", {"themes": projects, "papers": summaries}, summaries) or {}
     for number, key, ko, en_msg in (("02", "concepts", "배경지식과 용어 정리 중", "Explaining key concepts"),
                                     ("03", "methods", "연구 방법과 분석 도구 정리 중", "Explaining methods and tools")):
         group = data[key]

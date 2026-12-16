@@ -8,11 +8,11 @@ and too big to tackle alone.
 
 ## Your Lab Handbook
 
-Knowing what your lab is trying to find out helps you spot the findings that matter to your project. `Your Lab Handbook.docx` brings together the lab’s main questions, why they matter and what each paper found.
+Knowing what your lab is trying to find out helps you spot the findings that matter to your project. `Your Lab Handbook.docx` opens with an Introduction that explains the lab’s main question, why it matters and how the researchers approached it.
 
 | Chapter | When to read it |
 |---|---|
-| Concepts and Terms | The first chapter brings concepts and abbreviations together without dividing them by difficulty. When a paper clearly discusses terms together, the handbook adds a simple diagram and a brief explanation without an extra AI call. |
+| Concepts and Terms | The chapter after the Introduction brings concepts and abbreviations together without dividing them by difficulty. When a paper clearly discusses terms together, the handbook adds a simple diagram and a brief explanation without an extra AI call. |
 | Lab and Projects | See how your topic connects to the lab’s published work and find questions for a first meeting with your advisor. |
 | Methods and Tools | Find out why a method was used, what kind of output it produces and how to interpret it. |
 | Reading and Practice | Choose a reading order, interpret a figure or prepare for journal club. |
