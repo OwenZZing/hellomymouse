@@ -109,7 +109,7 @@ function ResearchTools({ locale, widget }: { locale: Locale; widget: WidgetData 
                     <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M10 2v10m-4-4 4 4 4-4M3 13v4h14v-4" />
                     </svg>
-                    {ko ? "키 없이 Word 예시 받기" : "Download Word sample · No key needed"}
+                    {ko ? "무료 예시" : "Free sample"}
                     <span className="sr-only"> ({name})</span>
                   </a>
                 </div>

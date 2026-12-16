@@ -28,6 +28,7 @@ for (const locale of ["ko", "en"]) {
       assert.ok(anchors[0][1].includes(`href="${prefix}/tools/${slug}"`));
       assert.ok(anchors[1][1].includes(`href="/samples/${sample}-${locale}.docx"`));
       assert.match(anchors[1][1], /\bdownload\b/);
+      assert.ok(anchors[1][2].includes(ko ? "무료 예시" : "Free sample"));
       assert.doesNotMatch(anchors[0][2], /<a\b/);
     }
   });

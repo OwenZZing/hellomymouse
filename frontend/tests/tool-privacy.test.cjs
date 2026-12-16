@@ -18,6 +18,7 @@ for (const locale of ["ko", "en"]) {
       const intro = render(Kit, { locale, tool });
       const sample = intro.indexOf('href="/samples/' + tool + '-' + locale + '.docx"');
       assert.ok(sample > 0 && sample < intro.indexOf('id="api-key"'));
+      assert.ok(intro.slice(sample, intro.indexOf("</a>", sample)).includes(ko ? "무료 예시" : "Free sample"));
       assert.ok(intro.includes('href="' + privacy + '"'));
       assert.ok(intro.includes(ko ? "이 기기에 복구 정보 저장" : "Save recovery information on this device"));
       assert.ok(intro.includes(ko ? "분석 전 자료는 6시간" : "6 hours of inactivity before analysis"));

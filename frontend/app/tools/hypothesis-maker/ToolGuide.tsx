@@ -12,7 +12,7 @@ export function GettingStarted({ locale, tool }: { locale: Locale; tool: "handbo
         <svg aria-hidden="true" className="size-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7">
           <path d="M10 2v10m-4-4 4 4 4-4M3 12v5h14v-5" />
         </svg>
-        {ko ? "API 키 없이 Word 예시 받기" : "Download Word sample · No API key needed"}
+        {ko ? "무료 예시" : "Free sample"}
       </a>
       <ol aria-label={ko ? "시작 가이드" : "Getting started"}
         className="mt-4 grid grid-cols-3 gap-3 text-xs leading-relaxed text-zinc-300">
