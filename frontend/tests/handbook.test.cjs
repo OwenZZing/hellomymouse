@@ -20,9 +20,11 @@ test("cost per report includes paper analysis and tool-specific stages", () => {
     assert.equal(cost(tool, 0), null);
   }
   assert.equal(estimateReport("unknown", "handbook", 2, 0), null);
-  assert.equal(formatEstimate(cost("handbook", 5), "ko"), "93원 ~ 685원");
-  assert.equal(formatEstimate(cost("hypotheses", 5), "en"), "$0.05 – $0.22");
-  assert.match(formatEstimate(estimateReport("gpt-6-luna", "handbook", 1, 0), "en"), /^\$0\.00[1-9]/);
+  for (const locale of ["ko", "en"]) {
+    assert.equal(formatEstimate(cost("handbook", 5), locale), "$0.07 – $0.49");
+    assert.equal(formatEstimate(cost("hypotheses", 5), locale), "$0.05 – $0.22");
+    assert.match(formatEstimate(estimateReport("gpt-6-luna", "handbook", 1, 0), locale), /^\$0\.00[1-9]/);
+  }
 });
 
 test("scheduled Flash pricing applies to complete reports", () => {
@@ -94,9 +96,11 @@ for (const locale of ["ko", "en"]) {
         const chosen = render(Pricing, { ...props, lab: 2, refs: 3 });
         assert.ok(prices.includes(model));
         assert.doesNotMatch(prices, /100만 토큰|per million|산정 불가|Estimate unavailable/i);
+        assert.doesNotMatch(prices + chosen, /\d원|환율|환산|KRW|₩/);
+        assert.match(chosen, /\$\d+\.\d{2}/);
         assert.ok(chosen.includes(ko ? "연구실 2편 + 외부 3편" : "2 lab + 3 external"));
         if (provider === "openrouter") {
-          assert.ok(prices.includes(ko ? "0원" : "$0.00"));
+          assert.ok(prices.includes("$0.00"));
           assert.ok(prices.includes(ko ? "API 키" : "OpenRouter key"));
         } else {
           assert.ok(prices.includes(ko ? "10편" : "10 papers"));

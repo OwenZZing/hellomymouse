@@ -56,7 +56,7 @@ Each tool runs its own analysis and makes separate model calls. Retries within a
 
 Web estimates include one key check and one project scan. Desktop estimates include a scan only when selected. Each paper is analyzed once. Starter Kit explains concepts and methods in separate batches of up to four items each, drawn from lab papers. Hypothesis Maker requests all seven hypotheses together. Word export is free.
 
-The two examples assume roughly 6,000 or 24,000 characters per English paper. For Starter Kit they assume one or four new concepts and as many new methods per lab paper. Korean estimates use an illustrative exchange rate of KRW 1,400 per USD. Actual charges can fall outside this range depending on the text, output, reasoning, retries, account tier and exchange rate.
+The two examples assume roughly 6,000 or 24,000 characters per English paper. For Starter Kit they assume one or four new concepts and as many new methods per lab paper. Both languages show estimates in US dollars (USD). Actual charges can fall outside this range depending on the text, output, reasoning, retries and account tier.
 
 Even a small set of papers can exceed a per-minute token or request limit, a daily allowance or your credit balance. Wait before retrying a rate limit. Check the daily reset time or the provider’s billing settings if your quota or credits are exhausted.
 

@@ -50,18 +50,17 @@ def estimate(model, lab, refs=0, scan_model=None, on=None):
     return tuple(bounds)
 
 
-def _money(tr, amount):
-    won = (amount * COSTS['krwPerUsd']).quantize(Decimal('1'), rounding=ROUND_HALF_UP)
+def _usd(amount):
     precision = Decimal('0.001') if 0 < amount < Decimal('0.01') else Decimal('0.01')
     dollars = amount.quantize(precision, rounding=ROUND_HALF_UP)
-    return tr(f'{won:,}원', f'${dollars:,}')
+    return f'${dollars:,}'
 
 
 def price_range(tr, bounds):
     if bounds is None:
         return tr('예상 금액 없음', 'Estimate unavailable')
-    low, high = (_money(tr, amount) for amount in bounds)
-    return low if low == high else tr(f'{low}~{high}', f'{low}–{high}')
+    low, high = (_usd(amount) for amount in bounds)
+    return low if low == high else f'{low}–{high}'
 
 
 def examples(tr, model):
@@ -95,11 +94,8 @@ def cost_notice(tr, model, lab, refs, scan_model=None):
     else:
         lines.append(tr('논문 길이, 응답량, 추론과 재시도에 따라 이 범위를 벗어날 수 있습니다.',
                         'Paper length, output, reasoning and retries can put actual charges outside this range.'))
-    if COSTS and (any(rates or []) or scan_model and any(_rates(scan_model, date.today()) or [])):
-        lines.append(tr(f"예시 환율은 1달러당 {COSTS['krwPerUsd']:,}원입니다. Word 변환은 무료입니다.",
-                        'Estimates are in USD. Word conversion is free.'))
-    else:
-        lines.append(tr('Word 변환은 무료입니다.', 'Word conversion is free.'))
+    lines.append(tr('예상 비용은 미국 달러(USD) 기준입니다. Word 변환은 무료입니다.',
+                    'Estimates are in USD. Word conversion is free.'))
     return '\n'.join(lines)
 
 

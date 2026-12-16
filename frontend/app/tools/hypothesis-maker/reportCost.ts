@@ -31,12 +31,11 @@ export function estimateReport(model: string, tool: Tool, lab: number, refs: num
 }
 
 export function formatEstimate(range: ReturnType<typeof estimateReport>, locale: "ko" | "en") {
-  const ko = locale === "ko";
-  if (!range) return ko ? "산정 불가" : "Estimate unavailable";
-  const amount = (usd: number) => ko
-    ? (usd * costs.krwPerUsd).toLocaleString("ko-KR", { maximumFractionDigits: 0 }) + "원"
-    : usd.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: usd > 0 && usd < 0.01 ? 3 : 2 });
+  if (!range) return locale === "ko" ? "산정 불가" : "Estimate unavailable";
+  const amount = (usd: number) => usd.toLocaleString("en-US", {
+    style: "currency", currency: "USD", maximumFractionDigits: usd > 0 && usd < 0.01 ? 3 : 2,
+  });
   const low = amount(range.low);
   const high = amount(range.high);
-  return low === high ? low : low + (ko ? " ~ " : " – ") + high;
+  return low === high ? low : low + " – " + high;
 }

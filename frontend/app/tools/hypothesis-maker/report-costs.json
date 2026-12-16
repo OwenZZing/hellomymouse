@@ -1,6 +1,5 @@
 {
   "asOf": "2026-12-15",
-  "krwPerUsd": 1400,
   "rates": {
     "claude-sonnet-5-5": [2, 10],
     "claude-opus-5-5": [4, 20],

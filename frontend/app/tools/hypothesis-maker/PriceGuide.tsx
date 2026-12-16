@@ -63,11 +63,9 @@ export default function PriceGuide({ provider, model, locale, tool, lab = 0, ref
             ? "영문 논문 한 편에서 약 6천~2만 4천 자를 읽는 두 예시를 계산했습니다. 실제 비용은 분량, 응답 길이, 추론과 재시도에 따라 범위를 벗어날 수 있어요."
             : "Two examples assume about 6,000–24,000 characters per English paper. Text length, output, reasoning and retries can put the actual charge outside this range."}</p>
           {provider === "gemini" && <p>{ko
-            ? "유료 요금 기준입니다. 무료 등급이 적용되는 모델은 해당 한도 내에서 0원입니다."
-            : "Estimates use paid rates. Eligible models can cost $0 within the free tier."}</p>}
-          <p className="text-zinc-400">{ko
-            ? `환산 예시 1달러 = ${costs.krwPerUsd.toLocaleString("ko-KR")}원 · 요금 확인 ${costs.asOf}`
-            : `USD · Rates checked ${costs.asOf}`}</p>
+            ? "유료 요금 기준입니다. 무료 등급이 적용되는 모델은 한도 내에서 $0.00입니다."
+            : "Estimates use paid rates. Eligible models can cost $0.00 within the free tier."}</p>}
+          <p className="text-zinc-400">USD · {ko ? "요금 확인" : "Rates checked"} {costs.asOf}</p>
         </>}
         <a href={sources[provider]} target="_blank" rel="noopener noreferrer" className="inline-block text-violet-300 underline">
           {ko ? "제공사 요금과 조건 ↗" : "Provider rates and terms ↗"}

@@ -35,7 +35,7 @@ class ReportCostTests(unittest.TestCase):
             self.assertEqual(estimate('free', 5, 2, 'test'), (Decimal('0.002525'), Decimal('0.005645')))
             self.assertIsNone(estimate('test', 0, 1))
 
-    def test_price_dates_supported_models_and_currencies(self):
+    def test_price_dates_supported_models_and_usd_in_both_languages(self):
         for models in MODEL_OPTIONS.values():
             for model in models:
                 self.assertIsNotNone(estimate(model, 1), model)
@@ -49,8 +49,11 @@ class ReportCostTests(unittest.TestCase):
         def en(k, e):
             return e
 
-        self.assertEqual(price_range(ko, (Decimal('0.0125'),) * 2), '18원')
-        self.assertEqual(price_range(en, (Decimal('0.0045'), Decimal('0.125'))), '$0.005–$0.13')
+        for tr in (ko, en):
+            self.assertEqual(price_range(tr, (Decimal('0.0125'),) * 2), '$0.01')
+            self.assertEqual(price_range(tr, (Decimal('0.0045'), Decimal('0.125'))), '$0.005–$0.13')
+            self.assertEqual(price_range(tr, (Decimal('0'),) * 2), '$0.00')
+            self.assertIn('USD', cost_notice(tr, 'gpt-5.2', 1, 0))
         self.assertEqual(examples(en, 'openrouter/free'),
                          [('1 paper', '$0.00'), ('5 papers', '$0.00'), ('10 papers', '$0.00')])
         self.assertIn('API key', cost_notice(en, 'openrouter/free', 1, 0))
@@ -219,21 +222,22 @@ class StarterKitTests(unittest.TestCase):
         self.app._api_sel._prices.invoke()
         notice = self.app._cost_label.cget('text')
         self.assertIn('연구실 1편 + 외부 1편', notice)
-        self.assertIn('39원~268원', notice)
-        self.assertIn('1,400원', notice)
+        self.assertIn('$0.03–$0.19', notice)
+        self.assertNotIn('환율', notice)
+        self.assertNotRegex(notice, r'\d원')
         self.assertIn('Word 변환은 무료', notice)
         self.assertNotIn('토큰', notice)
         self.pipeline.run_stage0.return_value = {'projects': [{'name': '통계'}]}
         self.app._stage0_btn.invoke()
         self._finish_task()
-        self.assertIn('43원~277원', self.confirm.call_args.args[1])
+        self.assertIn('$0.03–$0.20', self.confirm.call_args.args[1])
         self._run()
-        self.assertIn('43원~277원', self.confirm.call_args.args[1])
+        self.assertIn('$0.03–$0.20', self.confirm.call_args.args[1])
         self.app._folder_sel._path_var.set('')
         self.app._api_sel._provider.set('openrouter')
         self.app._api_sel._on_provider_change()
         free = self.app._cost_label.cget('text')
-        for item in ('1편', '5편', '10편', '0원', '한도', 'API 키'):
+        for item in ('1편', '5편', '10편', '$0.00', '한도', 'API 키'):
             self.assertIn(item, free)
 
     def test_background_estimate_refreshes_after_folder_edit_without_api(self):
