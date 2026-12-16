@@ -63,8 +63,8 @@ const tools = [
     slug: "hypothesis-maker",
     name: "Research Starter Kit",
     description:
-      "A lab guide for new graduate students. Upload your lab’s papers to explore its projects, methods and key concepts. Get a plan for your first three months and a checklist for your first meeting with your advisor.",
-    tags: ["Claude / GPT / Gemini / OpenRouter", "Paper excerpts", "Word guide"],
+      "A Personalized Research Onboarding Guide for New Graduate Students. Turn your lab’s papers into Your Lab Handbook. Start with 00 to pick a paper, then look up concepts, methods and tools as you read.",
+    tags: ["Claude / GPT / Gemini / OpenRouter", "Excerpts and PDF pages", "5 Word files · ZIP"],
     status: "live",
   },
   {

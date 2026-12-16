@@ -1,87 +1,70 @@
-# Research Starter Kit — User Guide (English)
+# Research Starter Kit
 
-> A lab orientation guide for new graduate students
+> A Personalized Research Onboarding Guide for New Graduate Students
 > Made by @hellomymouse · kby930@gmail.com
 
----
+For questions that feel too small to ask a senior student,
+and too big to tackle alone.
 
-## Prepare for your first lab meeting
+## Your Lab Handbook
 
-Research Starter Kit turns your lab’s papers into a Word guide for your first lab meeting and your first three months. Start with the projects and methods, then use the page numbers beside the excerpts to find the original passages in each PDF.
+**Start with 00. Open the other files whenever you need them.** Look up an unfamiliar term while reading or preparing for a lab meeting, follow the reference back to the paper, then try to explain it in your own words. There is nothing to submit.
 
-The guide includes the following sections.
+| Word file | When to open it |
+|---|---|
+| `00_Start_Here.docx` | Decide what to read first. This guide aims for one or two pages with the main question, up to three papers, key concepts and methods. |
+| `01_Lab_and_Projects.docx` | See how your topic connects to the lab’s published work and find questions for a first meeting with your advisor. |
+| `02_Concepts_and_Terms.docx` | Look up definitions, prerequisites, abbreviations and the papers and methods that use them. |
+| `03_Methods_and_Tools.docx` | Find out why a method was used, what kind of output it produces and how to interpret it. |
+| `04_Reading_and_Practice.docx` | Prepare for journal club or explain a figure. After reading, check results and verified PDF excerpts in the appendix. |
 
-- Lab project list and overview
-- "What is research?" intro section (written for undergrad-level readers)
-- Lab techniques and equipment with plain-language explanations
-- Individual paper summaries, sources, verified excerpts and PDF page numbers
-- Number of papers using each software tool
-- 7 research hypothesis candidates (H1–H6: safe/incremental, H7: trendy)
-  - Each includes: impact stars, estimated timeline, evaluation metrics, baseline, and fallback plan
-- Cost estimates (KRW, Korean market)
-- PI confirmation checklist
-- Background Knowledge Guide (core concepts / keywords / recommended journals)
-- First 3-month roadmap
+Files 01–04 have clickable contents and indexes. Word’s Navigation pane also lists headings. In print, follow the file number and section title. Paper IDs such as `P01` are consistent across files. Page counts vary with the number of topics and papers, available fonts and print settings.
 
----
+## Getting started
 
-## ⚠ Always Check with Your Seniors Before Running Experiments
+1. On the web, use the existing `/en/tools/hypothesis-maker` or `/tools/hypothesis-maker` route. For the Windows app, see the installation instructions below.
+2. Choose your language, API provider and model. Enter your own key. Select **?** beside the model to see input and output rates and links to the official pricing pages.
+3. Choose at least one lab PDF with readable text. Put external recommendations in the separate reference group. Web uploads allow up to 20 files per group, 50 MB per file and 500 MB in total. The desktop app searches subfolders and treats papers in both selections as external.
+4. On the web, select **Identify Projects** and choose your document language. On desktop, you can use **Find projects** and **Choose from list**. Select a topic or type an assigned project to see it first, alongside the broader research.
+5. Beginners start with plain explanations and prerequisites. Students with some background start with papers and data. Experienced readers start with comparisons to familiar methods. You may leave lab name, major, experience, known skills, goal, project and supervisor’s instructions blank. The lab name appears only if you provide it.
+6. On the web, check the cost notice and select **Create my handbook**. On desktop, choose a destination folder and select **Create Your Lab Handbook**. If you enter a desktop review, it appears in the appendix of file 04.
 
-The AI analyzes only what is written in the papers. **There is often a large gap between what's published and current lab reality.**  
-Before pursuing any hypothesis, confirm the following with a senior student or your advisor:
+## Saving and retrying
 
-| Check | Why It Matters |
-|-------|----------------|
-| **Is the robot / equipment / sensor from the paper still in the lab?** | Hardware gets upgraded, replaced, or breaks down over time |
-| **Can I actually use it?** | Parts may have been moved to another robot or project |
-| **Is the experiment environment ready? (GPU servers, simulator licenses, etc.)** | Infrastructure changes |
-| **Does this hypothesis align with the lab's current direction?** | AI-generated hypotheses are candidates, not guarantees |
+- **Web** — Download files as they become available or choose the ZIP. If any are missing, the results show which ones. Use the same browser to recover results or retry while the session is active. Save your files before it expires.
+- **Desktop** — The app saves Word files and the ZIP together in a new subfolder. If that name already exists, a number is appended. Use **Open** for a document or **Save ZIP as…** for a copy of the archive. Retries also save to a new folder.
+- The ZIP includes completed Word documents only. Individual files remain available if compression fails. If only Word or ZIP creation fails, rebuild from the existing analysis without an API call. For analysis failures, check the reason and retry failed requests. Those requests may incur charges.
+- The desktop app keeps the current analysis in memory while open. Editing only your review and rebuilding with the same papers and settings reuses completed analysis. Finish retries before starting a different analysis or closing the app.
 
-> If hardware access is uncertain, refer to the **Fallback Plan** in each hypothesis for simulation alternatives (Isaac Gym, Gazebo, MuJoCo, etc.).
+## Sources and interpretation
 
----
+- The app samples up to **24,000 characters per paper** across the pages of long PDFs. It flags partial coverage and pages without readable text. A scan or locked file may require a searchable, readable copy.
+- A verified excerpt’s `PDF p.` counts from page 1 of the original PDF. The Word footer counts pages in that handbook file. Check important claims against the original because AI explanations may be inaccurate.
+- Each tool counts once per lab paper, even if mentioned several times. The denominator includes successfully analyzed lab papers only. External papers do not contribute to the lab’s method or equipment counts.
+- This handbook helps you understand the papers. Published use does not establish current equipment access or project status. Ask a senior student if you need to know what is still in use.
 
-## No API Credits? — Manual Generation via Claude Code
+## API costs and key storage
 
-When your API credits run out or you've hit your daily limit,
-paste paper abstracts directly into Claude Code to generate the same report format manually.
+Project discovery uses a separate request. You may skip it on desktop. The five documents share one analysis of each paper. Longer inputs and detailed explanations may cost more than the previous report. Even a small set of papers can exceed a per-minute token or request limit, a daily allowance or your credit balance. Wait before retrying a rate limit. Check the daily reset time or the provider’s billing settings if your quota or credits are exhausted.
 
-How it works:
-1. Copy the abstracts from your lab's papers
-2. Ask Claude Code something like:
+| Provider | Default model | API keys | Pricing |
+|---|---|---|---|
+| Anthropic | Claude Sonnet 5.5 | [Get key](https://platform.claude.com/keys/api-keys) | [Pricing](https://platform.claude.com/docs/en/about-claude/pricing) |
+| OpenAI | GPT-6.1 Terra | [Get key](https://platform.openai.com/api-keys) | [Pricing](https://developers.openai.com/api/docs/pricing) |
+| Google | Gemini 4 Hydrogen | [Get key](https://aistudio.google.com/apikey) | [Pricing](https://ai.google.dev/gemini-api/docs/pricing) |
+| OpenRouter | `openrouter/free` | [Get key](https://openrouter.ai/settings/keys) | [Free model routing](https://openrouter.ai/openrouter/free) |
 
-    Assigned project: [project name]
-    Please generate a Research Starter Kit report based on the abstracts below.
-    Papers folder: [folder path]
-    [paste abstracts here]
+API costs depend on the model and the number of input and output tokens. Gemini free access and [request limits](https://aistudio.google.com/docs/rate-limits) vary by model and project tier. OpenRouter selects an available free model for each request, so quality and response time can vary. [Usage limits](https://openrouter.ai/docs/api_reference/limits) apply.
 
-3. Claude writes a one-off report-generator script for you (save it inside a dedicated folder, e.g. scratch/, NOT at the repo root)
-4. Run the script to produce the .docx:
+The desktop app uses `keyring` to save each provider’s API key in your operating system’s credential store. It leaves the key field blank in the settings file. If the store is unavailable, enter the key again next time. On shared computers, remove the `HypothesisMaker` credentials after use.
 
-    python scratch/your_report_script.py
+Analysis requires an internet connection and an API key. Use only papers and details you can share with the selected provider. Enter credentials only in the API key field.
 
-Note: Deprecated root-level scripts like generate_report_*.py have been moved to ../legacy_archive/. Do not run them — they drift from the current app.
+## Windows installation
 
-Comparison:
-  Item                    Program (API)        Claude Code manual
-  Paper analysis          Up to 24,000 chars per paper     Abstract-level
-  Speed                   3-10 min, auto       Instant after Claude responds
-  Cost                    API credits          Depends on your Claude Code plan and usage
-  Output format           Same (.docx)         Same (.docx)
+**Executable** — Double-click `Research Starter Kit.exe`. Python is not required. To open DOCX files, use Word or another compatible application.
 
----
-
-## Installation
-
-Both installation options require an internet connection and an API key for AI analysis.
-
-### Option A: Executable (recommended, no Python needed)
-
-Double-click `Research Starter Kit.exe`. No installation required.
-
-### Option B: Run from source (developers)
-
-Use Python 3.11 or later with Tkinter. We recommend Python 3.14 on Windows. Run these commands in PowerShell.
+**From source** — Use Python 3.11 or later with Tkinter. We recommend Python 3.14 on Windows. Run these commands in PowerShell.
 
 ```powershell
 cd Hypothesis-Finder
@@ -90,114 +73,28 @@ python -m venv venv
 .\venv\Scripts\python.exe main.py
 ```
 
----
-
-## How to Use
-
-### Step 1 — Gather Papers
-Collect as many recent (last 5 years) PDF papers from your lab as possible into a single folder.  
-**10–20 papers** is ideal. Fewer papers reduce analysis quality.
-
-### Step 2 — Enter Your API Key
-Select a provider at the top of the window and enter its API key.
-
-| Provider | Default model | API keys | Pricing |
-|---|---|---|---|
-| Anthropic | Claude Sonnet 5.5 | [Get key](https://platform.claude.com/keys/api-keys) | [Pricing](https://platform.claude.com/docs/en/about-claude/pricing) |
-| OpenAI | GPT-6.1 Terra | [Get key](https://platform.openai.com/api-keys) | [Pricing](https://developers.openai.com/api/docs/pricing) |
-| Google | Gemini 4 Hydrogen | [Get key](https://aistudio.google.com/apikey) | [Pricing](https://aistudio.google.com/docs/pricing) |
-| OpenRouter | `openrouter/free` | [Get key](https://openrouter.ai/settings/keys) | [Free model routing](https://openrouter.ai/openrouter/free) |
-
-API costs depend on the model and the number of input and output tokens. Gemini free access and [request limits](https://aistudio.google.com/docs/rate-limits) vary by model and project tier. OpenRouter selects an available free model for each request, so quality and response time can vary. [Usage limits](https://openrouter.ai/docs/api_reference/limits) apply.
-
-The desktop app uses `keyring` to save each provider’s API key in your operating system’s credential store. It leaves the key field blank in the settings file. If the store is unavailable, enter the key again next time. On shared computers, remove the `HypothesisMaker` credentials after use.
-
-### Step 3 — Select Lab Papers Folder
-Click **Browse** next to "Lab Papers Folder" and select the folder containing your PDFs.
-
-### Step 4 — (Optional) Add Reference Papers
-Select a separate folder for papers recommended by your supervisor. These papers are excluded from the lab’s equipment and techniques inventory.
-
-### Step 5 — Detect Lab Projects (Stage 0)
-Click **"🔍 Detect Project List"**.  
-The AI reads only titles and abstracts to identify lab projects. (30 sec–1 min)
-
-### Step 6 — Select Your Assigned Project
-- If your professor assigned you a specific project, select it from the list or type it directly.
-- Leave blank to analyze all projects equally.
-
-### Step 7 — (Optional) Professor's Instructions
-Enter any additional guidance your professor has given: preferred methods, specific papers to reference, target direction, etc.
-
-### Step 8 — Create your lab guide
-Click **분석 시작** (Start analysis). The app prepares a lab overview, background reading, paper summaries, seven proposed hypotheses, a checklist for your advisor meeting and a plan for your first three months.
-
-The app samples sections of long papers and analyzes up to 24,000 characters per paper. Page numbers start at the first page of the PDF.
-
-### Step 9 — Save and Open
-When analysis completes, choose a save location and click **"📄 Generate Report"**.  
-Open the `.docx` file in Microsoft Word.
-
----
-
-## Impact Star Rating Guide
-
-| Stars | Meaning |
-|-------|---------|
-| ★☆☆☆☆ | Barely passable thesis. Expect heavy committee criticism |
-| ★★☆☆☆ | Solid enough to graduate. Job market needs other credentials |
-| ★★★☆☆ | Strong thesis. Explainable to employers as a key credential |
-| ★★★★☆ | Takes longer, but you'll have your pick of positions when done |
-| ★★★★★ | Field-changing paper. Worth it even if it takes 5+ years |
-
-> ※ Time estimates assume you already know the techniques involved.  
-> Add **2–3×** for learning curve when working with new methods.
-
----
-
-## Disclaimer
-
-- This tool produces **AI-generated drafts**. Content may be inaccurate or incomplete.
-- Hypothesis ratings and timelines are AI estimates. Always **verify with your advisor and senior lab members**.
-- Clearly state this is an AI-generated draft if you share it with your professor.
-- Keep your API key secure and do not share it.
-
----
-
-## Building the exe (developers)
+Developers can run the desktop tests and build `dist/Research Starter Kit.exe` with these commands.
 
 ```powershell
+.\venv\Scripts\python.exe -m unittest gui.test_app
 .\venv\Scripts\python.exe -m PyInstaller build.spec
 ```
 
-The finished executable will be at `dist/Research Starter Kit.exe`.
+## Project structure
 
----
+| Path | Purpose |
+|---|---|
+| `main.py`, `gui/` | Desktop entry point, interface, pricing and tests |
+| `config.py`, `backend/config.py` | Desktop preferences, key storage and model selection |
+| `analyzer/`, `parser/` | Desktop provider clients, PDF reading and project discovery |
+| `backend/handbook/` | Shared analysis, content, Word creation and packaging |
+| `backend/main.py`, `frontend/app/` | Web sessions, API, downloads and interface |
+| `build.spec`, `requirements.txt` | Windows build and Python dependencies |
 
-## Project Structure
+## User Reviews
 
-```
-Hypothesis-Finder/
-├── main.py                  # Entry point
-├── config.py                # Config load/save
-├── requirements.txt
-├── gui/
-│   ├── app.py               # Main window
-│   └── widgets.py           # Custom widgets
-├── parser/
-│   ├── pdf_reader.py        # PDF text extraction (PyMuPDF)
-│   └── section_splitter.py  # Section detection
-├── analyzer/
-│   ├── api_client.py        # Claude / OpenAI / Gemini / OpenRouter client
-│   ├── prompts.py           # Stage 0 / 1 / 2 prompts
-│   └── processor.py         # Analysis pipeline
-├── report/
-│   ├── docx_builder.py      # JSON → Word document
-│   └── templates.py         # Style constants
-├── build.spec               # PyInstaller build config
-├── README_KO.md             # Korean user guide
-└── README_EN.md             # This file
-```
+> "연구실에서 나간 논문들을 한눈에 볼 수 있고 어떤 실험을 하는 곳인지 이해하는데 도움이 될 것 같아요"
+> — @김진영
 
 ---
 

@@ -13,10 +13,10 @@ Motto: "Ruptis Claustris, Scientia Omnibus" — Breaking down barriers. Knowledg
 ### Research Starter Kit (신입 대학원생을 위한 연구실 입문 가이드)
 - URL: https://hellomymouse.com/tools/hypothesis-maker
 - Also available at: https://hellomymouse.com/en/tools/hypothesis-maker (English)
-- Description: Research Starter Kit turns a lab’s papers into an orientation guide for new graduate students. It introduces the lab’s projects and methods, explains key concepts and suggests what to study during the first three months.
-- Primary audience: New graduate students entering a neuroscience or biology lab
+- Description: A Personalized Research Onboarding Guide for New Graduate Students. Research Starter Kit turns uploaded papers into Your Lab Handbook (우리 연구실 사용설명서). Students can choose their experience level and project. External reading is kept separate from the lab’s methods and tool counts.
+- Primary audience: New graduate students across disciplines
 - Supported providers: Anthropic, OpenAI, Google Gemini, OpenRouter
-- Output: A Word guide (.docx) with paper summaries, verified excerpts and PDF page numbers, equipment and software used in the papers, seven proposed hypotheses, an advisor meeting checklist and a three-month plan.
+- Output: Five downloadable Word files, individually or as a ZIP. Start with 00 Start Here. Use 01 Lab and Projects, 02 Concepts and Terms, 03 Methods and Tools and 04 Reading and Practice for reference, with source excerpts and PDF page numbers where verified.
 - Languages: Korean (primary), English
 
 ## Author

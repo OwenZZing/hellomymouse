@@ -143,7 +143,6 @@ def build_report(data: dict, output_path: str) -> str:
     costs = data.get('costs', [])
     checklist = data.get('checklist', [])
     bg_knowledge = data.get('background_knowledge', {})
-    roadmap = data.get('roadmap', [])
     intro = data.get('intro_for_undergrad', {})
     starter_tasks = data.get('starter_tasks', [])
 
@@ -190,9 +189,6 @@ def build_report(data: dict, output_path: str) -> str:
 
     # ── Section 6: Background Knowledge ─────────────────────
     _build_section6(doc, bg_knowledge)
-
-    # ── Section 7: Roadmap ───────────────────────────────────
-    _build_section7(doc, roadmap)
 
     doc.save(output_path)
     return output_path
@@ -257,7 +253,7 @@ def _build_about_page(doc):
     p.paragraph_format.space_after = Pt(4)
     bullet(doc, '연구실이 다루는 질문과 논문에서 사용한 기법, 장비, 소프트웨어')
     bullet(doc, '논문별 주요 결과와 후속 연구를 위한 가설 후보')
-    bullet(doc, '지도교수님과 상의할 내용과 첫 3개월 동안 공부할 주제')
+    bullet(doc, '지도교수님과 상의할 내용과 공부할 주제')
 
     p = doc.add_paragraph()
     run = p.add_run('이런 분께 추천합니다')
@@ -269,7 +265,7 @@ def _build_about_page(doc):
     bullet(doc, '지도교수님 면담 전 연구 방향을 잡고 싶은 대학원생 누구나')
 
     p = doc.add_paragraph()
-    run = p.add_run('첫 3개월 계획 세우기')
+    run = p.add_run('처음 살펴볼 것')
     sf(run, bold=True, size=12, color=COLOR_PRIMARY)
     p.paragraph_format.space_before = Pt(10)
     p.paragraph_format.space_after = Pt(4)
@@ -278,7 +274,6 @@ def _build_about_page(doc):
         ('Step 2', '논문의 핵심 결과를 한 문장으로 적고, 더 알고 싶은 점을 메모하세요.'),
         ('Step 3', '연구에 쓰인 기법과 장비 중 처음 배워야 할 것을 표시하세요.'),
         ('Step 4', '가설 후보와 확인 목록을 참고해 지도교수님께 드릴 질문을 고르세요.'),
-        ('Step 5', '면담에서 정한 우선순위에 맞춰 마지막 장의 월별 계획을 조정하세요.'),
     ]:
         _p = doc.add_paragraph()
         _r1 = _p.add_run(f'{step}   ')
@@ -351,7 +346,6 @@ def _build_toc(doc, capabilities):
         ('',   '6-1. 알아야 할 핵심 개념', True),
         ('',   '6-2. 추천 검색 키워드', True),
         ('',   '6-3. 추천 저널 및 학회', True),
-        ('7.', '추천 첫 3개월 Roadmap', False),
     ]:
         _p = doc.add_paragraph()
         if is_sub:
@@ -880,21 +874,4 @@ def _build_section6(doc, bg_knowledge):
         tbl_style(t)
     else:
         body(doc, '(저널 목록 없음)')
-    doc.add_paragraph()
-
-
-def _build_section7(doc, roadmap):
-    heading(doc, '7. 추천 첫 3개월 Roadmap', level=1)
-    if not roadmap:
-        body(doc, '(Roadmap 없음)')
-        return
-    for month_data in roadmap:
-        period = month_data.get('period', '')
-        tasks = month_data.get('tasks', [])
-        p = doc.add_paragraph()
-        run = p.add_run(period)
-        sf(run, bold=True, size=11, color=COLOR_PRIMARY)
-        p.paragraph_format.space_before = Pt(8)
-        for task in tasks:
-            bullet(doc, task)
     doc.add_paragraph()

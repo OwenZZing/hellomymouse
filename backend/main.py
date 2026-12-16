@@ -2,6 +2,7 @@
 from __future__ import annotations
 import asyncio
 import json
+import logging
 import os
 import re
 import shutil
@@ -11,18 +12,34 @@ import threading
 import time
 import uuid
 from pathlib import Path
+from typing import Literal
 
 import uvicorn
 from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, model_validator
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-import starter_kit
-
 app = FastAPI(title="Research Starter Kit API")
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(request: Request, exc: RequestValidationError):
+    return JSONResponse({"detail": "invalid_request"}, status_code=422)
+
+
+def _private_access_log(record: logging.LogRecord):
+    if isinstance(record.args, tuple) and len(record.args) == 5:
+        _, method, url, version, status = record.args
+        if url.startswith("/api/"):
+            record.args = ("-", method, "/".join(url.split("?")[0].split("/")[:3]), version, status)
+    return True
+
+
+logging.getLogger("uvicorn.access").addFilter(_private_access_log)
 
 # CORS: production domains + localhost for dev
 _ALLOWED_ORIGINS = [
@@ -54,13 +71,16 @@ _SESSION_STATE_DIR = _STATE_ROOT / "sessions"
 _JOB_STATE_DIR = _STATE_ROOT / "jobs"
 _UPLOAD_ROOT_DIR = _STATE_ROOT / "uploads"
 _RESULT_ROOT_DIR = _STATE_ROOT / "results"
+_state_lock = threading.RLock()
+_STATE_ID = re.compile(r"[A-Za-z0-9_-]{1,100}")
+_HANDBOOK_FIELDS = ("options", "files", "zip", "running", "counted", "needs_api", "message")
 
 
 def _ensure_state_dirs():
-    _SESSION_STATE_DIR.mkdir(parents=True, exist_ok=True)
-    _JOB_STATE_DIR.mkdir(parents=True, exist_ok=True)
-    _UPLOAD_ROOT_DIR.mkdir(parents=True, exist_ok=True)
-    _RESULT_ROOT_DIR.mkdir(parents=True, exist_ok=True)
+    for folder in (_STATE_ROOT, _SESSION_STATE_DIR, _JOB_STATE_DIR, _UPLOAD_ROOT_DIR, _RESULT_ROOT_DIR):
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if os.name == "posix":
+            folder.chmod(0o700)
 
 
 _ensure_state_dirs()
@@ -80,7 +100,14 @@ def _session_upload_dir(session_id: str) -> Path:
 
 def _write_state(path: Path, payload: dict):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    tmp = path.with_suffix(".tmp")
+    with _state_lock:
+        try:
+            with tmp.open("w", encoding="utf-8") as stream:
+                json.dump(payload, stream, ensure_ascii=False)
+            tmp.replace(path)
+        finally:
+            _delete_state(tmp)
 
 
 def _read_state(path: Path) -> dict | None:
@@ -137,6 +164,8 @@ def _persist_session_state(session_id: str, session: dict):
         "lab_paths": list(session.get("lab_paths", [])),
         "ref_paths": list(session.get("ref_paths", [])),
         "tmpdir": session.get("tmpdir", ""),
+        "stage0_result": session.get("stage0_result", {}),
+        "last_job_id": session.get("last_job_id", ""),
         "_created": session.get("_created", time.time()),
     }
     _write_state(_session_state_path(session_id), payload)
@@ -144,7 +173,7 @@ def _persist_session_state(session_id: str, session: dict):
 
 def _load_session_state(session_id: str) -> dict | None:
     payload = _read_state(_session_state_path(session_id))
-    if not payload:
+    if not payload or payload.get("session_id", session_id) != session_id:
         return None
     created = float(payload.get("_created", 0) or 0)
     now = time.time()
@@ -152,17 +181,19 @@ def _load_session_state(session_id: str) -> dict | None:
         if _has_live_job_for_session(session_id, now) or _has_persisted_live_job_for_session(session_id, now):
             created = now
         else:
-            _delete_state(_session_state_path(session_id))
+            _expire_session(session_id, payload)
             return None
     tmpdir = payload.get("tmpdir", "")
-    lab_paths = [p for p in payload.get("lab_paths", []) if isinstance(p, str) and os.path.exists(p)]
-    ref_paths = [p for p in payload.get("ref_paths", []) if isinstance(p, str) and os.path.exists(p)]
+    lab_paths = payload.get("lab_paths", [])
+    ref_paths = payload.get("ref_paths", [])
     if not tmpdir or not os.path.isdir(tmpdir) or not lab_paths:
         return None
     session = {
         "lab_paths": lab_paths,
         "ref_paths": ref_paths,
         "tmpdir": tmpdir,
+        "stage0_result": payload.get("stage0_result", {}),
+        "last_job_id": payload.get("last_job_id", ""),
         "_created": created or time.time(),
     }
     sessions[session_id] = session
@@ -183,6 +214,10 @@ def _persist_job_state(job_id: str, job: dict):
         "warnings": job.get("warnings", []),
         "_created": job.get("_created", time.time()),
     }
+    if "options" in job:
+        for key in _HANDBOOK_FIELDS:
+            if key in job:
+                payload[key] = job[key]
     _write_state(_job_state_path(job_id), payload)
 
 
@@ -194,34 +229,75 @@ def _touch_session(session_id: str, session: dict | None = None):
     _persist_session_state(session_id, current)
 
 
-def _touch_job(job_id: str, job: dict | None = None):
-    current = job or jobs.get(job_id)
-    if current is None:
-        return
-    current["_created"] = time.time()
-    _persist_job_state(job_id, current)
+def _touch_job(job_id: str, job: dict):
+    with _state_lock:
+        job["_created"] = time.time()
+        _persist_job_state(job_id, job)
+
+
+def _cache_path(job_id: str) -> Path:
+    return _job_state_path(job_id).with_suffix(".cache")
+
+
+def _expire_job(job_id: str, job: dict):
+    jobs.pop(job_id, None)
+    _safe_unlink(job.get("result_path"))
+    _safe_rmtree(_RESULT_ROOT_DIR / job_id)
+    _delete_state(_cache_path(job_id))
+    _delete_state(_job_state_path(job_id))
+
+
+def _expire_session(session_id: str, session: dict):
+    sessions.pop(session_id, None)
+    _safe_rmtree(session.get("tmpdir"))
+    _delete_state(_session_state_path(session_id))
+
+
+def _output_file(job_id: str, item: dict, suffix: str) -> Path | None:
+    filename = item.get("filename", "")
+    if not filename or Path(filename).name != filename or not filename.endswith(suffix):
+        return None
+    directory = _RESULT_ROOT_DIR / job_id
+    path = directory / filename
+    if path.is_file() and path.resolve().parent == directory.resolve():
+        return path
+    return None
+
+
+def _restore_handbook(job_id: str, job: dict):
+    interrupted = job.get("running")
+    job["running"] = False
+    if interrupted:
+        cache = _read_state(_cache_path(job_id)) or {}
+        job.update(needs_api=not cache.get("analysis_complete"), message="")
+    ready = False
+    for item in [*job.get("files", []), job.get("zip", {})]:
+        if not item:
+            continue
+        if item["status"] == "pending":
+            item.update(status="failed", error="job_interrupted", needs_api=job.get("needs_api", True))
+        elif item["status"] == "ready":
+            if not _output_file(job_id, item, ".docx" if "id" in item else ".zip"):
+                item.update(status="failed", error="report_missing", needs_api=False)
+            elif "id" in item:
+                ready = True
+    if not ready and not job.get("error"):
+        job["error"] = "job_interrupted" if interrupted else "report_missing"
 
 
 def _load_job_state(job_id: str) -> dict | None:
     payload = _read_state(_job_state_path(job_id))
-    if not payload:
+    if not payload or payload.get("job_id", job_id) != job_id:
         return None
     created = float(payload.get("_created", 0) or 0)
     if created and time.time() - created > _JOB_TTL_SECONDS:
-        _delete_state(_job_state_path(job_id))
+        _expire_job(job_id, payload)
         return None
-    result_path = payload.get("result_path", "")
-    error = failure_reason(payload["error"]) if payload.get("error") else ""
-    if result_path and not os.path.isfile(result_path):
-        result_path = ""
-        error = "report_missing"
-    elif not result_path and not error:
-        error = "job_interrupted"
     job = {
         "queue": asyncio.Queue(),
-        "result_path": result_path,
+        "result_path": payload.get("result_path", ""),
         "filename": payload.get("filename", ""),
-        "error": error or "",
+        "error": failure_reason(payload["error"]) if payload.get("error") else "",
         "stage": payload.get("stage", ""),
         "percent": payload.get("percent", 0),
         "warnings": payload.get("warnings", []),
@@ -230,24 +306,47 @@ def _load_job_state(job_id: str) -> dict | None:
         "model": payload.get("model", ""),
         "session_id": payload.get("session_id", ""),
     }
+    if "options" in payload:
+        for key in _HANDBOOK_FIELDS:
+            if key in payload:
+                job[key] = payload[key]
+        _restore_handbook(job_id, job)
+    elif job["result_path"] and not os.path.isfile(job["result_path"]):
+        job.update(result_path="", error="report_missing")
+    elif not job["result_path"] and not job["error"]:
+        job["error"] = "job_interrupted"
     jobs[job_id] = job
     return job
 
 
 def _get_session(session_id: str) -> dict | None:
-    session = sessions.get(session_id) or _load_session_state(session_id)
-    if session is not None:
-        _touch_session(session_id, session)
-    return session
+    if not _STATE_ID.fullmatch(session_id):
+        return None
+    with _state_lock:
+        session = sessions.get(session_id) or _load_session_state(session_id)
+        if session is not None:
+            now = time.time()
+            if (now - session.get("_created", now) > _SESSION_TTL_SECONDS
+                    and not _has_live_job_for_session(session_id, now)
+                    and not _has_persisted_live_job_for_session(session_id, now)):
+                _expire_session(session_id, session)
+                return None
+            _touch_session(session_id, session)
+        return session
 
 
 def _get_job(job_id: str) -> dict | None:
-    job = jobs.get(job_id) or _load_job_state(job_id)
-    if job is not None:
-        _touch_job(job_id, job)
-    return job
+    if not _STATE_ID.fullmatch(job_id):
+        return None
+    with _state_lock:
+        job = jobs.get(job_id) or _load_job_state(job_id)
+        now = time.time()
+        if job and now - job.get("_created", now) > _JOB_TTL_SECONDS:
+            _expire_job(job_id, job)
+            return None
+        return job
 
-# ── Session / temp file cleanup ─────────────────────────────
+
 _SESSION_TTL_SECONDS = 6 * 3600   # 6 hours of inactivity
 _JOB_TTL_SECONDS = 24 * 3600      # 24 hours so finished reports remain downloadable
 
@@ -264,18 +363,22 @@ def _has_live_job_for_session(session_id: str, now: float) -> bool:
 def _cleanup_expired():
     """Remove sessions and jobs older than TTL, delete their temp files."""
     now = time.time()
-    for sid in list(sessions):
-        s = sessions[sid]
-        if now - s.get("_created", now) > _SESSION_TTL_SECONDS and not _has_live_job_for_session(sid, now):
-            _safe_rmtree(s.get("tmpdir"))
-            sessions.pop(sid, None)
-            _delete_state(_session_state_path(sid))
-    for jid in list(jobs):
-        j = jobs[jid]
-        if now - j.get("_created", now) > _JOB_TTL_SECONDS:
-            _safe_unlink(j.get("result_path"))
-            jobs.pop(jid, None)
-            _delete_state(_job_state_path(jid))
+    with _state_lock:
+        for directory, store, ttl, expire in (
+            (_JOB_STATE_DIR, jobs, _JOB_TTL_SECONDS, _expire_job),
+            (_SESSION_STATE_DIR, sessions, _SESSION_TTL_SECONDS, _expire_session),
+        ):
+            ids = set(store)
+            ids.update(path.stem for path in directory.glob("*.json") if _STATE_ID.fullmatch(path.stem))
+            for key in ids:
+                state = store.get(key) or _read_state(directory / f"{key}.json")
+                if not state or now - state.get("_created", now) <= ttl:
+                    continue
+                if store is sessions and (_has_live_job_for_session(key, now)
+                                          or _has_persisted_live_job_for_session(key, now)):
+                    continue
+                expire(key, state)
+
     # Drop rate-limit buckets that have no recent entries (prevents unbounded growth).
     cutoff = now - 120.0
     with _rate_lock:
@@ -348,6 +451,7 @@ async def health():
 # Max file size: 50 MB per file, 500 MB total
 _MAX_FILE_SIZE = 50 * 1024 * 1024
 _MAX_TOTAL_SIZE = 500 * 1024 * 1024
+_MAX_FILE_COUNT = 20
 
 
 # ── Upload PDFs ───────────────────────────────────────────────
@@ -377,49 +481,43 @@ async def upload_files(
 ):
     session_id = str(uuid.uuid4())
     tmpdir_path = _session_upload_dir(session_id)
-    _safe_rmtree(tmpdir_path)
-    tmpdir_path.mkdir(parents=True, exist_ok=True)
-    tmpdir = str(tmpdir_path)
-    total_size = 0
+    inputs = [
+        [f for f in group if f.filename and f.filename.lower().endswith(".pdf")]
+        for group in (files, ref_files or [])
+    ]
+    if not inputs[0]:
+        raise HTTPException(400, "연구실 논문 PDF를 한 편 이상 업로드해 주세요.")
+    if any(len(group) > _MAX_FILE_COUNT for group in inputs):
+        raise HTTPException(413, "연구실 논문과 외부 추천 논문은 각각 최대 20편까지 올릴 수 있습니다.")
 
+    tmpdir_path.mkdir(parents=True)
     lab_paths: list[str] = []
-    for f in files:
-        if f.filename and f.filename.lower().endswith(".pdf"):
-            content = await f.read()
-            if len(content) > _MAX_FILE_SIZE:
-                raise HTTPException(413, f"파일이 너무 큽니다: {f.filename} (최대 50MB)")
-            total_size += len(content)
-            if total_size > _MAX_TOTAL_SIZE:
-                raise HTTPException(413, "전체 파일 크기가 500MB를 초과합니다.")
-            dest = _upload_path(tmpdir, "lab_", f.filename)
-            with open(dest, "wb") as out:
-                out.write(content)
-            lab_paths.append(dest)
-
     ref_paths: list[str] = []
-    for f in (ref_files or []):
-        if f.filename and f.filename.lower().endswith(".pdf"):
-            content = await f.read()
-            if len(content) > _MAX_FILE_SIZE:
-                raise HTTPException(413, f"파일이 너무 큽니다: {f.filename} (최대 50MB)")
-            total_size += len(content)
-            if total_size > _MAX_TOTAL_SIZE:
-                raise HTTPException(413, "전체 파일 크기가 500MB를 초과합니다.")
-            dest = _upload_path(tmpdir, "ref_", f.filename)
-            with open(dest, "wb") as out:
-                out.write(content)
-            ref_paths.append(dest)
-
-    if not lab_paths:
-        raise HTTPException(400, "PDF 파일을 하나 이상 업로드하세요.")
-
-    sessions[session_id] = {
-        "lab_paths": lab_paths,
-        "ref_paths": ref_paths,
-        "tmpdir": tmpdir,
-        "_created": time.time(),
-    }
-    _persist_session_state(session_id, sessions[session_id])
+    total_size = 0
+    try:
+        for group, prefix, paths in zip(inputs, ("lab_", "ref_"), (lab_paths, ref_paths)):
+            for f in group:
+                dest = _upload_path(tmpdir_path, prefix, f.filename)
+                size = 0
+                with open(dest, "wb") as out:
+                    while content := await f.read(1024 * 1024):
+                        size += len(content)
+                        total_size += len(content)
+                        if size > _MAX_FILE_SIZE:
+                            raise HTTPException(413, "파일 한 개의 최대 크기는 50MB입니다.")
+                        if total_size > _MAX_TOTAL_SIZE:
+                            raise HTTPException(413, "전체 파일 크기가 500MB를 초과합니다.")
+                        out.write(content)
+                paths.append(dest)
+        session = {
+            "lab_paths": lab_paths, "ref_paths": ref_paths,
+            "tmpdir": str(tmpdir_path), "_created": time.time(),
+        }
+        _persist_session_state(session_id, session)
+        sessions[session_id] = session
+    except (Exception, asyncio.CancelledError):
+        _safe_rmtree(tmpdir_path)
+        raise
     return {
         "session_id": session_id,
         "file_count": len(lab_paths),
@@ -434,6 +532,7 @@ class Stage0Body(BaseModel):
     api_provider: str
     api_key: str
     model: str = ""
+    language: Literal["ko", "en"] = "ko"
 
 
 # ── API key pre-flight check ──────────────────────────────────
@@ -471,22 +570,21 @@ async def run_stage0(body: Stage0Body, _rl=Depends(rate_limit("stage0", 20))):
     session = _get_session(body.session_id)
     if session is None:
         raise HTTPException(404, "세션을 찾을 수 없습니다.")
-    _touch_session(body.session_id, session)
-
     from analyzer.api_client import APIClient
     from analyzer.processor import AnalysisPipeline
 
     try:
         client = APIClient(body.api_provider, body.api_key, body.model)
         pipeline = AnalysisPipeline(client)
+        pipeline.language = body.language
         result = await asyncio.to_thread(pipeline.run_stage0, session["lab_paths"])
     except Exception as e:
         raise HTTPException(400 if isinstance(e, (RuntimeError, ValueError)) else 500, failure_reason(e)) from e
 
-    session["stage0_result"] = result
+    session["stage0_result"] = {"projects": result.get("projects", [])}
+    _touch_session(body.session_id, session)
     return {
-        "projects": result.get("projects", []),
-        "lab_name_guess": result.get("lab_name_guess", ""),
+        "projects": session["stage0_result"]["projects"],
         "warnings": pipeline.warnings,
     }
 
@@ -496,18 +594,15 @@ async def session_status(session_id: str):
     return {"exists": _get_session(session_id) is not None}
 
 
-# ── Full analysis (Stage 1 + 2) ───────────────────────────────
-
-class AnalyzeBody(BaseModel):
-    session_id: str
-    api_provider: str
-    api_key: str
-    model: str = ""
+class AnalyzeBody(Stage0Body):
     assigned_project: str = ""
-    professor_name: str = ""
     professor_instructions: str = ""
-    student_level: str = "beginner"
-    language: str = "ko"
+    student_level: Literal["beginner", "intermediate", "advanced"] = "beginner"
+    lab_name: str = ""
+    major: str = ""
+    experience: str = ""
+    known_skills: str = ""
+    goal: str = ""
 
     @model_validator(mode="before")
     @classmethod
@@ -519,211 +614,180 @@ class AnalyzeBody(BaseModel):
         return values
 
 
+class RetryBody(BaseModel):
+    session_id: str
+    api_key: str = ""
+
+
 def _job_details(job: dict) -> dict:
-    return {key: job[key] for key in ("stage", "percent", "warnings") if job.get(key)}
+    details = {key: job[key] for key in ("stage", "percent", "warnings", "message") if job.get(key)}
+    for key in ("files", "zip", "needs_api"):
+        if key in job:
+            details[key] = job[key]
+    return details
+
+
+def _terminal(job: dict) -> bool:
+    return bool(job.get("error") or job.get("result_path") or job.get("running") is False)
 
 
 def _job_event(job: dict) -> dict:
+    details = _job_details(job)
     if job.get("error"):
-        return {"message": "", "percent": 0, "done": True, "error": job["error"], **_job_details(job)}
-    return {"message": "리포트 생성 완료!", "done": True, **_job_details(job), "percent": 100}
+        return {**details, "message": "", "done": True, "error": job["error"]}
+    if not _terminal(job):
+        return {"message": "", "percent": 0, "done": False, **details}
+    message = "Handbook ready" if job.get("options", {}).get("language") == "en" else "사용설명서 제작 완료"
+    return {**details, "message": message, "done": True, "percent": 100}
 
 
-@app.post("/api/analyze")
-async def start_analysis(body: AnalyzeBody, _rl=Depends(rate_limit("analyze", 10))):
-    session = _get_session(body.session_id)
-    if session is None:
-        raise HTTPException(404, "세션을 찾을 수 없습니다.")
-    _touch_session(body.session_id, session)
-    job_id = str(uuid.uuid4())
-    queue: asyncio.Queue = asyncio.Queue()
-    jobs[job_id] = {"queue": queue, "result_path": None, "error": None, "_created": time.time(),
-                     "api_provider": body.api_provider, "model": resolve_model(body.api_provider.lower(), body.model),
-                     "session_id": body.session_id, "stage": "analyze_start", "warnings": []}
-    _persist_job_state(job_id, jobs[job_id])
+def _update_manifest(job: dict, manifest: dict):
+    fields = ("id", "filename", "status", "error", "needs_api")
+    previous = {f["id"]: f for f in job.get("files", []) if f["status"] == "ready"}
+    files = []
+    for entry in manifest["files"]:
+        if entry["id"] in previous and entry["status"] == "pending":
+            files.append(previous[entry["id"]])
+        else:
+            files.append({key: entry[key] for key in fields if key in entry})
+    archive = {key: manifest["zip"][key] for key in fields[1:] if key in manifest["zip"]}
+    needs_api = manifest.get("needs_api") or any(
+        item.get("needs_api") for item in [*files, archive] if item["status"] == "failed"
+    )
+    job.update(files=files, zip=archive, warnings=list(manifest.get("warnings", [])), needs_api=needs_api)
 
-    loop = asyncio.get_event_loop()
 
-    def run_analysis():
-        job = jobs[job_id]
-        pipeline = None
+def _launch_job(job_id: str, job: dict, session: dict, api_key: str, cache: dict):
+    from analyzer.api_client import APIClient
 
-        def cb(msg: str, pct: int):
-            job.update(stage=pipeline.stage, percent=pct)
-            _touch_job(job_id)
-            _touch_session(body.session_id, session)
-            loop.call_soon_threadsafe(
-                queue.put_nowait,
-                {"message": msg, "percent": pct, "done": False, "stage": job["stage"]},
-            )
+    loop = asyncio.get_running_loop()
+    queue = asyncio.Queue(maxsize=1)
+    job.update(queue=queue, running=True, error="", message="", stage="analyze_start", percent=0)
+    _touch_job(job_id, job)
+
+    def notify():
+        event = _job_event(job)
+
+        def deliver():
+            if queue.full():
+                queue.get_nowait()
+            queue.put_nowait(event)
 
         try:
-            from analyzer.api_client import APIClient
-            from analyzer.processor import AnalysisPipeline
-            from report.docx_builder import build_report
+            loop.call_soon_threadsafe(deliver)
+        except RuntimeError:
+            if not loop.is_closed():
+                raise
 
-            client = APIClient(body.api_provider, body.api_key, body.model)
-            pipeline = AnalysisPipeline(client, cb)
-            pipeline.language = body.language
-            job["warnings"] = pipeline.warnings
-
-            analyses = pipeline.run_stage1(
-                session["lab_paths"],
-                session.get("ref_paths", []),
-                body.assigned_project,
-            )
-
-            paper_analyses = []
-            for number, paper in enumerate(analyses, 1):
-                if "error" in paper:
-                    reason = paper.get("reason") or failure_reason(paper["error"])
-                    pipeline.warnings.append({"stage": "stage1", "paper": number, "reason": reason})
-                else:
-                    paper_analyses.append(paper)
-            if not any(not paper.get("is_reference") for paper in paper_analyses):
-                raise RuntimeError(pipeline.warnings[0]["reason"] if pipeline.warnings else "pdf_unreadable")
-            if len(paper_analyses) > 5:
-                _write_markdown_cache(session, paper_analyses, 5, cb)
-
-            pipeline.stage = "analyze"
-            result = pipeline.run_stage2(
-                paper_analyses, body.assigned_project, body.professor_instructions,
-                body.language, body.student_level,
-            )
-            pipeline.stage = "report"
-            cb("Word 리포트 생성 중...", 97)
-            if len(paper_analyses) > 5:
-                result["batch_pipeline"] = {
-                    "paper_count": len(paper_analyses), "batch_count": (len(paper_analyses) + 4) // 5,
-                    "batch_size": 5,
-                }
-            prof = re.sub(r'[^\w\s가-힣\-]', '', body.professor_name.strip())[:50]
-            filename = f"Research_Starter_Kit_{prof}.docx" if prof else "Research_Starter_Kit.docx"
-            output_path = str(_RESULT_ROOT_DIR / f"{job_id}_{filename}")
-            build_report(result, output_path)
-
-            job.update(result_data=result, result_path=output_path, filename=filename, percent=100)
-        except Exception as e:
-            if pipeline is not None:
-                job["stage"] = pipeline.stage
-            reason = failure_reason(e)
-            job["error"] = "report_failed" if job["stage"] == "report" and reason == "unknown" else reason
+    def checkpoint(save_cache=False):
+        if save_cache:
+            _write_state(_cache_path(job_id), cache)
         _touch_job(job_id, job)
-        loop.call_soon_threadsafe(queue.put_nowait, _job_event(job))
-        if job.get("result_path") and not job["error"]:
+        notify()
+
+    def progress(message: str, percent: int):
+        with _state_lock:
+            stage = cache.get("stage") or ("report" if cache.get("analysis_complete") else "stage1")
+            job.update(message=message, stage=stage, percent=percent)
+            if "warnings" in cache:
+                job["warnings"] = list(cache["warnings"])
+            checkpoint(save_cache=True)
+
+    def publish(manifest: dict):
+        with _state_lock:
+            _update_manifest(job, manifest)
+            checkpoint()
+
+    def run_analysis():
+        try:
+            from handbook import build_handbook
+
+            output_dir = _RESULT_ROOT_DIR / job_id
+            output_dir.mkdir(parents=True, exist_ok=True)
+            client = APIClient(job["api_provider"], api_key, job["model"]) if api_key else None
+            manifest = build_handbook(
+                client, session["lab_paths"], session.get("ref_paths", []), job["options"],
+                output_dir, progress, cache, publish,
+            )
+            with _state_lock:
+                _update_manifest(job, manifest)
+                job.update(stage="report", message="", percent=100)
+                if cache.get("analysis_complete") is False:
+                    job["needs_api"] = True
+        except Exception as exc:
+            with _state_lock:
+                reason = failure_reason(exc)
+                job.update(error=reason, message="", warnings=list(cache.get("warnings", job["warnings"])),
+                           needs_api=not cache.get("analysis_complete") and reason != "pdf_unreadable")
+        with _state_lock:
+            job["running"] = False
+            ready = any(f["status"] == "ready" for f in job.get("files", []))
+            if not ready and not job.get("error"):
+                job["error"] = "report_failed"
+            count = not job.get("counted") and ready
+            if count:
+                job["counted"] = True
+            checkpoint(save_cache=True)
+        if count:
             _increment_usage_count()
 
     threading.Thread(target=run_analysis, daemon=True).start()
     return {"job_id": job_id}
 
 
-def _md_list(values) -> str:
-    items = [str(v).strip() for v in (values or []) if str(v).strip()]
-    return "\n".join(f"- {v}" for v in items) or "- (none)"
+@app.post("/api/analyze")
+async def start_analysis(body: AnalyzeBody, _rl=Depends(rate_limit("analyze", 10))):
+    session = _get_session(body.session_id)
+    if session is None:
+        raise HTTPException(404, "session_expired")
+    if not body.api_key.strip():
+        raise HTTPException(400, "api_key_required")
+    options = body.model_dump(include={
+        "assigned_project", "professor_instructions", "lab_name", "major", "experience",
+        "known_skills", "goal", "student_level", "language",
+    })
+    options.update(stage0_result=session.get("stage0_result", {}), web=True)
+    model = resolve_model(body.api_provider.lower(), body.model)
+    with _state_lock:
+        previous_id = session.get("last_job_id", "")
+        existing = _get_job(previous_id)
+        if existing and existing.get("session_id") == body.session_id:
+            if (existing.get("options") == options and existing.get("model") == model
+                    and existing.get("api_provider") == body.api_provider and not existing.get("error")):
+                _touch_job(previous_id, existing)
+                return {"job_id": previous_id}
+            if existing.get("running"):
+                raise HTTPException(409, "already_running")
+        job_id = str(uuid.uuid4())
+        job = jobs[job_id] = {
+            "session_id": body.session_id, "api_provider": body.api_provider, "model": model,
+            "options": options, "warnings": [], "needs_api": True,
+        }
+        session["last_job_id"] = job_id
+        _touch_session(body.session_id, session)
+        return _launch_job(job_id, job, session, body.api_key, {})
 
 
-def _equipment_md_list(records) -> str:
-    items = []
-    for item in records or []:
-        if not isinstance(item, dict):
-            continue
-        name = str(item.get("name", "")).strip()
-        if not name:
-            continue
-        manufacturer = str(item.get("manufacturer", "")).strip()
-        catalog = str(item.get("catalog_number", "")).strip()
-        detail = []
-        if manufacturer:
-            detail.append(f"manufacturer: {manufacturer}")
-        if catalog:
-            detail.append(f"catalog_number: {catalog}")
-        items.append(f"- {name}" + (f" ({'; '.join(detail)})" if detail else ""))
-    return "\n".join(items) or "- (none)"
-
-
-def _write_markdown_cache(session: dict, paper_analyses: list[dict],
-                          batch_size: int, cb) -> None:
-    cache_dir = os.path.join(session["tmpdir"], "markdown_cache")
-    os.makedirs(cache_dir, exist_ok=True)
-
-    for i, paper in enumerate(paper_analyses, start=1):
-        filename = paper.get("filename", f"paper_{i}.pdf")
-        stem = re.sub(r"[^\w가-힣.-]+", "_", os.path.splitext(filename)[0])[:80]
-        md_name = f"paper_{i:02d}_{stem}.md"
-        md_path = os.path.join(cache_dir, md_name)
-        text = f"""# {paper.get('title') or filename}
-
-- source_pdf: {filename}
-- one_line_summary: {paper.get('summary', '')}
-- core_claim: {paper.get('key_results', [''])[0] if paper.get('key_results') else ''}
-
-## Key Results
-{_md_list(paper.get('key_results'))}
-
-## Materials and Methods
-{_md_list(paper.get('techniques'))}
-
-## Equipment / Reagents / Software
-{_equipment_md_list(paper.get('equipment_details'))}
-{_md_list([x.get('name', '') for x in paper.get('software_and_tools', [])])}
-
-## Limitations
-{_md_list(paper.get('limitations'))}
-
-## Further Studies
-{_md_list(paper.get('future_directions'))}
-
-## Hypothesis Gap
-{paper.get('limitation_for_hypo', '')}
-"""
-        with open(md_path, "w", encoding="utf-8") as f:
-            f.write(text)
-
-    batch_size = max(2, min(batch_size, 10))
-    for start in range(0, len(paper_analyses), batch_size):
-        batch = paper_analyses[start:start + batch_size]
-        batch_no = start // batch_size + 1
-        md_name = f"batch_{batch_no:02d}_synthesis.md"
-        md_path = os.path.join(cache_dir, md_name)
-        titles = [f"P{i} · {p['filename']} · {p.get('title', '')}" for i, p in enumerate(batch, start + 1)]
-        lab = [p for p in batch if not p.get("is_reference")]
-        techniques = [t for p in lab for t in p.get("techniques", [])]
-        inventory = starter_kit.lab_inventory(lab)
-        equipment = inventory["equipment_or_models"]
-        software = inventory["software_and_tools"]
-        limitations = [value for p in batch for value in p.get("limitations", [])]
-        futures = [value for p in batch for value in p.get("future_directions", [])]
-        summary = " / ".join((p.get("summary") or p.get("title") or "")[:220] for p in batch)
-        limitation = " / ".join(p["limitation_for_hypo"][:180] for p in batch if p.get("limitation_for_hypo"))
-        text = f"""# Batch {batch_no} Synthesis
-
-## Papers
-{_md_list(titles)}
-
-## Shared Theme
-{summary}
-
-## Repeated Methods
-{_md_list(dict.fromkeys(techniques).keys())}
-
-## Equipment / Reagents / Models
-{_equipment_md_list(equipment)}
-
-## Software (lab papers)
-{_md_list([f"{item['name']} ×{item['count']}" for item in software])}
-
-## Recurring Limitations
-{_md_list(limitations[:12])}
-
-## Further Studies
-{_md_list(futures[:12])}
-
-## Strongest Follow-up Gaps
-{limitation or '(none detected)'}
-"""
-        with open(md_path, "w", encoding="utf-8") as f:
-            f.write(text)
-        cb(f"Batch cache: {md_name} 생성 완료", 70)
+@app.post("/api/job/{job_id}/retry")
+async def retry_analysis(job_id: str, body: RetryBody, _rl=Depends(rate_limit("retry", 10))):
+    with _state_lock:
+        job = _verify_job_owner(job_id, body.session_id)
+        if job.get("running"):
+            raise HTTPException(409, "already_running")
+        items = [*job.get("files", []), job.get("zip", {})]
+        retryable = job.get("needs_api") or job.get("error") or any(f.get("status") == "failed" for f in items)
+        if "options" not in job or not retryable or job.get("error") == "pdf_unreadable":
+            raise HTTPException(409, "nothing_to_retry")
+        session = _get_session(body.session_id)
+        if not session:
+            raise HTTPException(404, "session_expired")
+        cache = _read_state(_cache_path(job_id))
+        if cache is None and job.get("files"):
+            raise HTTPException(409, "cache_missing")
+        needs_api = job.get("needs_api", False) or any(f.get("needs_api") for f in items)
+        if needs_api and not body.api_key.strip():
+            raise HTTPException(400, "api_key_required")
+        return _launch_job(job_id, job, session, body.api_key if needs_api else "", cache or {})
 
 
 # ── Reviews ──────────────────────────────────────────────────
@@ -761,8 +825,7 @@ async def _save_review(body: ReviewBody, job: dict):
 
 @app.post("/api/review/{job_id}")
 async def submit_review(job_id: str, body: ReviewBody, session: str | None = None):
-    _verify_job_owner(job_id, session)
-    return await _save_review(body, jobs[job_id])
+    return await _save_review(body, _verify_job_owner(job_id, session))
 
 
 @app.post("/api/review-direct")
@@ -777,7 +840,7 @@ async def delete_review(row_index: int):
     try:
         sheets.delete_review(row_index)
     except Exception as e:
-        raise HTTPException(500, f"Sheets error: {e}")
+        raise HTTPException(503, "reviews_unavailable") from e
     return {"ok": True}
 
 
@@ -808,19 +871,21 @@ _FAILURE_STAGE_RULES: list[tuple[str, tuple[str, ...]]] = [
     ("upload", ("upload", "업로드", "50mb", "500mb")),
     ("stage0", ("stage 0", "stage0", "quick scan", "프로젝트", "title", "abstract", "제목", "초록")),
     ("stage1", ("stage 1", "stage1", "논문 심층 분석")),
-    ("stage2b", ("stage 2b", "stage2b", "checklist", "background", "roadmap", "체크리스트", "배경지식", "로드맵")),
+    ("stage2b", ("stage 2b", "stage2b", "checklist", "background", "체크리스트", "배경지식")),
     ("stage2c", ("stage 2c", "stage2c", "starter task", "워밍업")),
     ("auto_download", ("auto download", "auto-download", "자동 다운로드")),
     ("download", ("download", "다운로드", "session expired", "세션이 만료")),
     ("progress_stream", ("progress_stream", "eventsource", "server connection lost", "연결이 끊겼")),
     ("analyze_start", ("analyze_start", "starting analysis", "분석 시작")),
-    ("report", ("word 리포트 생성", "report_failed")),
+    ("report", ("word 리포트 생성", "word 사용설명서", "report_failed", "render_failed", "zip_failed")),
     ("analyze", ("stage 2", "stage2", "hypothesis", "json", "parse", "가설", "리포트 생성", "synthesis")),
 ]
 
 def _canonicalize_failure_stage(stage: str, error: str = "", user_comment: str = "") -> str:
     direct = (stage or "").strip().lower().replace("-", "_").replace(" ", "_")
-    allowed = {name for name, _ in _FAILURE_STAGE_RULES}
+    allowed = {name for name, _ in _FAILURE_STAGE_RULES} | {
+        "paper", "overview", "concepts", "methods", "practice", "zip",
+    }
     if direct in allowed:
         return direct
 
@@ -833,8 +898,16 @@ def _canonicalize_failure_stage(stage: str, error: str = "", user_comment: str =
     return sanitized[:50] or "unknown"
 
 
+def _redact_diagnostics(text: str) -> str:
+    return re.sub(
+        r"(?i)(?:\b(?:api[_ -]?key|session(?:_id)?|authorization|key)\s*[=:]\s*(?:bearer\s+)?[^\s&]+"
+        r"|\b(?:sk-|AIza)[\w-]{12,}|[\w.+-]+@[\w.-]+\.\w+)",
+        "[redacted]", text,
+    )
+
+
 def _annotate_failure_error(error: str) -> str:
-    raw = " ".join((error or "").split())
+    raw = _redact_diagnostics(" ".join((error or "").split()))
     if not raw:
         return ""
     if raw.startswith("[sig:"):
@@ -865,55 +938,49 @@ async def submit_failure_feedback(body: FailureFeedbackBody):
 
     entry = {
         "created":      time.time(),
-        "provider":     provider,
-        "model":        model,
+        "provider":     _redact_diagnostics(provider),
+        "model":        _redact_diagnostics(model),
         "paper_count":  body.paper_count,
         "stage":        _canonicalize_failure_stage(body.stage, error, body.user_comment),
         "error":        _annotate_failure_error(error),
-        "user_comment": body.user_comment.strip()[:2000],
+        "user_comment": _redact_diagnostics(body.user_comment.strip())[:2000],
         "contact":      body.contact.strip()[:200],
     }
     try:
         sheets.append_failure(entry)
     except Exception as e:
-        print(f"[sheets] append_failure failed: {e}")
-        raise HTTPException(500, f"Sheets error: {e}")
+        print(f"[sheets] append_failure failed: {type(e).__name__}")
+        raise HTTPException(503, "feedback_unavailable") from e
     return {"ok": True}
 
 
 # ── SSE progress stream ───────────────────────────────────────
 
-def _verify_job_owner(job_id: str, session_id: str | None):
-    """Ensure the caller knows the session_id that created this job.
-    Raises 404 (not 403) so we don't leak the existence of the job id."""
-    job = _get_job(job_id)
-    if job is None:
-        raise HTTPException(404, "Job not found")
-    owner = job.get("session_id")
-    if owner and owner != session_id:
-        raise HTTPException(404, "Job not found")
+def _verify_job_owner(job_id: str, session_id: str | None) -> dict:
+    with _state_lock:
+        job = _get_job(job_id)
+        if not session_id or not job or job.get("session_id") != session_id:
+            raise HTTPException(404, "Job not found")
+        _touch_job(job_id, job)
+        return job
 
 
 @app.get("/api/progress/{job_id}")
 async def progress_stream(job_id: str, session: str | None = None):
-    _verify_job_owner(job_id, session)
-
-    job = _get_job(job_id)
-    if job is None:
-        raise HTTPException(404, "Job not found")
+    job = _verify_job_owner(job_id, session)
     queue = job["queue"]
 
     async def generate():
         while True:
-            if job.get("error") or job.get("result_path"):
+            if _terminal(job):
                 data = _job_event(job)
             else:
                 try:
                     data = await asyncio.wait_for(queue.get(), timeout=15.0)
                 except asyncio.TimeoutError:
-                    if job.get("error") or job.get("result_path"):
+                    if _terminal(job):
                         continue
-                    data = {"message": "", "percent": -1, "done": False}
+                    data = _job_event(job)
             yield f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
             if data.get("done"):
                 return
@@ -921,44 +988,45 @@ async def progress_stream(job_id: str, session: str | None = None):
     return StreamingResponse(
         generate(),
         media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
     )
 
 
 @app.get("/api/job/{job_id}/status")
 async def job_status(job_id: str, session: str | None = None):
-    _verify_job_owner(job_id, session)
-    job = _get_job(job_id)
-    if job is None:
-        raise HTTPException(404, "Job not found")
-    if job.get("error"):
-        return {"status": "error", "error": job["error"], **_job_details(job)}
-    if job.get("result_path"):
-        return {
-            "status": "done",
-            "filename": job.get("filename", "Research_Starter_Kit.docx"),
-            **_job_details(job),
-        }
-    return {"status": "running", **_job_details(job)}
+    job = _verify_job_owner(job_id, session)
+    with _state_lock:
+        if job.get("error"):
+            return {"status": "error", "error": job["error"], **_job_details(job)}
+        if job.get("result_path"):
+            return {"status": "done", "filename": job.get("filename", "Research_Starter_Kit.docx"),
+                    **_job_details(job)}
+        return {"status": "done" if _terminal(job) else "running", **_job_details(job)}
 
-
-# ── Download docx ─────────────────────────────────────────────
 
 @app.get("/api/download/{job_id}")
-async def download(job_id: str, session: str | None = None):
-    _verify_job_owner(job_id, session)
-    job = _get_job(job_id)
-    if job is None:
-        raise HTTPException(404, "Job not found")
-    path = job.get("result_path")
-    if not path or not os.path.exists(path):
-        raise HTTPException(404, "리포트가 아직 준비되지 않았습니다.")
-    filename = job.get("filename", "Research_Starter_Kit.docx")
-    return FileResponse(
-        path,
-        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        filename=filename,
-    )
+async def download(job_id: str, session: str | None = None, file: str | None = None):
+    job = _verify_job_owner(job_id, session)
+    media_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    if "options" in job:
+        if file == "zip":
+            item = job.get("zip", {})
+            media_type = "application/zip"
+        elif file in (None, "00", "01", "02", "03", "04"):
+            item = next((f for f in job.get("files", []) if f["id"] == (file or "00")), {})
+        else:
+            raise HTTPException(404, "report_missing")
+        if item.get("status") != "ready":
+            raise HTTPException(404, "report_missing")
+        path = _output_file(job_id, item, ".zip" if file == "zip" else ".docx")
+        filename = item["filename"]
+    else:
+        path = job.get("result_path") if file is None else None
+        filename = job.get("filename", "Research_Starter_Kit.docx")
+    if not path or not os.path.isfile(path):
+        raise HTTPException(404, "report_missing")
+    return FileResponse(path, media_type=media_type, filename=filename,
+                        headers={"Cache-Control": "private, no-store"})
 
 
 # ── Widget (계단 + 버튼) ──────────────────────────────────────
@@ -982,7 +1050,7 @@ def _load_widget():
         try:
             _widget_cache = sheets.get_widget()
         except Exception as e:
-            print(f"[sheets] get_widget failed: {e}")
+            print(f"[sheets] get_widget failed: {type(e).__name__}")
         _widget_loaded = True
 
 
@@ -1035,7 +1103,7 @@ async def update_stairs(body: StairsBody):
     try:
         _save_widget_all()
     except Exception as e:
-        print(f"[sheets] save_widget failed: {e}")
+        print(f"[sheets] save_widget failed: {type(e).__name__}")
     return _widget_cache
 
 
@@ -1047,7 +1115,7 @@ async def press_button():
     try:
         _save_widget_all()
     except Exception as e:
-        print(f"[sheets] save_widget failed: {e}")
+        print(f"[sheets] save_widget failed: {type(e).__name__}")
     return {"button_count": _widget_cache["button_count"]}
 
 
@@ -1062,7 +1130,7 @@ async def record_view():
     try:
         _save_widget_all()
     except Exception as e:
-        print(f"[sheets] view increment failed: {e}")
+        print(f"[sheets] view increment failed: {type(e).__name__}")
     return _widget_cache
 
 
@@ -1073,7 +1141,7 @@ def _increment_usage_count():
         _widget_cache["usage_count"] = _widget_cache.get("usage_count", 0) + 1
         _save_widget_all()
     except Exception as e:
-        print(f"[sheets] usage increment failed: {e}")
+        print(f"[sheets] usage increment failed: {type(e).__name__}")
 
 
 if __name__ == "__main__":

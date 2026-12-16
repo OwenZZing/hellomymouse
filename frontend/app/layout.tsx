@@ -58,7 +58,7 @@ const schemaMarkup = {
       name: "Research Starter Kit",
       url: `${SITE_URL}/tools/hypothesis-maker`,
       description:
-        "연구실 논문을 바탕으로 신입 대학원생을 위한 Word 입문 가이드를 만듭니다. 주요 프로젝트와 연구 방법, 논문별 원문 인용, 교수님과 상의할 내용, 첫 3개월 계획을 담습니다.",
+        "신입 대학원생을 위한 연구실 입문 가이드. 연구실 논문으로 ‘우리 연구실 사용설명서’를 만듭니다. 첫 논문 고르기, 프로젝트, 개념과 용어, 연구 방법과 도구, 논문 읽기와 연습을 Word 파일 5개로 제공합니다.",
       applicationCategory: "ResearchApplication",
       operatingSystem: "Web",
       isAccessibleForFree: true,

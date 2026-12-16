@@ -5,6 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import catalog from "./models.json";
 import ReviewSky from "./ReviewSky";
 import { FailureNotice, WarningList, httpError, reasonCode, type JobStatus, type AnalysisWarning } from "./FailureNotice";
+import HandbookFiles, { retryPlan, type DownloadTarget } from "./HandbookFiles";
+import PriceGuide from "./PriceGuide";
 
 const originalReviewers = ["kseo_nkook", "infp_horong", "eunsuniverse", "금붕어탐사대", "김진영", "체강삼라"];
 
@@ -61,6 +63,8 @@ interface PendingJob {
   createdAt: number;
 }
 
+const emptyProfile = { lab_name: "", major: "", experience: "", known_skills: "", goal: "" };
+
 interface SavedFlowState {
   step: Step;
   sessionId: string;
@@ -70,9 +74,10 @@ interface SavedFlowState {
   labFileCount: number;
   refFileCount: number;
   projects: Project[];
-  labName: string;
+  scanWarnings?: AnalysisWarning[];
+  profile?: typeof emptyProfile;
+  language?: Locale;
   assignedProject: string;
-  profName: string;
   profInstructions: string;
   bgLevel: string;
   locale: Locale;
@@ -85,7 +90,6 @@ const MODELS = {
   gemini: Object.keys(catalog.models.gemini),
   openrouter: Object.keys(catalog.models.openrouter),
 };
-const MODEL_OUTPUT_CAP: Record<string, number> = Object.assign({}, ...Object.values(catalog.models));
 const REPLACEMENTS: Partial<Record<Provider, Record<string, string>>> = catalog.replacements;
 
 function supportedModel(provider: Provider, model: string): string {
@@ -93,29 +97,17 @@ function supportedModel(provider: Provider, model: string): string {
   return MODELS[provider].includes(migrated) ? migrated : MODELS[provider][0];
 }
 
-// Empirical: Stage 2A output costs ~2000 tokens per paper + ~4000 fixed
-// (hypotheses, intro, capabilities, costs). Returns a safety level so we can
-// warn before the user commits to a long-running analyze job.
-function estimateCapacity(paperCount: number, model: string) {
-  const cap = MODEL_OUTPUT_CAP[model] ?? 8192;
-  const estimated = paperCount * 2000 + 4000;
-  const ratio = estimated / cap;
-  // Max safe paper count for this model (leaves ~15% margin)
-  const maxSafe = Math.max(1, Math.floor((cap * 0.85 - 4000) / 2000));
-  return { cap, estimated, ratio, maxSafe };
-}
-
 const PROVIDER_LABELS: Record<Locale, Record<Provider, string>> = {
   ko: {
     claude: "Claude (Anthropic)",
     openai: "GPT (OpenAI)",
-    gemini: "Gemini (무료 티어)",
+    gemini: "Gemini (Google)",
     openrouter: "OpenRouter (무료)",
   },
   en: {
     claude: "Claude (Anthropic)",
     openai: "GPT (OpenAI)",
-    gemini: "Gemini (Free tier)",
+    gemini: "Gemini (Google)",
     openrouter: "OpenRouter (Free)",
   },
 };
@@ -156,7 +148,8 @@ const COPY = {
   ko: {
     backHome: "← 홈으로",
     subtitle: "신입 대학원생을 위한 연구실 입문 가이드",
-    kitIntro: "연구실 논문을 올리면 주요 연구 주제와 배경지식, 연구에 쓰인 장비와 기술을 Word 문서 하나로 정리합니다. 논문별 인용문과 PDF 쪽수를 확인하고 첫 미팅에서 논의할 가설 7개를 살펴보세요.",
+    introLines: ["선배에게 물어보기엔 너무 애매하고,", "혼자하기엔 너무 막막한 것들을 위하여"],
+    kitIntro: "논문 PDF를 올리면 ‘우리 연구실 사용설명서’를 Word 파일 5개로 만들어요. 00에서 첫 논문을 고르세요. 나머지는 논문을 읽거나 랩미팅을 준비할 때 낯선 용어와 방법을 찾아보고, 원문으로 돌아가 내 말로 설명해 보는 데 쓸 수 있어요.",
     steps: ["API 설정", "PDF 업로드", "프로젝트 파악", "분석 설정", "분석 중", "완료"],
     geminiWarning: "논문마다 API를 호출합니다. 여러 편을 분석할 때는 Google AI Studio에서 분당·일일 요청 한도를 먼저 확인하세요.",
     apiKeyLabel: "API 키",
@@ -164,8 +157,8 @@ const COPY = {
     modelLabel: "모델",
     providerLabel: "AI 제공자",
     nextBtn: "다음 →",
-    labFilesLabel: "연구실 논문 PDF (필수) — 최근 5년간 발표한 논문을 최대 20편까지 올려 주세요.",
-    refFilesLabel: "참고 논문 PDF (선택) — 교수님 추천 논문은 연구실 장비와 기술 집계에서 제외합니다.",
+    labFilesLabel: "연구실 논문 PDF (필수, 1~20편)",
+    refFilesLabel: "외부 추천 논문 PDF (선택, 최대 20편) · 교수님이 추천한 외부 논문은 연구실 장비와 기술 집계에서 제외합니다.",
     dropHint: "PDF 파일을 여기로 끌어오거나 클릭해서 선택하세요.",
     dropMulti: "여러 파일을 한 번에 선택할 수 있습니다.",
     dropAdd: "+ 클릭하거나 파일을 끌어와서 추가하세요.",
@@ -181,31 +174,25 @@ const COPY = {
     scanningBtn: "스캔 중...",
     projectsLabel: "배정받은 프로젝트 (선택)",
     noProjectOption: "전체 프로젝트",
-    noProjectDesc: "특정 프로젝트에 한정하지 않고 분석합니다.",
-    labNameLabel: "추정 연구실 이름",
-    profNameLabel: "교수님 이름 (선택)",
-    profNamePlaceholder: "예: 김철수",
-    bgLevelLabel: "본인의 배경지식 수준",
-    bgLevelOptions: ["학부 졸업 (이 분야 처음)", "학부 + 관련 수업 수강", "석사 이상 / 연구 경험 있음"],
-    instrLabel: "추가 요청 사항 (선택)",
-    instrPlaceholder: "소프트 로봇 그리퍼를 처음 연구합니다. 먼저 익힐 개념과 자주 쓰는 장비를 알려 주세요.",
-    costTitle: "비용 안내",
-    costDesc: "비용은 모델과 입력·출력 토큰 수에 따라 달라집니다. Gemini와 OpenRouter의 무료 한도는 모델 및 계정에 따라 다릅니다.",
-    capacityWarnTitle: (n: number, model: string) => `⚠ 논문 ${n}편 × ${model}`,
-    capacityWarnBody: (maxSafe: number) =>
-      `선택한 모델의 출력 한도에 가까워 결과가 잘릴 수 있습니다. 논문을 ${maxSafe}편 이하로 줄이거나 출력 한도가 더 큰 모델을 선택하세요.`,
-    capacityDangerTitle: (n: number, model: string) => `🚫 논문 ${n}편 × ${model} — 실패 가능성 높음`,
-    capacityDangerBody: (maxSafe: number) =>
-      `결과가 잘릴 가능성이 높습니다. 출력 한도가 더 큰 모델을 선택하거나 논문을 ${maxSafe}편 이하로 줄여주세요.`,
-    analyzeBtn: "스타터 키트 만들기 →",
-    analyzingTitle: "스타터 키트를 만들고 있습니다.",
-    analyzeWait: "논문 분석과 가이드 작성에 10~15분이 걸릴 수 있습니다. 완성된 Word 문서는 자동으로 다운로드됩니다.",
+    noProjectDesc: "연구 주제별로 살펴봅니다. 프로젝트를 고르면 해당 주제를 먼저 소개한 뒤 전체 연구 흐름을 보여 줍니다.",
+    ownProject: "배정된 프로젝트 직접 입력 (선택)",
+    bgLevelLabel: "어떤 설명부터 보고 싶으세요?",
+    bgLevelOptions: ["입문자 · 쉬운 설명과 선수 개념", "기초 전공자 · 논문과 데이터 해석", "연구 경험자 · 분야의 특징과 방법 차이"],
+    language: "문서 언어",
+    profileTitle: "내 배경과 목표로 맞춤 설정 (선택)",
+    profileNote: "비워 둬도 설명서를 만들 수 있어요. 연구실 이름은 직접 입력한 경우에만 넣습니다. 개인 정보나 비공개 내용은 적지 마세요.",
+    profileLabels: { lab_name: "연구실 이름", major: "전공", experience: "연구 경험", known_skills: "이미 아는 기술", goal: "학습 목표" },
+    instrLabel: "지도교수 지시사항",
+    instrPlaceholder: "먼저 읽을 논문이나 중점적으로 볼 개념이 있다면 적어 주세요.",
+    costTitle: "API 비용 안내",
+    costDesc: "논문마다 한 번씩 분석한 뒤 주제, 용어, 도구 등을 정리할 때 모델을 추가로 호출해요. 내용과 재시도 횟수에 따라 기존 방식보다 비용이 늘 수 있어요. Word 조립이나 ZIP 생성에는 모델을 호출하지 않습니다.",
+    analyzeBtn: "사용설명서 만들기 →",
+    analyzingTitle: "우리 연구실 사용설명서 제작 중",
+    analyzeWait: "완성된 파일부터 개별로 받을 수 있어요. 모든 작업이 끝나면 ZIP으로도 받을 수 있습니다.",
     resumeWait: "이전 분석의 진행 상황을 확인하고 있습니다.",
-    doneTitle: "연구실 입문 가이드가 완성됐습니다.",
-    doneDesc: "아래에서 Word 문서를 다시 다운로드할 수 있습니다.",
-    downloadBtn: "Research_Starter_Kit.docx 다운로드",
+    downloadBtn: "이전 Word 문서 받기",
     restartBtn: "처음부터 다시",
-    disclaimer: "⚠ AI 생성 초안입니다. 반드시 교수님 및 선배 연구원의 검토를 받으세요.",
+    disclaimer: "업로드한 논문을 이해하기 위한 AI 참고 자료입니다. 중요한 내용은 원문에서 확인하세요.",
     langSwitch: "English",
     langSwitchHref: "/en/tools/hypothesis-maker",
     reviewLabel: "리뷰 남기기 (선택)",
@@ -235,8 +222,9 @@ const COPY = {
   },
   en: {
     backHome: "← Back to Home",
-    subtitle: "A lab orientation guide for new graduate students",
-    kitIntro: "Upload your lab’s papers to get a Word guide to its research topics, key concepts, equipment and techniques. Check quotations against the original PDF pages and explore seven hypotheses to discuss at your first lab meeting.",
+    subtitle: "A Personalized Research Onboarding Guide for New Graduate Students",
+    introLines: ["For the questions you hesitate to ask a labmate", "and the things that feel too daunting to tackle alone."],
+    kitIntro: "Upload your papers to create Your Lab Handbook in five Word files. Start with 00 to pick a paper. As you read or prepare for a lab meeting, use the other files to look up terms and methods, revisit the source and explain it in your own words.",
     steps: ["API Setup", "Upload PDFs", "Scan Projects", "Configure", "Analyzing", "Done"],
     geminiWarning: "Analysis makes a separate API call for each paper. Check your per-minute and daily request limits in Google AI Studio before starting a large batch.",
     apiKeyLabel: "API Key",
@@ -244,8 +232,8 @@ const COPY = {
     modelLabel: "Model",
     providerLabel: "AI Provider",
     nextBtn: "Next →",
-    labFilesLabel: "Lab papers (required) — upload up to 20 PDFs from the past five years.",
-    refFilesLabel: "Reference papers (optional) — papers your supervisor recommends are excluded from the lab’s equipment and technique counts.",
+    labFilesLabel: "Lab papers (required, 1–20 PDFs)",
+    refFilesLabel: "External reading (optional, up to 20 PDFs) · Outside papers recommended by your advisor are excluded from the lab’s equipment and technique counts.",
     dropHint: "Drag & drop PDF files here or click to select",
     dropMulti: "Multiple files supported",
     dropAdd: "+ Click or drag to add more files",
@@ -261,31 +249,25 @@ const COPY = {
     scanningBtn: "Scanning...",
     projectsLabel: "Detected projects — select your assigned project (optional)",
     noProjectOption: "All projects",
-    noProjectDesc: "Analyze the papers without focusing on a particular project.",
-    labNameLabel: "Estimated lab name",
-    profNameLabel: "Professor’s name (optional)",
-    profNamePlaceholder: "e.g. John Smith",
-    bgLevelLabel: "Your experience in this field",
-    bgLevelOptions: ["Undergrad (new to this field)", "Undergrad + relevant coursework", "Master's+ / research experience"],
-    instrLabel: "Additional instructions (optional)",
-    instrPlaceholder: "I’m new to soft robotic grippers. Which concepts and equipment should I learn about first?",
-    costTitle: "Estimated cost",
-    costDesc: "Cost depends on the model and the number of input and output tokens. Free limits on Gemini and OpenRouter vary by model and account.",
-    capacityWarnTitle: (n: number, model: string) => `⚠ ${n} papers × ${model}`,
-    capacityWarnBody: (maxSafe: number) =>
-      `The response may be cut off. Reduce the batch to ${maxSafe} papers or choose a model with a higher output limit.`,
-    capacityDangerTitle: (n: number, model: string) => `🚫 ${n} papers × ${model} — very likely to fail`,
-    capacityDangerBody: (maxSafe: number) =>
-      `The response is very likely to be cut off. Choose a model with a higher output limit or reduce the batch to ${maxSafe} papers or fewer.`,
-    analyzeBtn: "Create my starter kit →",
-    analyzingTitle: "Preparing your starter kit",
-    analyzeWait: "Analyzing your papers and writing the guide may take 10–15 minutes. The Word document downloads automatically when ready.",
+    noProjectDesc: "Explore the lab by topic. Choose a project to see it first, followed by the wider research context.",
+    ownProject: "Enter your assigned project (optional)",
+    bgLevelLabel: "What would you like to see first?",
+    bgLevelOptions: ["Beginner · Plain language and prerequisites", "Coursework · Interpreting papers and data", "Research experience · Field and method differences"],
+    language: "Document language",
+    profileTitle: "Personalize with your background and goals (optional)",
+    profileNote: "You can leave these fields blank. A lab name appears only if you enter it. Leave out personal and confidential information.",
+    profileLabels: { lab_name: "Lab name", major: "Major", experience: "Research experience", known_skills: "Familiar techniques", goal: "Learning goals" },
+    instrLabel: "Advisor’s instructions",
+    instrPlaceholder: "Mention any papers or topics your advisor asked you to focus on.",
+    costTitle: "API charges",
+    costDesc: "Each paper is analyzed once. Organizing topics, terms and tools takes additional calls. Depending on the content and retries, this may cost more than the previous version. Generating Word files and the ZIP takes no model calls.",
+    analyzeBtn: "Create my handbook →",
+    analyzingTitle: "Preparing Your Lab Handbook",
+    analyzeWait: "Download individual files as they become available. The ZIP is prepared at the end.",
     resumeWait: "Checking the status of your previous analysis.",
-    doneTitle: "Your lab guide is ready",
-    doneDesc: "You can download the Word document again below.",
-    downloadBtn: "Download Research_Starter_Kit.docx",
+    downloadBtn: "Download previous Word file",
     restartBtn: "Start over",
-    disclaimer: "⚠ This is an AI-generated draft. Always review with your PI and senior lab members.",
+    disclaimer: "This AI-generated reading aid is based on the uploaded papers. Check important points against the source.",
     langSwitch: "한국어",
     langSwitchHref: "/tools/hypothesis-maker",
     reviewLabel: "Leave a review — optional",
@@ -354,9 +336,9 @@ function StepBar({ current, locale }: { current: Step; locale: Locale }) {
 // ── Drop zone ─────────────────────────────────────────────────
 
 function DropZone({
-  label, files, onChange, locale,
+  label, files, otherFiles, onChange, locale,
 }: {
-  label: string; files: File[]; onChange: (f: File[]) => void; locale: Locale;
+  label: string; files: File[]; otherFiles: File[]; onChange: (f: File[]) => void; locale: Locale;
 }) {
   const c = COPY[locale];
   const inputRef = useRef<HTMLInputElement>(null);
@@ -372,17 +354,17 @@ function DropZone({
       }
       const combined = [...files, ...pdfs];
       if (combined.length > MAX_FILE_COUNT) {
-        alert(locale === "ko" ? `논문은 최대 ${MAX_FILE_COUNT}편까지 올릴 수 있습니다.` : `You can upload up to ${MAX_FILE_COUNT} papers.`);
+        alert(locale === "ko" ? `분류별로 최대 ${MAX_FILE_COUNT}편까지 올릴 수 있습니다.` : `You can upload up to ${MAX_FILE_COUNT} papers per category.`);
         return;
       }
-      const totalSize = combined.reduce((s, f) => s + f.size, 0);
+      const totalSize = [...combined, ...otherFiles].reduce((s, f) => s + f.size, 0);
       if (totalSize > MAX_TOTAL_SIZE) {
         alert(locale === "ko" ? "전체 파일 크기가 500MB를 초과합니다." : "The combined file size exceeds 500 MB.");
         return;
       }
       onChange(combined);
     },
-    [files, onChange, locale]
+    [files, otherFiles, onChange, locale]
   );
 
   const handleDrop = useCallback(
@@ -404,6 +386,15 @@ function DropZone({
         onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
         onDragLeave={() => setDragging(false)}
         onDrop={handleDrop}
+        tabIndex={0}
+        role="button"
+        aria-label={label}
+        onKeyDown={e => {
+          if (e.currentTarget === e.target && (e.key === "Enter" || e.key === " ")) {
+            e.preventDefault();
+            inputRef.current?.click();
+          }
+        }}
         onClick={() => inputRef.current?.click()}
       >
         <input
@@ -429,7 +420,8 @@ function DropZone({
               <div key={i} className="flex items-center justify-between text-sm">
                 <span className="text-zinc-300 truncate max-w-xs">{f.name}</span>
                 <button
-                  className="text-zinc-600 hover:text-red-400 ml-2 transition-colors"
+                  aria-label={(locale === "ko" ? "제거 " : "Remove ") + f.name}
+                  className="text-zinc-400 hover:text-red-400 ml-2 transition-colors"
                   onClick={(e) => { e.stopPropagation(); onChange(files.filter((_, j) => j !== i)); }}
                 >
                   ✕
@@ -459,13 +451,14 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
   const [refFileCount, setRefFileCount] = useState(0);
   const [sessionId, setSessionId] = useState("");
   const [projects, setProjects] = useState<Project[]>([]);
-  const [labName, setLabName] = useState("");
+  const [profile, setProfile] = useState(emptyProfile);
+  const [language, setLanguage] = useState(locale);
   const [assignedProject, setAssignedProject] = useState("");
-  const [profName, setProfName] = useState("");
   const [bgLevel, setBgLevel] = useState("beginner");
   const [profInstructions, setProfInstructions] = useState("");
   const [jobId, setJobId] = useState("");
-  const [progress, setProgress] = useState(0);
+  const [result, setResult] = useState<JobStatus>({});
+  const [downloadError, setDownloadError] = useState("");
   const [progressMsg, setProgressMsg] = useState("");
   const [error, setError] = useState("");
   const [failureStage, setFailureStage] = useState("analyze");
@@ -483,12 +476,17 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
   const [reviewError, setReviewError] = useState(false);
   const reviewRequest = useRef(0);
   const [warnings, setWarnings] = useState<AnalysisWarning[]>([]);
+  const [scanWarnings, setScanWarnings] = useState<AnalysisWarning[]>([]);
   const [returnStep, setReturnStep] = useState<"scan" | "configure" | null>(null);
   const [failureComment, setFailureComment] = useState("");
   const [failureContact, setFailureContact] = useState("");
   const [failureSubmitted, setFailureSubmitted] = useState(false);
   const stopWatching = useRef<(() => void) | null>(null);
   const waiting = error === "still_running" || error === "status_unknown";
+  const plan = retryPlan(result);
+  const needsKey = plan?.needsKey;
+  const partialFailure = plan?.issue;
+  const canRetry = !!plan && !loading && !waiting && !["cache_missing", "job_missing", "session_expired"].includes(error);
   const paperCount = labFileCount || labFiles.length;
   const referenceCount = refFileCount || refFiles.length;
 
@@ -509,8 +507,8 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
   }, [fetchReviews]);
 
   useEffect(() => {
-    if (error) document.querySelector('main section[role="alert"]')?.scrollIntoView({ block: "center" });
-  }, [error]);
+    if (error || downloadError) document.querySelector('main section[role="alert"]')?.scrollIntoView({ block: "center" });
+  }, [error, downloadError]);
 
   const formatFetchError = (e: unknown) =>
     e instanceof TypeError ? "connection_lost" : reasonCode(e instanceof Error ? e.message : e);
@@ -549,6 +547,7 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
     if (labFiles.length === 0) { setFailureStage("upload"); setError("upload_required"); return; }
     setError("");
     setWarnings([]);
+    setScanWarnings([]);
     setLoading(true);
     try {
       const form = new FormData();
@@ -561,6 +560,7 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
       setLabFileCount(labFiles.length);
       setRefFileCount(refFiles.length);
       setStep("scan");
+      setAssignedProject("");
       saveFlowState({
         step: "scan",
         sessionId: data.session_id,
@@ -568,7 +568,7 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
         labFileCount: labFiles.length,
         refFileCount: refFiles.length,
         projects: [],
-        labName: "",
+        scanWarnings: [],
         assignedProject: "",
       });
     } catch (e) {
@@ -590,15 +590,15 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
         api_provider: provider,
         api_key: apiKey,
         model,
+        language: locale,
       });
-      setWarnings(data.warnings || []);
+      setScanWarnings(data.warnings || []);
       setProjects(data.projects || []);
-      setLabName(data.lab_name_guess || "");
       setStep("configure");
       saveFlowState({
         step: "configure",
         projects: data.projects || [],
-        labName: data.lab_name_guess || "",
+        scanWarnings: data.warnings || [],
       });
     } catch (e) {
       const msg = formatFetchError(e);
@@ -614,11 +614,11 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
   };
 
   const savePendingJob = (job: PendingJob) => {
-    localStorage.setItem(PENDING_JOB_KEY, JSON.stringify(job));
+    try { localStorage.setItem(PENDING_JOB_KEY, JSON.stringify(job)); } catch {}
   };
 
   const clearPendingJob = () => {
-    localStorage.removeItem(PENDING_JOB_KEY);
+    try { localStorage.removeItem(PENDING_JOB_KEY); } catch {}
   };
 
   const saveFlowState = (next: Partial<SavedFlowState> = {}) => {
@@ -631,20 +631,21 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
       labFileCount: paperCount,
       refFileCount: referenceCount,
       projects,
-      labName,
+      scanWarnings,
+      profile,
+      language,
       assignedProject,
-      profName,
       profInstructions,
       bgLevel,
       locale,
       createdAt: Date.now(),
       ...next,
     };
-    localStorage.setItem(FLOW_STATE_KEY, JSON.stringify(flow));
+    try { localStorage.setItem(FLOW_STATE_KEY, JSON.stringify(flow)); } catch {}
   };
 
   const clearFlowState = () => {
-    localStorage.removeItem(FLOW_STATE_KEY);
+    try { localStorage.removeItem(FLOW_STATE_KEY); } catch {}
   };
 
   const expireSavedSession = () => {
@@ -653,14 +654,15 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
     setStep(apiKey ? "upload" : "setup");
     setReturnStep(null);
     setWarnings([]);
+    setScanWarnings([]);
     setSessionId("");
     setJobId("");
     setProjects([]);
-    setLabName("");
+    setResult({});
+    setDownloadError("");
     setAssignedProject("");
     setLabFileCount(0);
     setRefFileCount(0);
-    setProgress(0);
     setProgressMsg("");
     setLoading(false);
     setFailureStage("session");
@@ -674,44 +676,38 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
     return Boolean(data.exists);
   };
 
-  const downloadFile = async (id: string, ownerSession = sessionId) => {
-    const qs = ownerSession ? `?session=${encodeURIComponent(ownerSession)}` : "";
-    const res = await fetch(`${API_URL}/api/download/${id}${qs}`);
-    if (!res.ok) throw await httpError(res, "report_missing");
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "Research_Starter_Kit.docx";
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  };
-
-  const autoDownload = async (id: string, ownerSession: string) => {
+  const handleDownload = async (file?: DownloadTarget) => {
+    setDownloadError("");
     try {
-      await downloadFile(id, ownerSession);
+      const qs = new URLSearchParams({ session: sessionId });
+      if (file) qs.set("file", file.id);
+      const res = await fetch(`${API_URL}/api/download/${encodeURIComponent(jobId)}?${qs}`, { cache: "no-store" });
+      if (!res.ok) throw await httpError(res, "report_missing");
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = file?.filename || "Research_Starter_Kit.docx";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 30000);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      if (msg !== "report_missing") throw e;
-      const status = await fetchJobStatus(id, ownerSession).catch(() => null);
-      if (status?.status !== "done") throw e;
-      await new Promise((resolve) => window.setTimeout(resolve, 1200));
-      await downloadFile(id, ownerSession);
+      const reason = formatFetchError(e);
+      setDownloadError(reason);
+      void reportFailure("download", reason);
     }
   };
 
   const fetchJobStatus = async (id: string, ownerSession: string): Promise<JobStatus> => {
     const qs = new URLSearchParams({ session: ownerSession });
     const res = await fetch(`${API_URL}/api/job/${id}/status?${qs}`, {
-      cache: "no-store", signal: AbortSignal.timeout(15000),
+      cache: "no-store", signal: AbortSignal.timeout?.(15000),
     });
     if (!res.ok) throw await httpError(res, "job_missing");
     return res.json();
   };
 
-  const watchJob = (job: PendingJob, resume = false, alreadyDone = false) => {
+  const watchJob = (job: PendingJob, resume = false) => {
     stopWatching.current?.();
     const { jobId: id, sessionId: owner } = job;
     let active = true;
@@ -724,10 +720,16 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
       window.clearTimeout(timer);
     };
 
+    const update = (status: JobStatus) => {
+      setResult(status);
+      if (status.warnings) setWarnings(status.warnings);
+      if (status.message) setProgressMsg(status.message);
+    };
+
     const finish = (status: JobStatus) => {
-      stream?.close();
+      stopWatching.current?.();
+      update(status);
       setLoading(false);
-      setWarnings(status.warnings ?? []);
       const pending = readSaved<PendingJob>(PENDING_JOB_KEY)?.jobId === id;
       if (pending) clearPendingJob();
       if (status.status === "error") {
@@ -742,40 +744,34 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
         return;
       }
       setStep("done");
-      setProgress(100);
       setProgressMsg("");
       setError("");
+      const issue = retryPlan(status)?.issue;
+      if (issue && (!resume || pending)) void reportFailure(issue.stage, issue.reason, id, job);
       const saved = readSaved<SavedFlowState>(FLOW_STATE_KEY);
       saveFlowState({
         ...(saved?.jobId === id ? saved : {}), step: "done", jobId: id, sessionId: owner,
         provider: job.provider, model: job.model, labFileCount: job.paperCount, createdAt: Date.now(),
       });
-      if (!alreadyDone) void autoDownload(id, owner).catch((err) => {
-        if (!active) return;
-        const reason = formatFetchError(err);
-        setError(reason);
-        void reportFailure("auto_download", reason, id, job);
-      });
     };
 
     const poll = async () => {
       if (!active) return;
-      let reason = "status_unknown";
       try {
         const status = await fetchJobStatus(id, owner);
         if (!active) return;
-        if (status.percent) setProgress(status.percent);
         if (status.status === "done" || status.status === "error") {
           finish(status);
           return;
         }
         if (status.status === "running") {
-          reason = "still_running";
-          if (attempts < 3) {
-            setProgressMsg(locale === "ko" ? "서버에서 분석 중입니다. 진행 상황을 다시 연결합니다." : "The analysis is running. Reconnecting to live updates.");
+          update(status);
+          if (attempts < 3 && typeof EventSource !== "undefined") {
             timer = window.setTimeout(connect, attempts * 1500);
-            return;
+          } else {
+            timer = window.setTimeout(poll, 5000);
           }
+          return;
         }
       } catch (err) {
         if (!active) return;
@@ -791,11 +787,12 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
       }
       setLoading(false);
       setFailureStage("progress_stream");
-      setError(reason);
+      setError("status_unknown");
       void reportFailure("progress_stream", "connection_lost", id, job);
     };
 
     const reconnect = () => {
+      if (!active) return;
       stream?.close();
       window.clearTimeout(timer);
       attempts++;
@@ -805,21 +802,21 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
 
     const connect = () => {
       if (!active) return;
-      stream = new EventSource(`${API_URL}/api/progress/${id}?session=${encodeURIComponent(owner)}`);
+      if (typeof EventSource === "undefined") { void poll(); return; }
+      stream = new EventSource(`${API_URL}/api/progress/${encodeURIComponent(id)}?session=${encodeURIComponent(owner)}`);
       timer = window.setTimeout(reconnect, 45000);
       stream.onmessage = (event) => {
         if (!active) return;
         window.clearTimeout(timer);
         let d;
         try { d = JSON.parse(event.data); } catch { reconnect(); return; }
-        if (d.percent > 0) setProgress(d.percent);
         if (d.done) {
           finish({ ...d, status: d.error ? "error" : "done" });
           return;
         }
-        if (d.percent >= 0) {
+        if (d.message || d.files || d.warnings) {
           attempts = 0;
-          setProgressMsg(d.message);
+          update({ ...d, status: "running" });
         }
         timer = window.setTimeout(reconnect, 45000);
       };
@@ -847,9 +844,10 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
       setLabFileCount(saved.labFileCount);
       setRefFileCount(saved.refFileCount);
       setProjects(saved.projects || []);
-      setLabName(saved.labName || "");
+      setScanWarnings(saved.scanWarnings || []);
+      setProfile({ ...emptyProfile, ...saved.profile });
+      setLanguage(saved.language || locale);
       setAssignedProject(saved.assignedProject || "");
-      setProfName(saved.profName || "");
       setProfInstructions(saved.profInstructions || "");
       setBgLevel(saved.bgLevel || "beginner");
     }
@@ -859,7 +857,7 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
       setProvider(job.provider);
       setModel(supportedModel(job.provider, job.model));
       setLabFileCount(job.paperCount);
-      watchJob(job, true, !pending && saved?.step === "done");
+      watchJob(job, true);
     } else if (saved?.sessionId) {
       setLoading(true);
       void checkSessionAlive(saved.sessionId).then((alive) => {
@@ -876,11 +874,15 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
     return () => { active = false; stopWatching.current?.(); };
   }, []);
 
+  useEffect(() => {
+    if (step === "configure" && sessionId) saveFlowState();
+  }, [step, sessionId, profile, language, assignedProject, profInstructions, bgLevel]);
+
   const handleAnalyze = async () => {
     setError("");
-    setWarnings([]);
+    setDownloadError("");
+    setResult({});
     setLoading(true);
-    setProgress(0);
     setFailureSubmitted(false);
     try {
       const data = await post("/api/analyze", {
@@ -888,11 +890,15 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
         api_provider: provider,
         api_key: apiKey,
         model,
-        assigned_project: assignedProject,
-        professor_name: profName,
-        professor_instructions: profInstructions,
+        lab_name: profile.lab_name.trim(),
+        major: profile.major.trim(),
+        experience: profile.experience.trim(),
+        known_skills: profile.known_skills.trim(),
+        goal: profile.goal.trim(),
+        assigned_project: assignedProject.trim(),
+        professor_instructions: profInstructions.trim(),
         student_level: bgLevel,
-        language: locale,
+        language,
       });
       setJobId(data.job_id);
       const job = {
@@ -947,15 +953,32 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
     }
   };
 
-  const handleDownload = async () => {
+  const retry = async () => {
+    if (!canRetry || (needsKey && !apiKey.trim())) return;
+    setLoading(true);
     setError("");
+    setDownloadError("");
+    setFailureSubmitted(false);
+    const job = { jobId, sessionId, provider, model, paperCount, locale, createdAt: Date.now() };
     try {
-      await downloadFile(jobId);
-      clearPendingJob();
+      await post(`/api/job/${encodeURIComponent(jobId)}/retry`, {
+        session_id: sessionId,
+        ...(needsKey ? { api_key: apiKey } : {}),
+      });
+      savePendingJob(job);
+      saveFlowState({ step: "analyze" });
+      watchJob(job);
     } catch (e) {
       const reason = formatFetchError(e);
+      if (["already_running", "nothing_to_retry", "connection_lost"].includes(reason)) {
+        watchJob(job, true);
+        return;
+      }
+      if (reason === "api_key_required") setResult(prev => ({ ...prev, needs_api: true }));
+      setLoading(false);
+      setFailureStage("retry");
       setError(reason);
-      void reportFailure("download", reason);
+      void reportFailure("retry", reason);
     }
   };
 
@@ -964,7 +987,8 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
     clearPendingJob();
     setError("");
     setWarnings([]);
-    setProgress(0);
+    setResult({});
+    setDownloadError("");
     setJobId("");
     setFailureSubmitted(false);
     const next = step === "scan" ? "scan" : "configure";
@@ -983,8 +1007,8 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
           provider,
           model,
           paper_count: paperCount,
-          stage: failureStage,
-          error,
+          stage: error ? failureStage : partialFailure?.stage || "download",
+          error: error || partialFailure?.reason || downloadError,
           user_comment: failureComment,
           contact: failureContact,
         }),
@@ -999,6 +1023,7 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
     stopWatching.current?.();
     clearPendingJob();
     setWarnings([]);
+    setScanWarnings([]);
     setReturnStep(null);
     setReviewError(false);
     setLoading(false);
@@ -1007,7 +1032,8 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
     setLabFiles([]); setRefFiles([]); setSessionId(""); setProjects([]);
     setLabFileCount(0); setRefFileCount(0);
     setAssignedProject(""); setBgLevel("beginner"); setProfInstructions(""); setJobId("");
-    setProgress(0); setProgressMsg(""); setError("");
+    setProfile(emptyProfile); setLanguage(locale);
+    setResult({}); setDownloadError(""); setProgressMsg(""); setError("");
     setFailureStage("analyze");
     setReviewName(""); setReviewField(""); setReviewPosition(""); setReviewStars(0); setReviewComment(""); setReviewSubmitted(false);
     setFailureComment(""); setFailureContact(""); setFailureSubmitted(false);
@@ -1037,16 +1063,55 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
         <div className="mb-8">
           <p className="text-sm font-medium text-violet-300">{c.subtitle}</p>
           {step === "setup" && (
-            <p className="mt-3 break-keep text-sm leading-relaxed text-zinc-400">{c.kitIntro}</p>
+            <>
+              <p className="mt-4 break-keep text-base font-medium leading-relaxed text-zinc-200">{c.introLines[0]}<br />{c.introLines[1]}</p>
+              <p className="mt-3 break-keep text-sm leading-relaxed text-zinc-400">{c.kitIntro}</p>
+            </>
           )}
         </div>
 
         <StepBar current={step} locale={locale} />
 
         {error && (
-          <FailureNotice stage={failureStage} reason={error} locale={locale} model={model} progress={progress} />
+          <FailureNotice stage={failureStage} reason={error} locale={locale} model={model} />
         )}
-        {warnings.length > 0 && <WarningList warnings={warnings} locale={locale} />}
+        {downloadError && <FailureNotice stage="download" reason={downloadError} locale={locale} model={model} />}
+        {step === "analyze" && !error && <div role="status" className="mb-6 p-5 rounded-xl bg-zinc-900 border border-zinc-800">
+          <div className="mb-2 flex items-center gap-2">
+            <span aria-hidden className="size-3 rounded-full border-2 border-violet-400 border-t-transparent motion-safe:animate-spin" />
+            <p className="text-sm font-medium text-zinc-200">{c.analyzingTitle}</p>
+          </div>
+          <p className="text-sm text-violet-200">{progressMsg}</p>
+          <p className="mt-3 text-xs text-zinc-400">{c.analyzeWait}</p>
+        </div>}
+        {(step === "done" || step === "analyze") && !!result.files?.length && (
+          <HandbookFiles files={result.files} zip={result.zip} locale={locale} onDownload={handleDownload} />
+        )}
+        {step === "done" && !result.files && (
+          <button onClick={() => handleDownload()} className="mb-6 w-full rounded-xl bg-violet-600 py-4 font-semibold text-white hover:bg-violet-500">
+            {c.downloadBtn}
+          </button>
+        )}
+        {canRetry && (
+          <div className="mb-6 space-y-3 rounded-xl border border-amber-400/25 bg-amber-400/5 p-4">
+            <p className="text-sm leading-relaxed text-amber-100">
+              {needsKey
+                ? (locale === "ko" ? "완성된 결과를 유지하고 실패한 분석만 다시 요청합니다. 추가 API 비용이 들 수 있어요." : "Keep completed results and retry only the failed analysis. Additional API charges may apply.")
+                : (locale === "ko" ? "저장된 분석으로 다시 만들어요. API 호출이나 추가 비용은 없습니다." : "Rebuild from saved analysis without API calls or additional charges.")}
+            </p>
+            {needsKey && <label className="block break-all text-xs text-zinc-300">
+              {c.apiKeyLabel} · {model}
+              <input type="password" value={apiKey} autoComplete="off" disabled={loading}
+                onChange={e => setApiKey(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-100" />
+            </label>}
+            <button onClick={retry} disabled={loading || (!!needsKey && !apiKey.trim())}
+              className="w-full rounded-lg bg-violet-600 py-3 text-sm font-medium text-white hover:bg-violet-500 disabled:opacity-40">
+              {locale === "ko" ? "실패한 항목만 다시 시도" : "Retry failed steps only"}
+            </button>
+          </div>
+        )}
+        {["configure", "analyze", "done"].includes(step) && <WarningList warnings={[...scanWarnings, ...warnings]} locale={locale} />}
         {step === "setup" && returnStep && (
           <p className="mb-5 rounded-lg border border-violet-400/25 bg-violet-400/5 p-4 text-sm leading-relaxed text-violet-200">
             {locale === "ko" ? "업로드와 설정을 이어서 사용합니다. API 키를 확인한 뒤 계속하세요." : "Resume with your existing files and settings. Verify your API key to continue."}
@@ -1109,9 +1174,11 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
             </div>
 
             <div>
-              <label className="block text-sm text-zinc-400 mb-2">{c.apiKeyLabel}</label>
+              <label htmlFor="api-key" className="block text-sm text-zinc-400 mb-2">{c.apiKeyLabel}</label>
               <input
+                id="api-key"
                 type="password"
+                autoComplete="off"
                 disabled={loading}
                 value={apiKey}
                 onChange={(e) => setApiKey(e.target.value)}
@@ -1127,23 +1194,16 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
             </div>
 
             <div>
-              <label className="block text-sm text-zinc-400 mb-2">{c.modelLabel}</label>
-              <select
+              <label htmlFor="model" className="block text-sm text-zinc-400 mb-2">{c.modelLabel}</label>
+              <select id="model"
                 disabled={loading}
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
                 className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-4 py-3 text-sm text-zinc-100 focus:outline-none focus:border-violet-500 transition-colors"
               >
-                {MODELS[provider].map((m) => {
-                  const cap = MODEL_OUTPUT_CAP[m] ?? 8192;
-                  const maxPapers = Math.min(MAX_FILE_COUNT, Math.max(1, Math.floor((cap * 0.85 - 4000) / 2000)));
-                  return (
-                    <option key={m} value={m}>
-                      {m} ({locale === "en" ? `≤${maxPapers} papers` : `≤${maxPapers}편 권장`})
-                    </option>
-                  );
-                })}
+                {MODELS[provider].map(m => <option key={m} value={m}>{m}</option>)}
               </select>
+              <PriceGuide provider={provider} model={model} locale={locale} />
             </div>
 
             <button
@@ -1212,11 +1272,13 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
         {/* ── Step: upload ── */}
         {step === "upload" && (
           <div className="space-y-6">
-            <DropZone label={c.labFilesLabel} files={labFiles} onChange={setLabFiles} locale={locale} />
-            <DropZone label={c.refFilesLabel} files={refFiles} onChange={setRefFiles} locale={locale} />
+            <DropZone label={c.labFilesLabel} files={labFiles} otherFiles={refFiles} onChange={setLabFiles} locale={locale} />
+            <DropZone label={c.refFilesLabel} files={refFiles} otherFiles={labFiles} onChange={setRefFiles} locale={locale} />
+            <p className="text-xs text-zinc-400">{locale === "ko" ? "파일당 50MB, 전체 500MB까지 올릴 수 있어요." : "Up to 50 MB per PDF and 500 MB total."}</p>
             <div className="flex gap-3">
               <button
                 onClick={() => { setError(""); setStep("setup"); }}
+                disabled={loading}
                 className="py-3 px-5 rounded-lg border border-zinc-700 text-zinc-400 hover:border-zinc-500 hover:text-zinc-300 text-sm transition-all"
               >
                 {c.prevBtn}
@@ -1226,7 +1288,7 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
                 onClick={handleUpload}
                 className="flex-1 py-3 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-30 disabled:cursor-not-allowed text-white font-medium transition-colors"
               >
-                {loading ? c.uploadingBtn : c.uploadBtn(labFiles.length)}
+                {loading ? c.uploadingBtn : c.uploadBtn(labFiles.length + refFiles.length)}
               </button>
             </div>
           </div>
@@ -1241,11 +1303,13 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
             </div>
             <div className="p-5 rounded-xl bg-violet-500/5 border border-violet-500/20">
               <p className="text-sm text-violet-300 font-medium mb-1">{c.scanStageLabel}</p>
-              <p className="text-zinc-500 text-sm">{c.scanStageDesc}</p>
+              <p className="text-zinc-400 text-sm">{c.scanStageDesc}</p>
+              <PriceGuide provider={provider} model={model} locale={locale} />
             </div>
             <div className="flex gap-3">
               <button
                 onClick={() => { setError(""); setWarnings([]); setStep("upload"); }}
+                disabled={loading}
                 className="py-3 px-5 rounded-lg border border-zinc-700 text-zinc-400 hover:border-zinc-500 hover:text-zinc-300 text-sm transition-all"
               >
                 {c.prevBtn}
@@ -1264,12 +1328,14 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
         {/* ── Step: configure ── */}
         {step === "configure" && (
           <div className="space-y-6">
-            {labName && (
-              <div className="p-4 rounded-lg bg-zinc-900 border border-zinc-800">
-                <p className="text-xs text-zinc-500 mb-1">{c.labNameLabel}</p>
-                <p className="text-zinc-200 font-medium">{labName}</p>
-              </div>
-            )}
+            <label className="block text-sm text-zinc-300">
+              {c.language}
+              <select value={language} disabled={loading} onChange={e => setLanguage(e.target.value as Locale)}
+                className="mt-2 block w-full rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-3 text-zinc-100">
+                <option value="ko">한국어</option>
+                <option value="en">English</option>
+              </select>
+            </label>
             {projects.length > 0 && (
               <div>
                 <label className="block text-sm text-zinc-400 mb-3">{c.projectsLabel}</label>
@@ -1280,6 +1346,7 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
                       name="project"
                       value=""
                       checked={assignedProject === ""}
+                      disabled={loading}
                       onChange={() => setAssignedProject("")}
                       className="mt-1 accent-violet-500"
                     />
@@ -1302,6 +1369,7 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
                         name="project"
                         value={p.name}
                         checked={assignedProject === p.name}
+                        disabled={loading}
                         onChange={() => setAssignedProject(p.name)}
                         className="mt-1 accent-violet-500"
                       />
@@ -1314,23 +1382,21 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
                 </div>
               </div>
             )}
-            <div>
-              <label className="block text-sm text-zinc-400 mb-2">{c.profNameLabel}</label>
-              <input
-                type="text"
-                value={profName}
-                onChange={(e) => setProfName(e.target.value)}
-                placeholder={c.profNamePlaceholder}
-                className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-4 py-3 text-sm text-zinc-100 placeholder-zinc-600 focus:outline-none focus:border-violet-500 transition-colors"
-              />
-            </div>
+            <label className="block text-sm text-zinc-300">
+              {c.ownProject}
+              <input type="text" value={assignedProject} maxLength={200} disabled={loading}
+                onChange={e => setAssignedProject(e.target.value)}
+                className="mt-2 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-3 text-sm text-zinc-100 focus:border-violet-500 focus:outline-none" />
+            </label>
             <div>
               <label className="block text-sm text-zinc-400 mb-2">{c.bgLevelLabel}</label>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid gap-2 sm:grid-cols-3">
                 {(["beginner", "intermediate", "advanced"] as const).map((lvl, i) => (
                   <button
                     key={lvl}
                     onClick={() => setBgLevel(lvl)}
+                    aria-pressed={bgLevel === lvl}
+                    disabled={loading}
                     className={`py-2.5 px-2 rounded-lg border text-xs font-medium transition-all ${
                       bgLevel === lvl
                         ? "border-violet-500 bg-violet-500/10 text-violet-300"
@@ -1342,49 +1408,34 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
                 ))}
               </div>
             </div>
-            <div>
-              <label className="block text-sm text-zinc-400 mb-2">{c.instrLabel}</label>
-              <textarea
-                value={profInstructions}
-                onChange={(e) => setProfInstructions(e.target.value)}
-                placeholder={c.instrPlaceholder}
-                rows={3}
-                className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-4 py-3 text-sm text-zinc-100 placeholder-zinc-600 focus:outline-none focus:border-violet-500 transition-colors resize-none"
-              />
-            </div>
-            {/* Capacity warning: raise this before the user commits to a
-                multi-minute analyze job with a too-small model. */}
-            {(() => {
-              const cap = estimateCapacity(paperCount, model);
-              if (cap.ratio >= 1.0) {
-                return (
-                  <div className="p-4 rounded-lg bg-red-500/10 border border-red-500/40">
-                    <p className="text-sm text-red-400 font-semibold mb-1">
-                      {c.capacityDangerTitle(paperCount, model)}
-                    </p>
-                    <p className="text-xs text-red-300/80 leading-relaxed">
-                      {c.capacityDangerBody(cap.maxSafe)}
-                    </p>
-                  </div>
-                );
-              }
-              if (cap.ratio >= 0.75) {
-                return (
-                  <div className="p-4 rounded-lg bg-amber-500/10 border border-amber-500/40">
-                    <p className="text-sm text-amber-400 font-semibold mb-1">
-                      {c.capacityWarnTitle(paperCount, model)}
-                    </p>
-                    <p className="text-xs text-amber-300/80 leading-relaxed">
-                      {c.capacityWarnBody(cap.maxSafe)}
-                    </p>
-                  </div>
-                );
-              }
-              return null;
-            })()}
+            <details className="rounded-xl border border-zinc-700 p-4">
+              <summary className="cursor-pointer text-sm font-medium text-zinc-200">{c.profileTitle}</summary>
+              <p className="my-3 text-xs leading-relaxed text-zinc-400">{c.profileNote}</p>
+              {(Object.keys(emptyProfile) as (keyof typeof emptyProfile)[]).map(field => (
+                <label key={field} className="mb-3 block text-sm text-zinc-300">
+                  {c.profileLabels[field]}
+                  <input type="text" value={profile[field]} maxLength={200} disabled={loading}
+                    onChange={e => setProfile({ ...profile, [field]: e.target.value })}
+                    className="mt-2 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-2 text-sm text-zinc-100 focus:border-violet-500 focus:outline-none" />
+                </label>
+              ))}
+              <label className="block text-sm text-zinc-300">
+                {c.instrLabel}
+                <textarea
+                  value={profInstructions}
+                  onChange={e => setProfInstructions(e.target.value)}
+                  placeholder={c.instrPlaceholder}
+                  disabled={loading}
+                  maxLength={500}
+                  rows={3}
+                  className="mt-2 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-3 text-sm text-zinc-100 placeholder-zinc-500 focus:border-violet-500 focus:outline-none"
+                />
+              </label>
+            </details>
             <div className="p-4 rounded-lg bg-amber-500/5 border border-amber-500/20">
-              <p className="text-xs text-amber-400 font-medium mb-1">{c.costTitle}</p>
-              <p className="text-xs text-zinc-500">{c.costDesc}</p>
+              <p className="text-xs text-amber-300 font-medium mb-1">{c.costTitle}</p>
+              <p className="text-xs leading-relaxed text-zinc-300">{c.costDesc}</p>
+              <PriceGuide provider={provider} model={model} locale={locale} />
             </div>
 
             <div className="flex gap-3">
@@ -1406,101 +1457,69 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
           </div>
         )}
 
-        {/* ── Step: analyze ── */}
-        {step === "analyze" && (
-          <div className="space-y-6">
-            {!error && <div className="p-6 rounded-xl bg-zinc-900 border border-zinc-800">
-              <div className="flex items-center justify-between mb-4">
-                <p className="text-sm font-medium text-zinc-300">{c.analyzingTitle}</p>
-                <p className="text-sm font-mono text-violet-400">{progress}%</p>
-              </div>
-              <div className="h-2 bg-zinc-800 rounded-full overflow-hidden mb-4">
-                <div
-                  className="h-full bg-violet-500 rounded-full transition-all duration-500"
-                  style={{ width: `${progress}%` }}
-                />
-              </div>
-              <p className="text-sm text-zinc-500 min-h-[1.25rem]">{progressMsg}</p>
-            </div>}
-            {!error && <div className="p-4 rounded-lg bg-zinc-900/50 border border-zinc-800">
-              <p className="text-xs text-zinc-400">{c.analyzeWait}</p>
-            </div>}
-            {error && (
-              <>
-                {waiting ? (
-                  <button
-                    onClick={() => watchJob({ jobId, sessionId, provider, model, paperCount, locale, createdAt: Date.now() }, true)}
-                    className="w-full py-3 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-sm"
-                  >
-                    {locale === "ko" ? "기존 작업 상태 확인" : "Check this job again"}
-                  </button>
-                ) : error !== "job_missing" && error !== "report_missing" && (
-                  <button onClick={returnToSettings} className="w-full py-3 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-sm">
-                    {locale === "ko" ? "API와 분석 설정 다시 확인" : "Review API and analysis settings"}
-                  </button>
-                )}
-                <button onClick={handleReset} className="w-full rounded-lg border border-zinc-700 py-2.5 text-sm text-zinc-300 hover:border-zinc-400">
-                  {c.restartBtn}
-                </button>
+        {step === "analyze" && error && (
+          <div className="mb-6 space-y-4">
+            {waiting ? (
+              <button
+                onClick={() => watchJob({ jobId, sessionId, provider, model, paperCount, locale, createdAt: Date.now() }, true)}
+                className="w-full py-3 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-sm"
+              >
+                {locale === "ko" ? "기존 작업 상태 확인" : "Check this job again"}
+              </button>
+            ) : !["job_missing", "report_missing", "session_expired", "cache_missing", "pdf_unreadable"].includes(error) && (
+              <button onClick={returnToSettings} className="w-full py-3 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-sm">
+                {locale === "ko" ? "API와 분석 설정 다시 확인" : "Review API and analysis settings"}
+              </button>
+            )}
+            <button onClick={handleReset} className="w-full rounded-lg border border-zinc-700 py-2.5 text-sm text-zinc-300 hover:border-zinc-400">
+              {c.restartBtn}
+            </button>
+          </div>
+        )}
 
-                {/* ── Failure feedback form ── */}
-                <div className="p-4 rounded-xl border border-amber-500/30 bg-amber-500/5 space-y-3">
-                  <div>
-                    <p className="text-sm text-amber-300 font-medium mb-1">{c.failureTitle}</p>
-                    <p className="text-xs text-zinc-500 leading-relaxed">{c.failureDesc}</p>
-                  </div>
-                  {failureSubmitted ? (
-                    <p className="text-sm text-emerald-400 text-center py-2">{c.failureSubmitted}</p>
-                  ) : (
-                    <>
-                      <div>
-                        <label className="block text-xs text-zinc-500 mb-1">{c.failureCommentLabel}</label>
-                        <textarea
-                          value={failureComment}
-                          onChange={(e) => setFailureComment(e.target.value)}
-                          placeholder={c.failureCommentPlaceholder}
-                          rows={2}
-                          className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-600 focus:outline-none focus:border-amber-500 transition-colors resize-none"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs text-zinc-500 mb-1">{c.failureContactLabel}</label>
-                        <input
-                          type="text"
-                          value={failureContact}
-                          onChange={(e) => setFailureContact(e.target.value)}
-                          placeholder={c.failureContactPlaceholder}
-                          className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-600 focus:outline-none focus:border-amber-500 transition-colors"
-                        />
-                      </div>
-                      <button
-                        onClick={handleSubmitFailure}
-                        disabled={!failureComment.trim()}
-                        className="w-full py-2 rounded-lg bg-amber-600/80 hover:bg-amber-500 disabled:opacity-30 disabled:cursor-not-allowed text-white text-sm font-medium transition-colors"
-                      >
-                        {c.failureSubmitBtn}
-                      </button>
-                    </>
-                  )}
+        {((step === "analyze" && error) || partialFailure || downloadError) && (
+          <details open={step === "analyze"} className="mb-6 space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
+            <summary className="cursor-pointer text-sm font-medium text-amber-300">{c.failureTitle}</summary>
+            <p className="text-xs leading-relaxed text-zinc-400">{c.failureDesc}</p>
+            {failureSubmitted ? (
+              <p className="text-sm text-emerald-400 text-center py-2">{c.failureSubmitted}</p>
+            ) : (
+              <>
+                <div>
+                  <label className="block text-xs text-zinc-500 mb-1">{c.failureCommentLabel}</label>
+                  <textarea
+                    value={failureComment}
+                    onChange={(e) => setFailureComment(e.target.value)}
+                    placeholder={c.failureCommentPlaceholder}
+                    rows={2}
+                    className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-600 focus:outline-none focus:border-amber-500 transition-colors resize-none"
+                  />
                 </div>
+                <div>
+                  <label className="block text-xs text-zinc-500 mb-1">{c.failureContactLabel}</label>
+                  <input
+                    type="text"
+                    value={failureContact}
+                    onChange={(e) => setFailureContact(e.target.value)}
+                    placeholder={c.failureContactPlaceholder}
+                    className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-600 focus:outline-none focus:border-amber-500 transition-colors"
+                  />
+                </div>
+                <button
+                  onClick={handleSubmitFailure}
+                  disabled={!failureComment.trim()}
+                  className="w-full py-2 rounded-lg bg-amber-600/80 hover:bg-amber-500 disabled:opacity-30 disabled:cursor-not-allowed text-white text-sm font-medium transition-colors"
+                >
+                  {c.failureSubmitBtn}
+                </button>
               </>
             )}
-          </div>
+          </details>
         )}
 
         {/* ── Step: done ── */}
         {step === "done" && (
           <div className="space-y-6">
-            <div className="py-8 text-center">
-              <div className="w-16 h-16 rounded-full bg-violet-500/10 border border-violet-500/30 flex items-center justify-center mx-auto mb-6">
-                <span className="text-3xl">✓</span>
-              </div>
-              <h2 className="text-2xl font-bold text-zinc-100 mb-2">
-                {warnings.length ? (locale === "ko" ? "일부 항목을 제외하고 보고서를 만들었습니다" : "Report ready with some omissions") : c.doneTitle}
-              </h2>
-              <p className="text-zinc-400 text-sm">{c.doneDesc}</p>
-            </div>
-
             {/* ── Review ── */}
             <div className="p-4 rounded-xl border border-zinc-800 bg-zinc-900/50 space-y-4">
               <div>
@@ -1594,14 +1613,8 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
             </div>
 
             <button
-              onClick={handleDownload}
-              className="w-full py-4 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-semibold text-lg transition-colors"
-            >
-              {c.downloadBtn}
-            </button>
-
-            <button
               onClick={handleReset}
+              disabled={loading}
               className="w-full py-3 rounded-xl border border-zinc-700 text-zinc-400 hover:border-zinc-500 hover:text-zinc-300 text-sm transition-all"
             >
               {c.restartBtn}

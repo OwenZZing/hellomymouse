@@ -1,0 +1,13 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "../app/tools/hypothesis-maker",
+    "outDir": "../.next/cache/handbook-tests",
+    "noEmit": false,
+    "types": ["node"],
+    "incremental": false,
+    "module": "Node16",
+    "moduleResolution": "Node16"
+  },
+  "include": ["../app/tools/hypothesis-maker/*.tsx"]
+}

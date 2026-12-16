@@ -25,6 +25,7 @@ _RULES = (
 _CODES = {code for code, _ in _RULES} | {
     "job_interrupted", "report_missing", "job_missing", "report_failed",
     "server_error", "session_expired", "unknown",
+    "render_failed", "analysis_failed", "zip_failed", "partial_excerpt", "unreadable_pages",
 }
 
 

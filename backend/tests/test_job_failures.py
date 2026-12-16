@@ -4,15 +4,15 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 from fastapi import HTTPException
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import main
-from analyzer.processor import AnalysisPipeline
-from report import docx_builder
+from handbook import analysis
 
 
 class JobFailureTests(unittest.IsolatedAsyncioTestCase):
@@ -97,37 +97,70 @@ class JobFailureTests(unittest.IsolatedAsyncioTestCase):
     async def analyze(self, papers):
         session = {"lab_paths": list(papers)}
         body = main.AnalyzeBody(session_id="owner", api_provider="gemini", api_key="test")
+        render = Mock()
+
+        def extract(path, name):
+            if "bad PDF" in papers[path].get("error", ""):
+                raise ValueError(papers[path]["error"])
+            return dict(excerpt=path, evidence=[(1, "results", path)], title=name, blank=[], partial=False)
+
+        def respond(prompt, system, **kwargs):
+            if system.startswith("HB:paper"):
+                paper = papers[json.loads(prompt)["text"]]
+                if "error" in paper:
+                    raise RuntimeError(paper["error"])
+                return json.dumps(paper)
+            if system.startswith("HB:overview"):
+                return json.dumps({"intro": "A topic", "questions": ["Why?"]})
+            if system.startswith("HB:practice"):
+                return json.dumps({"exercises": [{
+                    "paper": "P01", "title": "Example", "purpose": "Review", "prerequisite": "None",
+                    "tools": "Pencil", "minutes": 5, "task": "Explain", "check": "Clearly?",
+                }]})
+            self.fail("Unexpected call")
+
+        def build(client, labs, refs, options, output, progress, cache, publish):
+            data, errors = analysis.analyze(client, labs, refs, options, progress, cache)
+            self.assertFalse(errors)
+            render(data)
+            (output / "00.docx").touch()
+            return {"files": [{"id": "00", "filename": "00.docx", "status": "ready"}],
+                    "zip": {"filename": "result.zip", "status": "failed"}, "warnings": cache["warnings"]}
+
         with (
             patch.object(main, "_get_session", return_value=session),
             patch.object(main, "_touch_session"),
             patch.object(main, "_increment_usage_count"),
             patch.object(main, "threading") as threading,
-            patch("analyzer.api_client.APIClient"),
-            patch.object(AnalysisPipeline, "_analyze_single_paper", side_effect=lambda path, *_: papers[path]),
-            patch.object(AnalysisPipeline, "run_stage2", return_value={}) as synthesize,
-            patch.object(docx_builder, "build_report", side_effect=lambda _, path: Path(path).touch()) as build,
+            patch("analyzer.api_client.APIClient") as api,
+            patch.object(analysis, "extract", side_effect=extract),
+            patch.dict(sys.modules, {"handbook": SimpleNamespace(build_handbook=build)}),
         ):
+            api.return_value.call.side_effect = respond
             job_id = (await main.start_analysis(body))["job_id"]
             threading.Thread.call_args.kwargs["target"]()
-        self.assertNotIn("private-detail", main._job_state_path(job_id).read_text(encoding="utf-8"))
+        for path in (main._job_state_path(job_id), main._cache_path(job_id)):
+            self.assertNotIn("private-detail", path.read_text(encoding="utf-8"))
         main.jobs.clear()
-        return job_id, synthesize, build
+        return job_id, api.return_value.call, render
 
     async def test_partial_failure_excludes_paper_and_restores_warning_on_completion(self):
-        good = {"title": "valid"}
-        job_id, synthesize, build = await self.analyze({
+        good = {"question": "Why?", "finding": "Result", "why": "Context", "ask": "How?",
+                "explain": "Approach", "terms": [], "methods": []}
+        job_id, calls, render = await self.analyze({
             "a.pdf": good, "b.pdf": {"error": "bad PDF private-detail"},
         })
-        self.assertEqual(synthesize.call_args.args[0], [good])
-        build.assert_called_once()
+        self.assertEqual(calls.call_count, 3)
+        render.assert_called_once()
+        self.assertEqual([p["id"] for p in render.call_args.args[0]["labs"]], ["P01"])
         await self.check_terminal(job_id, stage="report", percent=100, warnings=[
-            {"stage": "stage1", "paper": 2, "reason": "pdf_unreadable"},
+            {"stage": "paper", "paper": 2, "reason": "pdf_unreadable"},
         ])
 
     async def test_all_papers_failed_stops_before_synthesis_without_exposing_error(self):
-        job_id, synthesize, build = await self.analyze({"a.pdf": {"error": "timeout private-detail"}})
-        synthesize.assert_not_called()
-        build.assert_not_called()
-        await self.check_terminal(job_id, stage="stage1", percent=70, error="provider_timeout", warnings=[
-            {"stage": "stage1", "paper": 1, "reason": "provider_timeout"},
+        job_id, calls, render = await self.analyze({"a.pdf": {"error": "timeout private-detail"}})
+        calls.assert_called_once()
+        render.assert_not_called()
+        await self.check_terminal(job_id, stage="paper", percent=55, error="provider_timeout", warnings=[
+            {"stage": "paper", "paper": 1, "reason": "provider_timeout"},
         ])

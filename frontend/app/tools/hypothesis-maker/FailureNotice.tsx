@@ -1,11 +1,21 @@
 type Locale = "ko" | "en";
 type Labels = Record<string, [string, string]>;
 export type AnalysisWarning = { stage: string; reason: string; paper?: number };
+export type HandbookDownload = {
+  filename: string;
+  status: "pending" | "ready" | "failed";
+  error?: string;
+  needs_api?: boolean;
+};
+export type HandbookFile = HandbookDownload & { id: "00" | "01" | "02" | "03" | "04" };
 export type JobStatus = {
   status?: "running" | "done" | "error";
   error?: string;
   stage?: string;
-  percent?: number;
+  message?: string;
+  files?: HandbookFile[];
+  zip?: HandbookDownload;
+  needs_api?: boolean;
   warnings?: AnalysisWarning[];
 };
 
@@ -15,19 +25,35 @@ const stages: Labels = {
   stage0: ["프로젝트 파악", "Project scan"],
   analyze_start: ["분석 시작", "Starting the analysis"],
   stage1: ["논문별 분석", "Paper analysis"],
-  analyze: ["논문 종합 및 가설 생성", "Synthesis and hypotheses"],
-  stage2b: ["체크리스트·배경지식·로드맵", "Checklist, background and roadmap"],
-  stage2c: ["워밍업 과제", "Starter tasks"],
-  report: ["Word 보고서 생성", "Word report generation"],
+  paper: ["논문별 분석", "Paper analysis"],
+  analyze: ["논문 분석과 설명서 구성", "Paper analysis and handbook planning"],
+  overview: ["연구실과 프로젝트", "Lab and projects"],
+  concepts: ["배경지식과 용어", "Concepts and terms"],
+  methods: ["연구 방법과 분석 도구", "Methods and tools"],
+  reading: ["논문별 읽기 가이드", "Paper reading guides"],
+  practice: ["논문 읽기 연습", "Reading practice"],
+  report: ["Word 사용설명서 제작", "Word handbook generation"],
+  zip: ["ZIP 만들기", "Creating the ZIP"],
+  retry: ["실패한 작업 다시 시도", "Retrying failed steps"],
   progress_stream: ["분석 상태 확인", "Checking progress"],
-  auto_download: ["자동 다운로드", "Automatic download"],
-  download: ["보고서 다운로드", "Report download"],
+  download: ["파일 다운로드", "File download"],
   session: ["이전 작업 복원", "Restoring your session"],
 };
 
 const reasons: Labels = {
+  api_key_required: ["남은 분석에 사용할 API 키를 입력하세요.", "Enter the API key for the remaining analysis."],
+  already_running: ["이 작업은 이미 진행 중입니다. 기존 작업 상태를 확인하세요.", "This job is running. Check its current status."],
+  nothing_to_retry: ["다시 시도할 항목이 없습니다. 현재 파일 상태를 확인하세요.", "There is nothing to retry. Check the current files."],
+  cache_missing: ["이전 분석 자료가 만료돼 재시도할 수 없습니다. 완성된 파일을 먼저 받으세요.", "The saved analysis has expired. Download any available files before starting over."],
+  analysis_failed: ["이 파일에 필요한 분석을 마치지 못했습니다. 실패한 단계만 다시 시도하세요.", "Some analysis for this file is incomplete. Retry the failed steps."],
+  render_failed: ["분석 내용을 Word 문서로 만들지 못했습니다. 모델을 다시 호출하지 않고 문서 생성을 재시도할 수 있습니다.", "Word generation failed. You can rebuild this file without another model call."],
+  zip_failed: ["ZIP으로 묶지 못했습니다. 완성된 파일은 개별로 받을 수 있습니다.", "The ZIP could not be created. Download the ready files individually."],
+  no_lab_papers: ["분석에 성공한 연구실 논문이 없습니다. 텍스트를 선택할 수 있는 연구실 PDF를 한 편 이상 올려 주세요.", "No lab paper could be analyzed. Upload at least one lab PDF with selectable text."],
+  partial_excerpt: ["긴 PDF는 여러 쪽에서 나눠 발췌했습니다. 빠진 맥락은 원문에서 확인하세요.", "Excerpts from different pages were used for this long PDF. Consult the original for the full context."],
+  unreadable_pages: ["텍스트를 추출할 수 없는 쪽은 분석에서 제외했습니다.", "Pages without readable text were excluded from the analysis."],
+  invalid_request: ["요청 형식이 올바르지 않습니다. 페이지를 새로 고친 뒤 설정을 확인하세요.", "The request was invalid. Refresh the page and check your settings."],
   invalid_api_key: ["제공자가 API 키를 거부했습니다. 선택한 제공자의 키가 맞는지 확인하고 다시 입력하세요.", "The provider rejected the API key. Check that the key belongs to the selected provider and enter it again."],
-  quota_minute: ["분당 요청 한도를 넘었습니다. 잠시 기다린 뒤 논문 수를 줄여 다시 시도하세요.", "The per-minute request limit was reached. Wait a minute and try fewer papers."],
+  quota_minute: ["분당 요청 수 또는 토큰 한도를 넘었습니다. 논문 수와 별도로 적용됩니다. 잠시 기다린 뒤 실패한 단계만 다시 시도하세요.", "The per-minute request or token limit was reached, independently of the paper count. Wait a minute before retrying failed steps."],
   quota_day: ["하루 사용량을 모두 썼습니다. 한도가 초기화된 뒤 다시 시도하거나 다른 제공자를 선택하세요.", "The daily quota is used up. Wait for it to reset or choose another provider."],
   quota_exhausted: ["API 사용 한도에 도달했습니다. 제공자 계정에서 남은 한도와 결제 설정을 확인하세요.", "The API usage limit was reached. Check your remaining quota and billing settings with the provider."],
   credit_exhausted: ["API 크레딧이 부족하거나 결제 한도에 도달했습니다. 제공자 계정에서 잔액과 결제 설정을 확인하세요.", "API credits or billing limits prevented the request. Check the balance and billing settings in your provider account."],
@@ -36,9 +62,9 @@ const reasons: Labels = {
   context_length: ["입력 내용이 모델의 길이 한도를 넘었습니다. 논문 수나 추가 지시문을 줄여주세요.", "The input exceeds the model’s context limit. Use fewer papers or shorter instructions."],
   gemini_safety_block: ["제공자가 콘텐츠 정책에 따라 응답을 차단했습니다. 제출한 문서와 지시문을 확인하세요.", "The provider blocked the response under its content policy. Review the papers and instructions."],
   service_overloaded: ["AI 서비스가 일시적으로 응답하지 않습니다. 잠시 후 다시 시도하거나 다른 모델을 선택하세요.", "The AI service is temporarily unavailable. Try again later or select another model."],
-  provider_timeout: ["AI 서비스의 응답 시간이 초과됐습니다. 잠시 후 논문 수를 줄여 다시 시도하세요.", "The AI service took too long to respond. Try again later with fewer papers."],
+  provider_timeout: ["AI 서비스의 응답 시간이 초과됐습니다. 잠시 후 다시 시도하세요.", "The AI service took too long to respond. Try again later."],
   provider_error: ["AI 제공자가 요청을 처리하지 못했습니다. 모델 사용 권한과 서비스 상태를 확인하세요.", "The AI provider could not process the request. Check model access and service availability."],
-  json_parse_failure: ["AI 응답이 잘렸거나 필요한 형식과 달라 읽을 수 없습니다. 논문 수를 줄이거나 다른 모델을 선택하세요.", "The AI response was incomplete or had an unreadable format. Try fewer papers or another model."],
+  json_parse_failure: ["AI 응답이 잘렸거나 형식이 달라 읽을 수 없습니다. 실패한 부분을 다시 시도하세요.", "The AI response was incomplete or had an unreadable format. Retry the failed step."],
   pdf_unreadable: ["PDF에서 내용을 읽을 수 없습니다. 파일 손상이나 암호 설정을 확인하고 텍스트를 선택할 수 있는 PDF를 사용하세요.", "The PDF could not be read. Check for damage or password protection and use a PDF with selectable text."],
   file_too_large: ["파일 하나가 50MB를 넘었습니다. 크기를 줄여 다시 업로드하세요.", "One PDF exceeds 50 MB. Reduce its size and upload it again."],
   total_upload_too_large: ["전체 파일이 500MB를 넘었습니다. 일부 파일을 빼고 다시 업로드하세요.", "The combined upload exceeds 500 MB. Remove some files and try again."],
@@ -47,7 +73,7 @@ const reasons: Labels = {
   session_expired: ["서버에 업로드한 자료가 더 이상 남아 있지 않습니다. PDF를 다시 올려주세요.", "The uploaded files are no longer available on the server. Please upload them again."],
   download_session_expired: ["보고서 보관 기간이 지났습니다. 이전에 다운로드한 파일을 확인하세요.", "The report has expired. Check your previous downloads."],
   sheets_rate_limit: ["Google Sheets 요청 한도에 도달했습니다. 잠시 후 다시 시도하세요.", "Google Sheets reached its request limit. Try again shortly."],
-  job_interrupted: ["서버에 진행 기록은 남아 있지만 실행 중이던 분석이 중단됐습니다. 설정을 확인한 뒤 분석을 다시 시작하세요.", "The server retained progress, but the analysis stopped before it could finish. Check your settings and start it again."],
+  job_interrupted: ["서버에서 작업이 중단됐습니다. 완성된 파일을 먼저 받고 실패한 항목을 다시 시도하세요.", "The server job stopped. Download available files before retrying failed steps."],
   job_missing: ["서버에서 이전 작업을 찾을 수 없습니다. 보관 기간이 지났거나 작업 기록이 사라졌을 수 있습니다.", "The server cannot find this job. Its record may have expired or been removed."],
   report_failed: ["분석 결과를 Word 파일로 저장하지 못했습니다. 문제가 반복되면 아래에서 알려주세요.", "The results could not be saved as a Word file. Report the issue below if it happens again."],
   report_missing: ["완료 기록은 있지만 보고서 파일이 서버에 남아 있지 않습니다. 이전에 받은 파일이 있는지 먼저 확인하세요.", "The report was generated but the file is no longer on the server. Check your previous downloads first."],
@@ -85,19 +111,23 @@ export async function httpError(response: Response, missing = "session_expired")
   return new Error(statuses[response.status] ?? (response.status >= 500 ? "server_error" : "unknown"));
 }
 
-export function FailureNotice({ stage, reason, locale, model, progress }: {
-  stage: string; reason: string; locale: Locale; model: string; progress: number;
+export function reasonText(reason: unknown, locale: Locale) {
+  return reasons[reasonCode(reason)][locale === "ko" ? 0 : 1];
+}
+
+export function FailureNotice({ stage, reason, locale, model }: {
+  stage: string; reason: string; locale: Locale; model: string;
 }) {
   const ko = locale === "ko";
   const i = ko ? 0 : 1;
   const title = stages[stage]?.[i] ?? (ko ? "분석" : "Analysis");
   const waiting = reason === "still_running" || reason === "status_unknown";
-  const download = stage === "download" || stage === "auto_download";
+  const download = stage === "download";
   return (
     <section role="alert" className={`mb-6 rounded-xl border p-4 text-sm break-keep ${waiting ? "border-amber-400/25 bg-amber-400/5 text-amber-200" : "border-rose-400/25 bg-rose-400/5 text-rose-200"}`}>
-      <h2 className="font-semibold">{title}{progress > 0 && progress < 100 ? ` · ${progress}%` : ""}</h2>
-      <p className="mt-1 leading-relaxed text-zinc-200">{reasons[reasonCode(reason)][i]}</p>
-      {download && !["report_missing", "download_session_expired"].includes(reason) && <p className="mt-2">{ko ? "분석은 완료됐습니다. 아래 다운로드 버튼으로 파일만 다시 받으세요." : "The analysis is complete. Use the download button below to retry just the download."}</p>}
+      <h2 className="font-semibold">{title}</h2>
+      <p className="mt-1 leading-relaxed text-zinc-200">{reasonText(stage === "stage1" && reason === "pdf_unreadable" ? "no_lab_papers" : reason, locale)}</p>
+      {download && !["report_missing", "download_session_expired", "session_expired"].includes(reason) && <p className="mt-2">{ko ? "아래 다운로드 버튼으로 파일만 다시 받으세요." : "Use the download button below to retry just the download."}</p>}
       {stage !== "upload" && stage !== "session" && <p className="mt-2 break-all font-mono text-xs text-zinc-400">{model}</p>}
     </section>
   );
@@ -116,13 +146,13 @@ export function WarningList({ warnings, locale }: { warnings: AnalysisWarning[];
   }
   return (
     <section role="status" className="mb-6 rounded-xl border border-amber-300/25 bg-amber-300/5 p-4 text-sm break-keep">
-      <h2 className="font-semibold text-amber-200">{ko ? "일부 항목을 처리하지 못했습니다" : "Some items could not be processed"}</h2>
+      <h2 className="font-semibold text-amber-200">{ko ? "분석 범위와 주의사항" : "Analysis coverage and limitations"}</h2>
       <ul className="mt-2 space-y-2 text-zinc-300">
         {Array.from(groups, ([key, { stage, reason, papers }]) => (
           <li key={key}>
             <span className="font-medium text-amber-100">
-              {stages[stage]?.[i]}
-              {papers.length > 0 && (ko ? ` · 논문 ${papers.join(", ")}번` : ` · Paper${papers.length > 1 ? "s" : ""} ${papers.join(", ")}`)}
+              {stages[stage]?.[i] ?? (ko ? "논문 분석" : "Paper analysis")}
+              {papers.length > 0 && " · " + papers.map(n => "P" + String(n).padStart(2, "0")).join(", ")}
             </span>
             <p className="mt-0.5 text-xs leading-relaxed">{reasons[reasonCode(reason)][i]}</p>
             {stage === "stage0" && reason === "json_parse_failure" && (

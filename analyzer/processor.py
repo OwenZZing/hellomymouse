@@ -74,6 +74,7 @@ class AnalysisPipeline:
     def __init__(self, api_client: APIClient, progress_callback: ProgressCallback | None = None):
         self.api = api_client
         self._cb = progress_callback or (lambda msg, pct: None)
+        self.warnings = []
 
     def _progress(self, msg: str, pct: int):
         self._cb(msg, pct)
@@ -81,39 +82,35 @@ class AnalysisPipeline:
     # ──────────────────────────────────────────────
     # Stage 0: Fast project scan
     # ──────────────────────────────────────────────
-    def run_stage0(self, pdf_paths: list[str]) -> dict:
-        """Extract title+abstract from all PDFs, detect projects."""
-        self._progress('Stage 0: 논문 제목/초록 추출 중...', 5)
-
+    def run_stage0(self, pdf_paths: list[str], language: str = "") -> dict:
+        self.stage = 'stage0'
+        en = (language or getattr(self, "language", "ko")) == "en"
+        self._progress("Reading titles and abstracts" if en else "논문 제목과 초록 읽는 중", 5)
         title_abstracts = []
-        for i, path in enumerate(pdf_paths):
+        for i, path in enumerate(pdf_paths, 1):
             try:
                 data = extract_title_abstract(path)
-                title_abstracts.append(data)
-                pct = 5 + int((i + 1) / len(pdf_paths) * 20)
-                self._progress(f'  읽는 중: {os.path.basename(path)}', pct)
-            except Exception as e:
-                self._progress(f'  ⚠ 파싱 실패: {os.path.basename(path)} — {e}', 5)
-
+            except Exception:
+                self.warnings.append({'stage': self.stage, 'reason': 'pdf_unreadable', 'paper': i})
+                continue
+            data['filename'] = os.path.basename(path)
+            title_abstracts.append(data)
         if not title_abstracts:
-            raise RuntimeError('읽을 수 있는 PDF가 없습니다.')
-
-        self._progress('Stage 0: AI 프로젝트 분석 중...', 25)
+            raise RuntimeError("pdf_unreadable")
+        self._progress("Grouping research themes" if en else "논문별 연구 주제 탐색 중", 25)
         prompt = build_stage0_prompt(title_abstracts)
-        response = self.api.call(prompt, STAGE_0_SYSTEM, max_tokens=2048)
-
+        system = STAGE_0_SYSTEM + (" Write in English." if en else " Write in Korean.")
+        response = self.api.call(prompt, system, max_tokens=2048)
         try:
             result = _parse_json_response(response)
         except json.JSONDecodeError:
-            # Fallback: return single project
-            result = {
-                'lab_name_guess': 'Research Lab',
-                'projects': [{'id': 1, 'name': 'General Lab Research', 'description': 'All lab projects', 'related_papers': [p['filename'] for p in title_abstracts]}]
-            }
-
-        result['_title_abstracts'] = title_abstracts
-        self._progress('Stage 0 완료: 프로젝트 목록 파악됨', 30)
-        return result
+            result = None
+        if not isinstance(result, dict) or not isinstance(result.get('projects'), list):
+            self.warnings.append({'stage': self.stage, 'reason': 'json_parse_failure'})
+            result = {'projects': [{'id': 1, 'name': 'Paper topics' if en else '논문 주제',
+                                    'description': '', 'related_papers': [p['filename'] for p in title_abstracts]}]}
+        self._progress("Themes ready" if en else "연구 주제 정리 완료", 30)
+        return {'projects': result['projects'], '_title_abstracts': title_abstracts}
 
     # ──────────────────────────────────────────────
     # Stage 1: Per-paper deep analysis
@@ -251,38 +248,28 @@ class AnalysisPipeline:
                         '논문 수를 줄이거나 Claude Sonnet으로 변경해보세요.'
                     )
 
-        self._progress('Stage 2A 완료 — 체크리스트·배경지식·로드맵 생성 중...', 90)
+        self._progress('Stage 2A 완료 — 체크리스트·배경지식 생성 중...', 90)
 
-        # Stage 2B: checklist / background / roadmap (separate smaller call)
+        # Stage 2B: checklist / background (separate smaller call)
         try:
             hypo_summary = '\n'.join(
                 f"- {h.get('id','')}: {h.get('name','')} [{h.get('feasibility','')}]"
                 for h in result.get('hypotheses', [])
             )
-            self._progress('Stage 2B: 체크리스트·배경지식·로드맵 생성 중...', 91)
+            self._progress('Stage 2B: 체크리스트·배경지식 생성 중...', 91)
             prompt2b = build_stage2b_prompt(hypo_summary, detected_field, assigned_project)
             response2b = self.api.call(prompt2b, STAGE_2B_SYSTEM, max_tokens=8192)
             result2b = _parse_json_response(response2b)
             checklist = result2b.get('checklist', [])
             bg = result2b.get('background_knowledge', {})
-            roadmap = result2b.get('roadmap', [])
             result['checklist'] = checklist
             result['background_knowledge'] = bg
-            result['roadmap'] = roadmap
             self._progress(
                 f'Stage 2B 완료: 체크리스트 {len(checklist)}개, '
-                f'개념 {len(bg.get("core_concepts", []))}개, '
-                f'로드맵 {len(roadmap)}개월', 92
+                f'개념 {len(bg.get("core_concepts", []))}개', 92
             )
-        except Exception as e:
-            import traceback, os
-            _log_path = os.path.join(os.path.expanduser('~'), 'HypothesisMaker_debug.log')
-            try:
-                with open(_log_path, 'a', encoding='utf-8') as _f:
-                    _f.write(f'[Stage2B ERROR] {e}\n{traceback.format_exc()}\n')
-            except Exception:
-                pass
-            self._progress(f'  ⚠ 보조 섹션 생성 실패 — 로그 확인: {e}', 91)
+        except Exception:
+            self._progress('체크리스트와 배경지식을 완성하지 못했습니다.', 91)
 
         self._progress('Stage 2 완료: 리포트 데이터 생성됨', 92)
         return starter_kit.attach_sources(result, paper_analyses)

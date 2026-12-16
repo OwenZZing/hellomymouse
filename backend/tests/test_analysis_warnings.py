@@ -16,12 +16,13 @@ class AnalysisWarningTests(unittest.TestCase):
         self.pipeline = AnalysisPipeline(self.client, lambda msg, pct: self.messages.append(msg))
 
     def test_scan_warns_on_unreadable_paper_and_json_fallback(self):
-        self.client.call_with_files.return_value = "invalid"
+        self.client.call.return_value = "invalid"
         with patch("analyzer.processor.extract_title_abstract", side_effect=[
             {"filename": "good.pdf"}, ValueError("private/path")
         ]):
             result = self.pipeline.run_stage0(["good.pdf", "bad.pdf"])
-        self.client.upload_files_for_gemini.assert_called_once_with(["good.pdf"])
+        self.client.upload_files_for_gemini.assert_not_called()
+        self.client.call.assert_called_once()
         self.assertEqual(result["projects"][0]["related_papers"], ["good.pdf"])
         self.assertEqual(self.pipeline.warnings, [
             {"stage": "stage0", "reason": "pdf_unreadable", "paper": 2},
@@ -55,7 +56,7 @@ class AnalysisWarningTests(unittest.TestCase):
 
     @patch.object(AnalysisPipeline, "_with_keepalive", return_value='{"hypotheses": []}')
     def test_quota_stops_remaining_requests_in_the_correct_stage(self, _synthesis):
-        checklist = '{"checklist": [], "background_knowledge": {}, "roadmap": []}'
+        checklist = '{"checklist": [], "background_knowledge": {}}'
         for stage, previous in (("stage2b", []), ("stage2c", [checklist])):
             with self.subTest(stage=stage):
                 self.client.call.reset_mock()
