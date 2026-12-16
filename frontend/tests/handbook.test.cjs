@@ -96,7 +96,7 @@ for (const locale of ["ko", "en"]) {
     assert.ok(setup.includes(ko ? "신입 대학원생을 위한 연구실 입문 가이드" : "A Personalized Research Onboarding Guide for New Graduate Students"));
     assert.ok(setup.includes(ko
       ? "선배에게 물어보기엔 너무 애매하고,<br/>혼자하기엔 너무 막막한 것들을 위하여"
-      : "For the questions you hesitate to ask a labmate<br/>and the things that feel too daunting to tackle alone."));
+      : "For the questions you hesitate to ask a labmate and the things that feel too daunting to tackle alone."));
     assert.doesNotMatch(setup, /3개월|가설|hypotheses|roadmap|90 days|zip/i);
     for (const [provider, catalog] of Object.entries(models)) {
       for (const model of Object.keys(catalog)) {

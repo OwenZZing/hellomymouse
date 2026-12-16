@@ -1113,10 +1113,14 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
 
         <h1 className="text-3xl font-bold text-zinc-100 mb-2">{config.title}</h1>
         <div className="mb-8">
-          <p className="text-sm font-medium text-violet-300">{c.subtitle}</p>
+          <p className={`text-sm font-medium text-violet-300 ${locale === "en" && tool === "handbook" ? "text-balance" : ""}`}>{c.subtitle}</p>
           {step === "setup" && (
             <>
-              {tool === "handbook" && <p className="mt-4 break-keep text-base font-medium leading-relaxed text-zinc-200">{c.introLines[0]}<br />{c.introLines[1]}</p>}
+              {tool === "handbook" && (
+                <p className={`mt-4 text-base font-medium leading-relaxed text-zinc-200 ${locale === "en" ? "text-balance" : "break-keep"}`}>
+                  {c.introLines[0]}{locale === "ko" ? <br /> : " "}{c.introLines[1]}
+                </p>
+              )}
               <p className="mt-3 break-keep text-sm leading-relaxed text-zinc-400">{c.kitIntro}</p>
             </>
           )}
