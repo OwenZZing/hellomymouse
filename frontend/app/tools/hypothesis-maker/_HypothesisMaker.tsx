@@ -7,7 +7,7 @@ import ReviewSky from "./ReviewSky";
 import StudyGuide from "./StudyGuide";
 import { FailureNotice, WarningList, httpError, reasonCode, type JobStatus, type AnalysisWarning, type Study } from "./FailureNotice";
 
-const originalStars = ["@kseo_nkook", "@infp_horong", "@eunsuniverse", "@금붕어탐사대", "@김진영", "@체강삼라"];
+const originalReviewers = ["kseo_nkook", "infp_horong", "eunsuniverse", "금붕어탐사대", "김진영", "체강삼라"];
 
 function readSaved<T extends { createdAt: number }>(key: string): T | null {
   try {
@@ -203,7 +203,7 @@ const COPY = {
     langSwitch: "English",
     langSwitchHref: "/en/tools/hypothesis-maker",
     reviewLabel: "리뷰 남기기 (선택)",
-    reviewDesc: "리뷰는 공개됩니다. 이름이나 별명을 적으면 배경의 별 옆에 표시됩니다. 익명으로 남기려면 이름을 비워 두세요.",
+    reviewDesc: "리뷰는 공개됩니다. 이름이나 별명을 적으면 화면 배경에도 표시됩니다. 익명으로 남기려면 이름을 비워 두세요.",
     reviewNameLabel: "공개 이름 또는 별명 (선택)",
     reviewNamePlaceholder: "예: 김철수",
     reviewFieldLabel: "연구 분야",
@@ -288,7 +288,7 @@ const COPY = {
     langSwitch: "한국어",
     langSwitchHref: "/tools/hypothesis-maker",
     reviewLabel: "Leave a review — optional",
-    reviewDesc: "Reviews are public. Your name or nickname will appear as a star in the background. Leave it blank to stay anonymous.",
+    reviewDesc: "Reviews are public. Your name or nickname will also appear in the background. Leave it blank to stay anonymous.",
     reviewNameLabel: "Public name or nickname (optional)",
     reviewNamePlaceholder: "e.g. Jane Smith",
     reviewFieldLabel: "Research field",
@@ -1067,7 +1067,7 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
 
   return (
     <>
-      <ReviewSky names={[...originalStars, ...existingReviews.map((r) => r.name)]} locale={locale} />
+      <ReviewSky names={[...originalReviewers, ...existingReviews.map((r) => r.name)]} locale={locale} />
       <main className="max-w-2xl mx-auto px-6 py-16 relative">
         {/* Top nav */}
         <div className="flex items-center justify-between mb-10">

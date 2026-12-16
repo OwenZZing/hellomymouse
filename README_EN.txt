@@ -76,7 +76,7 @@ Both installation options require an internet connection and an API key for AI a
 
 ### Option A: Executable (recommended, no Python needed)
 
-Double-click `HypothesisMaker.exe`. No installation required.
+Double-click `Research Starter Kit.exe`. No installation required.
 
 ### Option B: Run from source (developers)
 
@@ -170,7 +170,7 @@ Open the `.docx` file in Microsoft Word.
 .\venv\Scripts\python.exe -m PyInstaller build.spec
 ```
 
-The finished executable will be at `dist/HypothesisMaker.exe`.
+The finished executable will be at `dist/Research Starter Kit.exe`.
 
 ---
 

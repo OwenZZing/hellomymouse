@@ -48,7 +48,7 @@ exe = EXE(
     a.zipfiles,
     a.datas,
     [],
-    name='HypothesisMaker',
+    name='Research Starter Kit',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

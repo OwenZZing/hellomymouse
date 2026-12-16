@@ -76,7 +76,7 @@ Claude Code에 논문 초록을 직접 붙여넣으면 동일한 포맷의 리�
 
 ### 방법 A: exe 파일 (권장, 비개발자)
 
-`HypothesisMaker.exe` 파일을 더블클릭하면 바로 실행됩니다.  
+`Research Starter Kit.exe` 파일을 더블클릭하면 바로 실행됩니다.
 별도 설치 필요 없습니다.
 
 ### 방법 B: Python으로 직접 실행 (개발자)
@@ -170,7 +170,7 @@ AI가 논문 제목·초록만 빠르게 읽어 프로젝트 목록을 추출합
 .\venv\Scripts\python.exe -m PyInstaller build.spec
 ```
 
-빌드 완료 후 `dist/HypothesisMaker.exe` 파일을 배포하면 됩니다.
+빌드 완료 후 `dist/Research Starter Kit.exe` 파일을 배포하면 됩니다.
 
 ---
 
