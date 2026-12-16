@@ -73,8 +73,8 @@ _UPLOAD_ROOT_DIR = _STATE_ROOT / "uploads"
 _RESULT_ROOT_DIR = _STATE_ROOT / "results"
 _state_lock = threading.RLock()
 _STATE_ID = re.compile(r"[A-Za-z0-9_-]{1,100}")
-_HANDBOOK_FIELDS = ("options", "files", "chapters", "running", "counted", "needs_api", "message",
-                    "saved_chapters", "zip", "legacy_downloads")
+_REPORT_FIELDS = ("tool", "options", "files", "chapters", "running", "counted", "needs_api", "message",
+                  "saved_chapters", "zip", "legacy_downloads")
 
 
 def _ensure_state_dirs():
@@ -167,6 +167,7 @@ def _persist_session_state(session_id: str, session: dict):
         "tmpdir": session.get("tmpdir", ""),
         "stage0_result": session.get("stage0_result", {}),
         "last_job_id": session.get("last_job_id", ""),
+        "last_hypotheses_job_id": session.get("last_hypotheses_job_id", ""),
         "_created": session.get("_created", time.time()),
     }
     _write_state(_session_state_path(session_id), payload)
@@ -195,6 +196,7 @@ def _load_session_state(session_id: str) -> dict | None:
         "tmpdir": tmpdir,
         "stage0_result": payload.get("stage0_result", {}),
         "last_job_id": payload.get("last_job_id", ""),
+        "last_hypotheses_job_id": payload.get("last_hypotheses_job_id", ""),
         "_created": created or time.time(),
     }
     sessions[session_id] = session
@@ -216,7 +218,7 @@ def _persist_job_state(job_id: str, job: dict):
         "_created": job.get("_created", time.time()),
     }
     if "options" in job:
-        for key in _HANDBOOK_FIELDS:
+        for key in _REPORT_FIELDS:
             if key in job:
                 payload[key] = job[key]
     _write_state(_job_state_path(job_id), payload)
@@ -274,7 +276,7 @@ def _restore_saved_chapters(job: dict):
         ]
 
 
-def _restore_handbook(job_id: str, job: dict):
+def _restore_report(job_id: str, job: dict):
     interrupted = job.get("running")
     job["running"] = False
     if interrupted:
@@ -323,10 +325,11 @@ def _load_job_state(job_id: str) -> dict | None:
         "session_id": payload.get("session_id", ""),
     }
     if "options" in payload:
-        for key in _HANDBOOK_FIELDS:
+        for key in _REPORT_FIELDS:
             if key in payload:
                 job[key] = payload[key]
-        _restore_handbook(job_id, job)
+        job.setdefault("tool", "handbook")
+        _restore_report(job_id, job)
     elif job["result_path"] and not os.path.isfile(job["result_path"]):
         job.update(result_path="", error="report_missing")
     elif not job["result_path"] and not job["error"]:
@@ -637,7 +640,7 @@ class RetryBody(BaseModel):
 
 def _job_details(job: dict) -> dict:
     details = {key: job[key] for key in ("stage", "percent", "warnings", "message") if job.get(key)}
-    for key in ("files", "chapters", "zip", "needs_api"):
+    for key in ("tool", "files", "chapters", "zip", "needs_api"):
         if key in job:
             details[key] = job[key]
     return details
@@ -653,14 +656,20 @@ def _job_event(job: dict) -> dict:
         return {**details, "message": "", "done": True, "error": job["error"]}
     if not _terminal(job):
         return {"message": "", "percent": 0, "done": False, **details}
-    message = "Handbook ready" if job.get("options", {}).get("language") == "en" else "사용설명서 제작 완료"
+    en = job.get("options", {}).get("language") == "en"
+    if job.get("tool") == "hypotheses":
+        message = "Hypothesis report ready" if en else "가설 보고서 제작 완료"
+    else:
+        message = "Handbook ready" if en else "사용설명서 제작 완료"
     return {**details, "message": message, "done": True, "percent": 100}
 
 
 def _update_manifest(job: dict, manifest: dict):
     fields = ("id", "status", "error", "needs_api")
-    chapters = [{k: ch[k] for k in fields if k in ch} for ch in manifest["chapters"]]
+    chapters = [{k: ch[k] for k in fields if k in ch} for ch in manifest.get("chapters", [])]
     entry = manifest["files"][0]
+    if entry.get("id") != job.get("tool", "handbook"):
+        raise ValueError("report_failed")
     report = {k: entry[k] for k in (*fields, "filename") if k in entry}
     needs_api = manifest.get("needs_api") or any(
         item.get("needs_api") for item in [report, *chapters] if item["status"] == "failed"
@@ -721,12 +730,15 @@ def _launch_job(job_id: str, job: dict, session: dict, api_key: str, cache: dict
 
     def run_analysis():
         try:
-            from handbook import build_handbook
+            if job.get("tool") == "hypotheses":
+                from hypothesis_report import build_hypotheses as build_report
+            else:
+                from handbook import build_handbook as build_report
 
             output_dir = _RESULT_ROOT_DIR / job_id
             output_dir.mkdir(parents=True, exist_ok=True)
             client = APIClient(job["api_provider"], api_key, job["model"]) if api_key else None
-            manifest = build_handbook(
+            manifest = build_report(
                 client, session["lab_paths"], session.get("ref_paths", []), job["options"],
                 output_dir, progress, cache, publish,
             )
@@ -762,6 +774,15 @@ def _launch_job(job_id: str, job: dict, session: dict, api_key: str, cache: dict
 
 @app.post("/api/analyze")
 async def start_analysis(body: AnalyzeBody, _rl=Depends(rate_limit("analyze", 10))):
+    return _start_report(body, "handbook")
+
+
+@app.post("/api/hypotheses")
+async def start_hypotheses(body: AnalyzeBody, _rl=Depends(rate_limit("hypotheses", 10))):
+    return _start_report(body, "hypotheses")
+
+
+def _start_report(body: AnalyzeBody, tool: Literal["handbook", "hypotheses"]):
     session = _get_session(body.session_id)
     if session is None:
         raise HTTPException(404, "session_expired")
@@ -773,10 +794,11 @@ async def start_analysis(body: AnalyzeBody, _rl=Depends(rate_limit("analyze", 10
     })
     options.update(stage0_result=session.get("stage0_result", {}), web=True)
     model = resolve_model(body.api_provider.lower(), body.model)
+    last_id = "last_hypotheses_job_id" if tool == "hypotheses" else "last_job_id"
     with _state_lock:
-        previous_id = session.get("last_job_id", "")
+        previous_id = session.get(last_id, "")
         existing = _get_job(previous_id)
-        if existing and existing.get("session_id") == body.session_id:
+        if existing and existing.get("session_id") == body.session_id and existing.get("tool", "handbook") == tool:
             if (existing.get("options") == options and existing.get("model") == model
                     and existing.get("api_provider") == body.api_provider and not existing.get("error")):
                 if "zip" in existing:
@@ -792,9 +814,9 @@ async def start_analysis(body: AnalyzeBody, _rl=Depends(rate_limit("analyze", 10
         job_id = str(uuid.uuid4())
         job = jobs[job_id] = {
             "session_id": body.session_id, "api_provider": body.api_provider, "model": model,
-            "options": options, "warnings": [], "needs_api": True,
+            "tool": tool, "options": options, "warnings": [], "needs_api": True,
         }
-        session["last_job_id"] = job_id
+        session[last_id] = job_id
         _touch_session(body.session_id, session)
         return _launch_job(job_id, job, session, body.api_key, {})
 
@@ -915,7 +937,7 @@ _FAILURE_STAGE_RULES: list[tuple[str, tuple[str, ...]]] = [
 def _canonicalize_failure_stage(stage: str, error: str = "", user_comment: str = "") -> str:
     direct = (stage or "").strip().lower().replace("-", "_").replace(" ", "_")
     allowed = {name for name, _ in _FAILURE_STAGE_RULES} | {
-        "paper", "overview", "concepts", "methods", "practice", "zip",
+        "paper", "overview", "concepts", "methods", "practice", "zip", "hypotheses",
     }
     if direct in allowed:
         return direct
@@ -1040,12 +1062,13 @@ async def download(job_id: str, session: str | None = None, file: str | None = N
     job = _verify_job_owner(job_id, session)
     media_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     if "options" in job:
+        tool = job.get("tool", "handbook")
         if file is None:
-            file = "00" if "zip" in job else "handbook"
-        if file == "zip":
+            file = "00" if "zip" in job else tool
+        if tool == "handbook" and file == "zip":
             item = job.get("zip", {})
             media_type = "application/zip"
-        elif file in ("handbook", "00", "01", "02", "03", "04"):
+        elif file == tool or (tool == "handbook" and file in ("00", "01", "02", "03", "04")):
             item = next((f for f in job.get("files", []) if f["id"] == file), {})
         else:
             raise HTTPException(404, "report_missing")

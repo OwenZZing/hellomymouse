@@ -11,7 +11,7 @@ export const metadata: Metadata = {
     template: "%s | Hellomymouse",
   },
   description:
-    "대학원생을 위한 연구 도구를 만나 보세요. Research Starter Kit으로 연구실 입문 가이드를 만들고, FigureLab으로 그래프를 그리고, 시뮬레이터로 마우스 정위 수술을 연습할 수 있습니다.",
+    "연구실 논문으로 Research Starter Kit에서 입문 가이드를 만들고 Hypothesis Maker에서 가설 7개를 비교해 보세요. FigureLab과 마우스 정위 수술 시뮬레이터도 이용할 수 있습니다.",
   metadataBase: new URL(SITE_URL),
   alternates: { canonical: "./" },
   openGraph: {
@@ -20,13 +20,13 @@ export const metadata: Metadata = {
     siteName: "Hellomymouse",
     title: "Hellomymouse — 대학원생을 위한 연구 도구",
     description:
-      "신경과학 박사가 만든 연구실 입문 가이드, 그래프 편집기, 마우스 정위 수술 시뮬레이터를 소개합니다.",
+      "신경과학 박사가 만든 연구실 입문 가이드, 논문 기반 가설 생성 도구, 그래프 편집기, 마우스 정위 수술 시뮬레이터를 소개합니다.",
     locale: "ko_KR",
   },
   twitter: {
     card: "summary",
     title: "Hellomymouse — 대학원생을 위한 연구 도구",
-    description: "대학원생을 위한 연구실 입문 가이드, 그래프 편집기, 마우스 정위 수술 시뮬레이터를 소개합니다.",
+    description: "대학원생을 위한 연구실 입문 가이드, 논문 기반 가설 생성 도구, 그래프 편집기, 마우스 정위 수술 시뮬레이터를 소개합니다.",
   },
   icons: { icon: "/favicon.ico" },
 };
@@ -59,6 +59,19 @@ const schemaMarkup = {
       url: `${SITE_URL}/tools/hypothesis-maker`,
       description:
         "신입 대학원생을 위한 연구실 입문 가이드. 연구실 논문으로 ‘우리 연구실 사용설명서’를 만듭니다. 첫 논문 고르기, 프로젝트, 개념과 용어, 연구 방법과 도구, 논문 읽기와 연습을 Word 문서 한 권에 담습니다.",
+      applicationCategory: "ResearchApplication",
+      operatingSystem: "Web",
+      isAccessibleForFree: true,
+      inLanguage: ["ko", "en"],
+      author: { "@id": `${SITE_URL}/#author` },
+      isPartOf: { "@id": `${SITE_URL}/#website` },
+    },
+    {
+      "@type": "WebApplication",
+      "@id": `${SITE_URL}/tools/hypotheses#app`,
+      name: "Hypothesis Maker",
+      url: `${SITE_URL}/tools/hypotheses`,
+      description: "업로드한 논문을 바탕으로 가설 7개를 제안하고 근거와 임팩트 등급을 Word 보고서로 제공합니다.",
       applicationCategory: "ResearchApplication",
       operatingSystem: "Web",
       isAccessibleForFree: true,

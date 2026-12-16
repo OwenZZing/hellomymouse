@@ -21,7 +21,7 @@ function readSaved<T extends { createdAt: number }>(key: string): T | null {
       }
       const unfinished = saved.step === "study" || (studyJobId && studyJobId === saved.jobId);
       if (unfinished) {
-        if (key === PENDING_JOB_KEY) {
+        if (key === TOOL_CONFIG.handbook.pendingKey) {
           localStorage.removeItem(key);
           return null;
         }
@@ -41,8 +41,27 @@ function readSaved<T extends { createdAt: number }>(key: string): T | null {
 
 type Provider = "claude" | "openai" | "gemini" | "openrouter";
 type Locale = "ko" | "en";
-const PENDING_JOB_KEY = "hypothesis_maker_pending_job";
-const FLOW_STATE_KEY = "hypothesis_maker_flow_state";
+export const TOOL_CONFIG = {
+  handbook: {
+    title: "Research Starter Kit",
+    endpoint: "/api/analyze",
+    pendingKey: "hypothesis_maker_pending_job",
+    flowKey: "hypothesis_maker_flow_state",
+  },
+  hypotheses: {
+    title: "Hypothesis Maker",
+    endpoint: "/api/hypotheses",
+    pendingKey: "hypotheses_pending_job",
+    flowKey: "hypotheses_flow_state",
+  },
+} as const;
+
+type Tool = keyof typeof TOOL_CONFIG;
+
+export function matchesTool(tool: Tool, status: JobStatus) {
+  if (status.tool && status.tool !== tool) return false;
+  return !status.files?.some(file => (file.id === "hypotheses") !== (tool === "hypotheses"));
+}
 
 interface Project {
   id: number;
@@ -208,7 +227,7 @@ const COPY = {
     reviewCommentPlaceholder: "연구실에 처음 배정됐을 때 막막했는데 큰 도움이 됐어요!",
     reviewSubmitBtn: "리뷰 남기기",
     reviewSubmitted: "리뷰가 등록되었습니다!",
-    reviewsTitle: "사용자 리뷰",
+    reviewsTitle: "Research Starter Kit · Hypothesis Maker 공통 리뷰",
     reviewNoReviews: "아직 리뷰가 없습니다.",
     reviewModelLabel: "분석 모델",
     failureTitle: "문제 보고하기",
@@ -283,7 +302,7 @@ const COPY = {
     reviewCommentPlaceholder: "e.g. Saved me so much time getting oriented in the lab!",
     reviewSubmitBtn: "Submit review",
     reviewSubmitted: "Review submitted!",
-    reviewsTitle: "User reviews",
+    reviewsTitle: "Reviews for Research Starter Kit and Hypothesis Maker",
     reviewNoReviews: "No reviews yet.",
     reviewModelLabel: "Model used",
     failureTitle: "Report a problem",
@@ -294,6 +313,51 @@ const COPY = {
     failureContactPlaceholder: "Email or Threads handle (leave blank if you prefer)",
     failureSubmitBtn: "Report issue",
     failureSubmitted: "Thanks! Report received.",
+  },
+};
+
+const HYPOTHESIS_COPY = {
+  ko: {
+    subtitle: "논문에서 찾은 질문으로 연구 가설 7개 비교하기",
+    kitIntro: "연구실 논문 PDF를 올리면 논문에서 확인된 내용과 아직 풀리지 않은 질문을 바탕으로 가설 7개를 제안해요. Word 보고서에서 가설별 근거와 임팩트 등급을 비교하고, 랩미팅에서 논의할 아이디어를 골라 보세요.",
+    langSwitchHref: "/en/tools/hypotheses",
+    refFilesLabel: "외부 참고 논문 PDF (선택, 최대 20편) · 연구실 논문과 구분해 가설의 근거를 살펴봅니다.",
+    projectsLabel: "집중할 프로젝트 (선택)",
+    noProjectDesc: "연구실 논문을 함께 검토합니다. 프로젝트를 고르면 그 주제에 초점을 맞춰 가설을 제안합니다.",
+    ownProject: "관심 프로젝트 직접 입력 (선택)",
+    bgLevelLabel: "어떤 수준으로 설명할까요?",
+    bgLevelOptions: ["입문자 · 쉬운 설명", "기초 전공자 · 근거 해석", "연구 경험자 · 분야별 쟁점"],
+    profileNote: "비워 둬도 가설 보고서를 만들 수 있어요. 개인 정보나 비공개 내용은 적지 마세요.",
+    profileLabels: { lab_name: "연구실 이름", major: "전공", experience: "연구 경험", known_skills: "이미 아는 기술", goal: "연구 목표" },
+    instrPlaceholder: "예를 들어 논문마다 다른 결과가 나온 이유에 초점을 맞춰 주세요.",
+    costDesc: "논문을 분석하고 가설과 근거를 정리할 때 모델을 호출합니다. 비용은 모델과 논문 분량, 재시도 횟수에 따라 달라져요. 저장된 결과로 Word 문서만 다시 만들 때는 API 비용이 들지 않습니다.",
+    analyzeBtn: "가설 보고서 만들기 →",
+    analyzingTitle: "가설 보고서 제작 중",
+    analyzeWait: "가설별 근거와 임팩트 등급은 완성된 Word 보고서에서 확인할 수 있어요.",
+    downloadBtn: "가설 보고서 받기",
+    disclaimer: "AI가 제안한 가설과 임팩트 등급은 토론을 위한 초안입니다. 근거와 한계는 논문 원문에서 확인하세요.",
+    reviewCommentPlaceholder: "논문 간 차이를 살펴보며 랩미팅에서 논의할 주제를 고르는 데 도움이 됐어요.",
+  },
+  en: {
+    subtitle: "Compare seven research hypotheses grounded in your papers",
+    kitIntro: "Upload your lab’s PDFs to explore seven hypotheses based on published findings and open questions. Compare the evidence and impact rating for each idea in a Word report, then pick a topic for your lab meeting.",
+    langSwitchHref: "/tools/hypotheses",
+    refFilesLabel: "External reading (optional, up to 20 PDFs) · Evidence from outside papers is kept separate from your lab’s work.",
+    projectsLabel: "Project focus (optional)",
+    noProjectDesc: "Consider all lab papers together or select a project to focus the hypotheses on that topic.",
+    ownProject: "Enter a project of interest (optional)",
+    bgLevelLabel: "How much background should the report assume?",
+    bgLevelOptions: ["Beginner · Plain language", "Coursework · Interpret the evidence", "Research experience · Field-specific questions"],
+    profileNote: "Leave these fields blank for a general report. Omit personal and confidential information.",
+    profileLabels: { lab_name: "Lab name", major: "Major", experience: "Research experience", known_skills: "Familiar techniques", goal: "Research goals" },
+    instrPlaceholder: "For example, focus on why different papers reached different conclusions.",
+    costDesc: "Analyzing the papers and proposing hypotheses uses model calls. Costs depend on the model, paper length and retries. Rebuilding the Word report from saved results requires no API calls.",
+    analyzeBtn: "Create hypothesis report →",
+    analyzingTitle: "Preparing the hypothesis report",
+    analyzeWait: "The completed Word report includes the evidence and impact rating for each hypothesis.",
+    downloadBtn: "Download hypothesis report",
+    disclaimer: "These AI-generated hypotheses and impact ratings are discussion starters. Check the evidence and limitations in the original papers.",
+    reviewCommentPlaceholder: "Comparing findings helped me pick a topic for our lab meeting.",
   },
 };
 
@@ -438,8 +502,10 @@ function DropZone({
 
 // ── Main component ────────────────────────────────────────────
 
-export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) {
-  const c = COPY[locale];
+export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { locale?: Locale; tool?: Tool }) {
+  const config = TOOL_CONFIG[tool];
+  const { pendingKey: PENDING_JOB_KEY, flowKey: FLOW_STATE_KEY } = config;
+  const c = tool === "hypotheses" ? { ...COPY[locale], ...HYPOTHESIS_COPY[locale] } : COPY[locale];
 
   const [step, setStep] = useState<Step>("setup");
   const [provider, setProvider] = useState<Provider>("claude");
@@ -685,7 +751,9 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
       const url = URL.createObjectURL(await res.blob());
       const a = document.createElement("a");
       a.href = url;
-      a.download = file?.filename || "Research_Starter_Kit.docx";
+      a.download = file?.filename || (tool === "hypotheses"
+        ? (language === "ko" ? "가설 보고서.docx" : "Hypothesis Report.docx")
+        : "Research_Starter_Kit.docx");
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -759,6 +827,10 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
       try {
         const status = await fetchJobStatus(id, owner);
         if (!active) return;
+        if (!matchesTool(tool, status)) {
+          finish({ status: "error", error: "job_missing", stage: "session" });
+          return;
+        }
         if (status.status === "done" || status.status === "error") {
           finish(status);
           return;
@@ -809,6 +881,10 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
         window.clearTimeout(timer);
         let d;
         try { d = JSON.parse(event.data); } catch { reconnect(); return; }
+        if (!matchesTool(tool, d)) {
+          finish({ status: "error", error: "job_missing", stage: "session" });
+          return;
+        }
         if (d.done) {
           finish({ ...d, status: d.error ? "error" : "done" });
           return;
@@ -884,7 +960,7 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
     setLoading(true);
     setFailureSubmitted(false);
     try {
-      const data = await post("/api/analyze", {
+      const data = await post(config.endpoint, {
         session_id: sessionId,
         api_provider: provider,
         api_key: apiKey,
@@ -1058,12 +1134,12 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
           </Link>
         </div>
 
-        <h1 className="text-3xl font-bold text-zinc-100 mb-2">Research Starter Kit</h1>
+        <h1 className="text-3xl font-bold text-zinc-100 mb-2">{config.title}</h1>
         <div className="mb-8">
           <p className="text-sm font-medium text-violet-300">{c.subtitle}</p>
           {step === "setup" && (
             <>
-              <p className="mt-4 break-keep text-base font-medium leading-relaxed text-zinc-200">{c.introLines[0]}<br />{c.introLines[1]}</p>
+              {tool === "handbook" && <p className="mt-4 break-keep text-base font-medium leading-relaxed text-zinc-200">{c.introLines[0]}<br />{c.introLines[1]}</p>}
               <p className="mt-3 break-keep text-sm leading-relaxed text-zinc-400">{c.kitIntro}</p>
             </>
           )}

@@ -26,7 +26,7 @@ export function downloadParams(session: string, target?: DownloadTarget) {
 }
 
 export function retryPlan(result: JobStatus) {
-  const legacyZip = result.files?.some(file => file.id === "handbook") ? undefined : result.zip;
+  const legacyZip = result.files?.some(file => file.id === "handbook" || file.id === "hypotheses") ? undefined : result.zip;
   const needsKey = !!(result.needs_api || result.files?.some(file => file.needs_api)
     || result.chapters?.some(chapter => chapter.needs_api) || legacyZip?.needs_api);
   if (result.status === "error" && result.needs_api !== undefined && result.error !== "pdf_unreadable") {
@@ -79,17 +79,28 @@ function PreviousDownloads({ files, zip, locale, onDownload }: Props) {
 }
 
 export default function HandbookFiles(props: Props) {
-  const { files, chapters = [], locale, onDownload, updating } = props;
-  const handbook = files.find(file => file.id === "handbook");
-  if (!handbook) return <PreviousDownloads {...props} />;
+  const { files, locale, onDownload, updating } = props;
+  const report = files.find(file => file.id === "handbook" || file.id === "hypotheses");
+  if (!report) return <PreviousDownloads {...props} />;
 
   const ko = locale === "ko";
-  const ready = handbook.status === "ready";
+  const hypotheses = report.id === "hypotheses";
+  const chapters = hypotheses ? [] : props.chapters ?? [];
+  const ready = report.status === "ready";
   const missing = chapters.filter(item => item.status === "failed").map(item => item.id);
   const first = chapters.find(chapter => chapter.id === "00");
   return (
     <section className="mb-6 space-y-4 rounded-xl border border-violet-500/40 bg-violet-500/5 p-5">
-      <h2 className="text-xl font-semibold text-zinc-100">{ko ? "우리 연구실 사용설명서" : "Your Lab Handbook"}</h2>
+      <h2 className="text-xl font-semibold text-zinc-100">
+        {hypotheses ? (ko ? "가설 보고서" : "Hypothesis Report") : (ko ? "우리 연구실 사용설명서" : "Your Lab Handbook")}
+      </h2>
+      {hypotheses && ready && !updating && (
+        <p className="text-sm leading-relaxed text-violet-200">
+          {ko
+            ? "Word 보고서에서 가설 H1~H7의 근거와 임팩트 등급을 비교해 보세요. 별점은 각 아이디어의 잠재적인 연구 영향을 나타냅니다."
+            : "Compare the evidence and impact ratings for H1–H7 in the Word report. Stars indicate each idea’s potential research impact."}
+        </p>
+      )}
       {ready && !updating && first?.status === "ready" && (
         <p className="text-sm text-violet-200">
           {ko ? "처음엔 00만 읽어도 충분해요. 나머지는 필요할 때 펼쳐보세요." : "Start with Chapter 00. Open the other chapters as you need them."}
@@ -109,14 +120,14 @@ export default function HandbookFiles(props: Props) {
         </p>
       )}
       {ready ? (
-        <button onClick={() => onDownload(handbook)}
+        <button onClick={() => onDownload(report)}
           className="w-full rounded-lg bg-violet-600 px-4 py-3 text-sm font-semibold text-white hover:bg-violet-500">
           {ko ? "Word 문서 다운로드" : "Download Word document"}
-          <span className="mt-1 block break-all text-xs font-normal text-violet-100">{handbook.filename}</span>
+          <span className="mt-1 block break-all text-xs font-normal text-violet-100">{report.filename}</span>
         </button>
       ) : (
-        <p role="status" className={handbook.status === "failed" ? "text-sm text-amber-200" : "text-sm text-zinc-400"}>
-          {handbook.status === "failed" ? reasonText(handbook.error || "render_failed", locale)
+        <p role="status" className={report.status === "failed" ? "text-sm text-amber-200" : "text-sm text-zinc-400"}>
+          {report.status === "failed" ? reasonText(report.error || "render_failed", locale)
             : (ko ? "Word 문서를 준비하고 있습니다." : "Preparing the Word document.")}
         </p>
       )}

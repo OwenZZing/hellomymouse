@@ -35,7 +35,7 @@ function AvgRating() {
         {"★".repeat(Math.round(avg))}{"☆".repeat(5 - Math.round(avg))}
       </span>
       <span className="text-zinc-400 text-sm font-medium">{avg}</span>
-      <span className="text-zinc-600 text-xs">(평가 {count}건)</span>
+      <span className="text-zinc-500 text-xs">(두 도구 통합 평가 {count}건)</span>
     </div>
   );
 }
@@ -54,7 +54,7 @@ function UsageCount() {
 
   return (
     <p className="text-xs text-zinc-500 mt-3 font-mono">
-      누적 보고서 생성{" "}
+      두 도구 누적 보고서{" "}
       <span className="text-violet-400 font-semibold">{count.toLocaleString("ko-KR")}</span>건
     </p>
   );
@@ -69,6 +69,14 @@ const tools = [
     description:
       "신입 대학원생을 위한 연구실 입문 가이드. 논문 PDF로 ‘우리 연구실 사용설명서’를 만들어 보세요. 00에서 첫 논문을 고르고, 낯선 개념이나 분석 도구는 같은 문서의 목차에서 찾아보세요.",
     tags: ["Claude / GPT / Gemini / OpenRouter", "원문 발췌와 PDF 쪽수", "Word 문서 한 권"],
+    status: "live",
+  },
+  {
+    slug: "hypotheses",
+    name: "Hypothesis Maker",
+    description:
+      "논문을 읽고 남은 질문을 연구 가설로 발전시켜 보세요. 관심 프로젝트를 고르면 관련 논문을 바탕으로 가설 7개를 제안합니다. 각 가설의 근거와 임팩트 등급을 Word 보고서에서 비교하세요.",
+    tags: ["Claude / GPT / Gemini / OpenRouter", "가설 7개 · 임팩트 등급", "Word 보고서"],
     status: "live",
   },
   {
@@ -113,7 +121,8 @@ function commitToolName(commit: Commit) {
   if (source.includes("surgery-trainer") || source.includes("stereotaxic") || source.includes("surgery trainer")) {
     return "Mouse Stereotaxic Trainer";
   }
-  if (source.includes("hypothesis-maker") || source.includes("hypothesis maker") || source.includes("research starter kit")) {
+  if (source.includes("hypotheses") || source.includes("hypothesis maker")) return "Hypothesis Maker";
+  if (source.includes("hypothesis-maker") || source.includes("research starter kit")) {
     return "Research Starter Kit";
   }
   return "Hellomymouse";

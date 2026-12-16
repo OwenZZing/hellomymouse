@@ -8,8 +8,9 @@ type ItemStatus = {
 };
 export type HandbookChapter = ItemStatus & { id: "00" | "01" | "02" | "03" | "04" };
 type HandbookDownload = ItemStatus & { filename: string };
-export type HandbookFile = HandbookDownload & { id: "handbook" | HandbookChapter["id"] };
+export type HandbookFile = HandbookDownload & { id: "handbook" | "hypotheses" | HandbookChapter["id"] };
 export type JobStatus = {
+  tool?: "handbook" | "hypotheses";
   status?: "running" | "done" | "error";
   error?: string;
   stage?: string;
@@ -28,13 +29,14 @@ const stages: Labels = {
   analyze_start: ["분석 시작", "Starting the analysis"],
   stage1: ["논문별 분석", "Paper analysis"],
   paper: ["논문별 분석", "Paper analysis"],
-  analyze: ["논문 분석과 설명서 구성", "Paper analysis and handbook planning"],
+  analyze: ["논문 분석과 종합", "Paper analysis and synthesis"],
+  hypotheses: ["가설과 근거 정리", "Comparing hypotheses and evidence"],
   overview: ["연구실과 프로젝트", "Lab and projects"],
   concepts: ["배경지식과 용어", "Concepts and terms"],
   methods: ["연구 방법과 분석 도구", "Methods and tools"],
   reading: ["논문별 읽기 가이드", "Paper reading guides"],
   practice: ["논문 읽기 연습", "Reading practice"],
-  report: ["Word 사용설명서 제작", "Word handbook generation"],
+  report: ["Word 문서 제작", "Word document generation"],
   zip: ["ZIP 만들기", "Creating the ZIP"],
   retry: ["실패한 작업 다시 시도", "Retrying failed steps"],
   progress_stream: ["분석 상태 확인", "Checking progress"],

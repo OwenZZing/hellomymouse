@@ -19,11 +19,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import handbook
+import hypothesis_report
 import main
 from handbook_samples import Reader, example
+from hypothesis_samples import IdeaReader
 
 
-class StarterKitTests(unittest.TestCase):
+class ReportApiCase(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         for attr in ("_JOB_STATE_DIR", "_SESSION_STATE_DIR", "_UPLOAD_ROOT_DIR", "_RESULT_ROOT_DIR"):
@@ -113,6 +115,8 @@ class StarterKitTests(unittest.TestCase):
     def retry(self, **fields):
         return self.client.post(f"/api/job/{self.job}/retry", json={"session_id": self.owner, **fields})
 
+
+class StarterKitTests(ReportApiCase):
     def assert_handbook(self, status, ids):
         self.assertNotIn("zip", status)
         self.assertEqual([f["id"] for f in status["files"]], ["handbook"])
@@ -426,3 +430,171 @@ class StarterKitTests(unittest.TestCase):
         self.assertEqual(status["error"], "job_interrupted")
         self.assertNotIn("study", status)
         self.assertFalse(self.calls)
+
+
+class HypothesisApiTests(ReportApiCase):
+    def setUp(self):
+        super().setUp()
+        self.enterContext(patch.dict(sys.modules, {
+            "hypothesis_report": SimpleNamespace(build_hypotheses=self.build_hypotheses),
+        }))
+
+    def build_hypotheses(self, client, labs, refs, options, output, progress, cache, publish):
+        self.assertNotIn("api_key", options)
+        if not cache.get("analysis_complete"):
+            self.assertIsNotNone(client)
+            cache.update(stage="hypotheses", sources=[Path(p).name for p in [*labs, *refs]])
+            progress("Reviewing evidence", 60)
+            if "quota" in self.failures:
+                raise RuntimeError("429 insufficient_quota private-test-key")
+            cache["analysis_complete"] = True
+        else:
+            self.assertIsNone(client)
+            self.assertEqual(cache["sources"], ["lab_source.pdf", "ref_outside.pdf"])
+        name = "Hypothesis Report.docx" if options["language"] == "en" else "가설 보고서.docx"
+        item = dict(id="hypotheses", filename=name, status="pending", error="", needs_api=False)
+        manifest = {"files": [item], "warnings": [], "needs_api": False}
+        publish(manifest)
+        if "save" in self.failures:
+            item.update(status="failed", error="render_failed")
+        else:
+            doc = Document()
+            doc.add_heading(name, 1)
+            doc.save(output / name)
+            item.update(status="ready")
+        return manifest
+
+    def test_tool_scoped_reports_remain_distinct_after_restart(self):
+        body = self.upload()
+        self.start({**body, "tool": "hypotheses"})
+        starter = self.job
+        self.assertEqual(self.download("hypotheses").status_code, 404)
+        main.jobs[starter].pop("tool")
+        main._persist_job_state(starter, main.jobs[starter])
+        self.job = self.client.post("/api/hypotheses", json={**body, "tool": "handbook"}).json()["job_id"]
+        self.assertNotEqual(self.job, starter)
+        status = self.wait_job(self.job)
+        self.assertEqual(status["status"], "done")
+        self.assertEqual(status["tool"], "hypotheses")
+        self.assertEqual(status["files"][0]["filename"], "Hypothesis Report.docx")
+        self.assertFalse(status["chapters"])
+        self.assertEqual(self.download("handbook").status_code, 404)
+        self.assertEqual(self.download("00").status_code, 404)
+        self.assertEqual(self.download("zip").status_code, 404)
+        main.jobs.clear()
+        main.sessions.clear()
+        for route, expected in (("analyze", starter), ("hypotheses", self.job)):
+            self.assertEqual(self.client.post(f"/api/{route}", json=body).json(), {"job_id": expected})
+        self.assertEqual(self.wait_job(starter)["tool"], "handbook")
+        self.assertEqual(self.wait_job(self.job)["tool"], "hypotheses")
+        stream = self.client.get(f"/api/progress/{self.job}?session={self.owner}")
+        self.assertEqual(json.loads(stream.text.removeprefix("data: "))["message"], "Hypothesis report ready")
+        default = self.client.get(f"/api/download/{self.job}?session={self.owner}")
+        self.assertEqual(default.content, self.download("hypotheses").content)
+        self.assertEqual(Document(BytesIO(default.content)).paragraphs[0].text, "Hypothesis Report.docx")
+        self.assertEqual(self.retry().status_code, 409)
+        self.assertEqual(self.api.call_count, 2)
+        self.assertEqual(self.count.call_count, 2)
+
+    def test_hypothesis_pipeline_rebuilds_word_from_the_persisted_analysis(self):
+        self.enterContext(patch.dict(sys.modules, {"handbook": handbook, "hypothesis_report": hypothesis_report}))
+        labs, refs, options = example(self.root / "sample")
+        uploads = [(role, (path.name, path.read_bytes(), "application/pdf"))
+                   for role, paths in (("files", labs), ("ref_files", refs)) for path in paths]
+        self.owner = self.client.post("/api/upload", files=uploads).json()["session_id"]
+        projects = options.pop("stage0_result")
+        body = dict(session_id=self.owner, api_key="private-test-key", api_provider="openai", **options)
+        with patch("analyzer.processor.AnalysisPipeline.run_stage0", return_value=projects):
+            self.assertEqual(self.client.post("/api/stage0", json=body).json()["projects"], projects["projects"])
+        reader = IdeaReader()
+        self.api.reset_mock()
+        self.api.return_value.call.side_effect = reader.call
+        with patch.object(hypothesis_report, "validate_document", side_effect=OSError("private-detail")):
+            self.job = self.client.post("/api/hypotheses", json=body).json()["job_id"]
+            failed = self.wait_job(self.job)
+        self.assertEqual(failed["error"], "report_failed")
+        self.assertNotIn("private-detail", str(failed))
+        self.assertFalse(failed["needs_api"])
+        self.assertEqual(self.download("hypotheses").status_code, 404)
+        main.jobs.clear()
+        main.sessions.clear()
+        self.assertEqual(self.retry().json(), {"job_id": self.job})
+        status = self.wait_job(self.job)
+        self.assertEqual(status["status"], "done", status)
+        self.assertEqual(status["files"][0]["filename"], "가설 보고서.docx")
+        self.assertEqual([call[0] for call in reader.calls], ["HM:paper"] * 6 + ["HM:hypotheses"])
+        self.assertNotIn(body["api_key"], str(reader.calls))
+        result = self.download("hypotheses")
+        result.raise_for_status()
+        doc = Document(BytesIO(result.content))
+        self.assertEqual(doc.core_properties.author, "Hypothesis Maker")
+        xml = ZipFile(BytesIO(result.content)).read("word/document.xml").decode()
+        for i in range(1, 8):
+            self.assertIn(f' w:name="H{i}"', xml)
+        self.assertGreaterEqual(xml.count("★★★★☆"), 7)
+        self.assertIn("sample-05.pdf", xml)
+        self.assertIn("recommended.pdf", xml)
+        self.assertIn("We used ImageJ to measure edge length in synthetic tiles.", xml)
+        self.assertNotIn(body["api_key"], xml)
+        self.api.assert_called_once()
+        self.count.assert_called_once()
+
+    def test_hypothesis_render_retry_and_owner_validation(self):
+        self.failures.add("save")
+        body = {**self.upload(), "language": "ko"}
+        self.job = self.client.post("/api/hypotheses", json=body).json()["job_id"]
+        failed = self.wait_job(self.job)
+        self.assertEqual(failed["error"], "report_failed")
+        self.assertFalse(failed["needs_api"])
+        self.count.assert_not_called()
+        main.jobs.clear()
+        main.sessions.clear()
+        self.failures.clear()
+        self.assertEqual(self.retry(session_id="wrong").status_code, 404)
+        self.assertEqual(self.retry().json(), {"job_id": self.job})
+        status = self.wait_job(self.job)
+        self.assertEqual(status["files"][0]["filename"], "가설 보고서.docx")
+        self.assertEqual(self.download("hypotheses", "wrong").status_code, 404)
+        self.assertEqual(self.download("hypotheses").status_code, 200)
+        self.assertEqual(self.client.get(f"/api/job/{self.job}/status?session=wrong").status_code, 404)
+        self.assertEqual(self.client.get(f"/api/progress/{self.job}?session=wrong").status_code, 404)
+        main.jobs[self.job]["_created"] -= main._JOB_TTL_SECONDS + 1
+        self.assertEqual(self.download("hypotheses").status_code, 404)
+        self.assertEqual(self.retry().status_code, 404)
+        self.assertFalse(main._cache_path(self.job).exists())
+        self.api.assert_called_once()
+        self.count.assert_called_once()
+
+    def test_one_upload_can_run_both_tools_without_duplicate_jobs(self):
+        body = self.upload()
+        self.resume.clear()
+        starter = self.client.post("/api/analyze", json=body).json()["job_id"]
+        self.assertTrue(self.pause.wait(5))
+        try:
+            hypotheses = self.client.post("/api/hypotheses", json=body).json()["job_id"]
+            self.assertNotEqual(hypotheses, starter)
+            self.assertEqual(self.wait_job(hypotheses)["status"], "done")
+            self.assertEqual(self.client.post("/api/analyze", json=body).json(), {"job_id": starter})
+            self.assertEqual(self.client.post("/api/analyze", json={**body, "major": "Math"}).status_code, 409)
+        finally:
+            self.resume.set()
+        self.assertEqual(self.wait_job(starter)["status"], "done")
+        self.assertEqual(self.api.call_count, 2)
+
+    def test_hypothesis_provider_error_is_sanitized_and_needs_a_key(self):
+        self.failures.add("quota")
+        body = self.upload()
+        self.job = self.client.post("/api/hypotheses", json=body).json()["job_id"]
+        status = self.wait_job(self.job)
+        self.assertEqual(status["error"], "credit_exhausted")
+        self.assertEqual(status["stage"], "hypotheses")
+        self.assertTrue(status["needs_api"])
+        self.assertNotIn(body["api_key"], str(status))
+        for path in (main._cache_path(self.job), main._job_state_path(self.job), main._session_state_path(self.owner)):
+            self.assertNotIn(body["api_key"], path.read_text(encoding="utf-8"))
+        self.failures.clear()
+        self.assertEqual(self.retry().json(), {"detail": "api_key_required"})
+        self.assertEqual(self.retry(api_key="replacement-test-key").json(), {"job_id": self.job})
+        self.assertEqual(self.wait_job(self.job)["status"], "done")
+        self.assertEqual(self.api.call_count, 2)
+        self.count.assert_called_once()

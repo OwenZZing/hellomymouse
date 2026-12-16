@@ -46,6 +46,12 @@ Use the contents at the front to jump to a chapter. Chapters 01–04 also have t
 - Each tool counts once per lab paper, even if mentioned several times. The denominator includes successfully analyzed lab papers only. External papers do not contribute to the lab’s method or equipment counts.
 - This handbook helps you understand the papers. Published use does not establish current equipment access or project status. Ask a senior student if you need to know what is still in use.
 
+## Hypothesis Maker on the web
+
+Choose [Hypothesis Maker](https://hellomymouse.com/en/tools/hypotheses) directly below Research Starter Kit on the homepage. Upload lab and reference papers separately, then optionally select a project. The `Hypothesis Report.docx` compares H1–H7 with the original impact ratings, source papers and supporting evidence.
+
+Each tool runs its own analysis and makes separate model calls. Retries within a job reuse saved paper analyses and completed hypotheses. If only Word rendering fails, you can retry without another model call.
+
 ## API costs and key storage
 
 Project discovery uses a separate request. You may skip it on desktop. All five chapters share one analysis of each paper. Longer inputs and detailed explanations may cost more than the previous report. Even a small set of papers can exceed a per-minute token or request limit, a daily allowance or your credit balance. Wait before retrying a rate limit. Check the daily reset time or the provider’s billing settings if your quota or credits are exhausted.

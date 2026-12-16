@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 const title = "Hellomymouse — Research tools for graduate students";
-const description = "Use Research Starter Kit to turn your lab’s papers into Your Lab Handbook. Explore tools for plotting data and practicing mouse stereotaxic surgery in a simulator.";
+const description = "Create Your Lab Handbook with Research Starter Kit or compare seven research hypotheses with Hypothesis Maker. Explore tools for plotting data and practicing mouse stereotaxic surgery in a simulator.";
 
 export const metadata: Metadata = {
   title: { absolute: title },

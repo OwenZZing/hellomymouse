@@ -2,10 +2,12 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { createElement } = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
-const { default: StarterKit } = require("../.next/cache/handbook-tests/_HypothesisMaker.js");
-const { default: Files, downloadParams, retryPlan } = require("../.next/cache/handbook-tests/HandbookFiles.js");
-const { default: Pricing } = require("../.next/cache/handbook-tests/PriceGuide.js");
-const { WarningList, httpError } = require("../.next/cache/handbook-tests/FailureNotice.js");
+const compiled = "../.next/cache/handbook-tests";
+const shared = compiled + "/tools/hypothesis-maker";
+const { default: StarterKit, matchesTool, TOOL_CONFIG } = require(shared + "/_HypothesisMaker.js");
+const { default: Files, downloadParams, retryPlan } = require(shared + "/HandbookFiles.js");
+const { default: Pricing } = require(shared + "/PriceGuide.js");
+const { WarningList, httpError } = require(shared + "/FailureNotice.js");
 const { models } = require("../app/tools/hypothesis-maker/models.json");
 
 const render = (component, props) => renderToStaticMarkup(createElement(component, props));
@@ -21,6 +23,37 @@ for (const locale of ["ko", "en"]) {
   const filename = ko ? "우리 연구실 사용설명서.docx" : "Your Lab Handbook.docx";
   const results = (chapters, file = handbook) =>
     render(Files, { files: [{ ...file, filename }], chapters, locale, onDownload: assert.fail });
+
+  test(locale + " home links the two tools in order and each route keeps its own language switch", () => {
+    const prefix = ko ? "" : "/en";
+    const home = render(require(compiled + prefix + "/page.js").default);
+    const paths = Array.from(home.matchAll(/href="([^"]*\/tools\/[^"]*)"/g), match => match[1]);
+    assert.deepEqual(paths.slice(0, 3), ["hypothesis-maker", "hypotheses", "surgery-trainer"].map(slug => prefix + "/tools/" + slug));
+    const kit = render(require(compiled + paths[0] + "/page.js").default);
+    const hypotheses = render(require(compiled + paths[1] + "/page.js").default);
+    assert.match(kit, />Research Starter Kit<\/h1>/);
+    assert.match(hypotheses, />Hypothesis Maker<\/h1>/);
+    assert.ok(hypotheses.includes(ko ? "가설 7개" : "seven hypotheses"));
+    assert.ok(hypotheses.includes(ko ? "API 가격표" : "API pricing"));
+    assert.ok(hypotheses.includes(ko ? 'href="/en/tools/hypotheses"' : 'href="/tools/hypotheses"'));
+    assert.doesNotMatch(hypotheses, /사용설명서|Lab Handbook|Chapter 00/);
+  });
+
+  test(locale + " hypothesis report has its own download and no handbook chapters", () => {
+    const file = { id: "hypotheses", status: "ready", filename: ko ? "가설 보고서.docx" : "Hypothesis Report.docx" };
+    const report = resultsForReport(file);
+    function resultsForReport(item) {
+      return render(Files, { files: [item], chapters: [], locale, onDownload: assert.fail });
+    }
+    assert.equal(buttonCount(report), 1);
+    assert.ok(report.includes(file.filename));
+    assert.ok(report.includes(ko ? "임팩트 등급" : "impact ratings"));
+    assert.doesNotMatch(report, /사용설명서|Lab Handbook|Chapter 00|<ol|ZIP/);
+    assert.deepEqual(Object.fromEntries(downloadParams("owner", file)), { session: "owner", file: "hypotheses" });
+    const failed = { ...file, status: "failed", error: "render_failed" };
+    assert.equal(buttonCount(resultsForReport(failed)), 0);
+    assert.equal(retryPlan({ status: "error", needs_api: false, files: [failed] }).needsKey, false);
+  });
 
   test(locale + " setup and provider prices", () => {
     const setup = render(StarterKit, { locale });
@@ -76,6 +109,20 @@ for (const locale of ["ko", "en"]) {
     assert.ok(warnings.includes(ko ? "여러 쪽" : "different pages"));
   });
 }
+
+test("tool endpoints and session keys stay separate while old Starter Kit sessions recover", () => {
+  const { handbook: starter, hypotheses } = TOOL_CONFIG;
+  assert.equal(starter.pendingKey, "hypothesis_maker_pending_job");
+  assert.equal(starter.flowKey, "hypothesis_maker_flow_state");
+  assert.equal(starter.endpoint, "/api/analyze");
+  assert.equal(hypotheses.endpoint, "/api/hypotheses");
+  assert.equal(new Set([starter.pendingKey, starter.flowKey, hypotheses.pendingKey, hypotheses.flowKey]).size, 4);
+  assert.equal(matchesTool("handbook", { files: readyChapters }), true);
+  assert.equal(matchesTool("hypotheses", { files: readyChapters }), false);
+  assert.equal(matchesTool("hypotheses", { tool: "handbook" }), false);
+  assert.equal(matchesTool("handbook", { files: [{ id: "hypotheses" }] }), false);
+  assert.equal(matchesTool("hypotheses", { tool: "hypotheses", files: [{ id: "hypotheses" }] }), true);
+});
 
 test("only failures requiring a model call ask for an API key", () => {
   const complete = { status: "done", files: [handbook], chapters: readyChapters };

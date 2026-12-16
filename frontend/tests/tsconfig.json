@@ -1,7 +1,7 @@
 {
   "extends": "../tsconfig.json",
   "compilerOptions": {
-    "rootDir": "../app/tools/hypothesis-maker",
+    "rootDir": "../app",
     "outDir": "../.next/cache/handbook-tests",
     "noEmit": false,
     "types": ["node"],
@@ -9,5 +9,12 @@
     "module": "Node16",
     "moduleResolution": "Node16"
   },
-  "include": ["../app/tools/hypothesis-maker/*.tsx"]
+  "include": [
+    "../app/page.tsx",
+    "../app/en/page.tsx",
+    "../app/tools/hypothesis-maker/*.tsx",
+    "../app/tools/hypotheses/page.tsx",
+    "../app/en/tools/hypothesis-maker/page.tsx",
+    "../app/en/tools/hypotheses/page.tsx"
+  ]
 }

@@ -33,7 +33,7 @@ function AvgRating() {
         {"★".repeat(Math.round(avg))}{"☆".repeat(5 - Math.round(avg))}
       </span>
       <span className="text-zinc-400 text-sm font-medium">{avg}</span>
-      <span className="text-zinc-600 text-xs">({count} {count === 1 ? "rating" : "ratings"})</span>
+      <span className="text-zinc-500 text-xs">({count} {count === 1 ? "rating" : "ratings"} across both tools)</span>
     </div>
   );
 }
@@ -53,7 +53,7 @@ function UsageCount() {
   return (
     <p className="text-xs text-zinc-500 mt-3 font-mono">
       <span className="text-violet-400 font-semibold">{count.toLocaleString("en-US")}</span>{" "}
-      {count === 1 ? "report" : "reports"} generated so far
+      {count === 1 ? "report" : "reports"} generated across both tools
     </p>
   );
 }
@@ -65,6 +65,14 @@ const tools = [
     description:
       "A Personalized Research Onboarding Guide for New Graduate Students. Turn your lab’s papers into Your Lab Handbook. Pick your first paper in Chapter 00, then use the contents to find concepts, methods and tools as you read.",
     tags: ["Claude / GPT / Gemini / OpenRouter", "Excerpts and PDF pages", "One Word document"],
+    status: "live",
+  },
+  {
+    slug: "hypotheses",
+    name: "Hypothesis Maker",
+    description:
+      "Turn open questions from your reading into seven research hypotheses. Choose a project to focus on and compare the evidence and potential impact of each idea in a Word report.",
+    tags: ["Claude / GPT / Gemini / OpenRouter", "7 hypotheses · Impact ratings", "Word report"],
     status: "live",
   },
   {
@@ -107,7 +115,8 @@ function commitToolName(commit: Commit) {
   if (source.includes("surgery-trainer") || source.includes("stereotaxic") || source.includes("surgery trainer")) {
     return "Mouse Stereotaxic Trainer";
   }
-  if (source.includes("hypothesis-maker") || source.includes("hypothesis maker") || source.includes("research starter kit")) {
+  if (source.includes("hypotheses") || source.includes("hypothesis maker")) return "Hypothesis Maker";
+  if (source.includes("hypothesis-maker") || source.includes("research starter kit")) {
     return "Research Starter Kit";
   }
   return "Hellomymouse";
