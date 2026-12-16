@@ -4,6 +4,7 @@ import Link from "next/link";
 import BrainInSquares from "../BrainInSquares";
 import { useEffect, useState } from "react";
 import { AverageRating, useReviews } from "../tools/hypothesis-maker/Reviews";
+import { starterKitIntro } from "../tools/hypothesis-maker/starterKitIntro";
 import { ReportCount, useWidget, type WidgetData } from "../Widget";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
@@ -12,8 +13,7 @@ const tools = [
   {
     slug: "hypothesis-maker",
     name: "Research Starter Kit",
-    description:
-      "A Personalized Research Onboarding Guide for New Graduate Students. Your Lab Handbook draws on your lab’s papers to show why the research matters and how the findings relate to your project.",
+    description: starterKitIntro.en,
     tags: ["Claude / GPT / Gemini / OpenRouter", "Excerpts and PDF pages", "One Word document"],
     status: "live",
   },

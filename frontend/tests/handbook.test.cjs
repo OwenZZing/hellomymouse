@@ -61,8 +61,13 @@ for (const locale of ["ko", "en"]) {
     const hypotheses = render(require(compiled + paths[1] + "/page.js").default);
     assert.match(kit, />Research Starter Kit<\/h1>/);
     assert.doesNotMatch(home + kit, /00에서|00부터|내 말로|자기 말로|Chapter 00|your own words/i);
-    assert.ok(home.includes(ko ? "왜 중요한지" : "why the research matters"));
-    assert.ok(kit.includes(ko ? "그 문제가 왜 중요한지" : "why it matters"));
+    const intro = ko
+      ? "우리 연구실에서 하는 연구가 뭘까? 그리고 왜 중요할까? 연구실에서 게재한 논문 PDF를 올려주세요. 아무도 가르쳐주지 않은 험난한 대학원생 생활의 첫 번째 청사진을 만들어드릴게요."
+      : "What does our lab study? And why does it matter? Upload PDFs of papers your lab has published.";
+    assert.ok(home.includes(intro));
+    assert.ok(kit.includes(intro));
+    assert.ok(!hypotheses.includes(intro));
+    assert.ok(home.includes(ko ? "Word 문서 한 권" : "One Word document"));
     assert.match(hypotheses, />Hypothesis Maker<\/h1>/);
     assert.ok(hypotheses.includes(ko ? "가설 7개" : "seven hypotheses"));
     assert.ok(hypotheses.includes(ko ? "보고서 1회 예상 비용" : "Estimated cost per report"));
@@ -89,8 +94,9 @@ for (const locale of ["ko", "en"]) {
   test(locale + " setup and provider prices", () => {
     const setup = render(StarterKit, { locale });
     assert.ok(setup.includes(ko ? "신입 대학원생을 위한 연구실 입문 가이드" : "A Personalized Research Onboarding Guide for New Graduate Students"));
-    assert.ok(setup.includes(ko ? "선배에게 물어보기엔 너무 애매하고,<br/>혼자하기엔 너무 막막한 것들을 위하여" : "Your Lab Handbook"));
-    assert.ok(setup.includes(ko ? "Word 문서 한 권" : "one Word document"));
+    assert.ok(setup.includes(ko
+      ? "선배에게 물어보기엔 너무 애매하고,<br/>혼자하기엔 너무 막막한 것들을 위하여"
+      : "For the questions you hesitate to ask a labmate<br/>and the things that feel too daunting to tackle alone."));
     assert.doesNotMatch(setup, /3개월|가설|hypotheses|roadmap|90 days|zip/i);
     for (const [provider, catalog] of Object.entries(models)) {
       for (const model of Object.keys(catalog)) {

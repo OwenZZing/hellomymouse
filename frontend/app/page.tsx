@@ -4,6 +4,7 @@ import Link from "next/link";
 import BrainInSquares from "./BrainInSquares";
 import { useEffect, useState } from "react";
 import { AverageRating, useReviews } from "./tools/hypothesis-maker/Reviews";
+import { starterKitIntro } from "./tools/hypothesis-maker/starterKitIntro";
 import { ReportCount, useWidget, type WidgetData } from "./Widget";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
@@ -14,8 +15,7 @@ const tools = [
   {
     slug: "hypothesis-maker",
     name: "Research Starter Kit",
-    description:
-      "신입 대학원생을 위한 연구실 입문 가이드. 연구실 논문을 바탕으로 연구 주제가 왜 중요한지, 각 논문의 결과가 내 프로젝트와 어떻게 이어지는지 ‘우리 연구실 사용설명서’에 정리해 드려요.",
+    description: starterKitIntro.ko,
     tags: ["Claude / GPT / Gemini / OpenRouter", "원문 발췌와 PDF 쪽수", "Word 문서 한 권"],
     status: "live",
   },

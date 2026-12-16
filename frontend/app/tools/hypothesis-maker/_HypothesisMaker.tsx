@@ -8,6 +8,7 @@ import { reviewsForTool, useReviews } from "./Reviews";
 import { FailureNotice, WarningList, httpError, reasonCode, type JobStatus, type AnalysisWarning } from "./FailureNotice";
 import HandbookFiles, { downloadParams, retryPlan, type DownloadTarget } from "./HandbookFiles";
 import PriceGuide from "./PriceGuide";
+import { starterKitIntro } from "./starterKitIntro";
 
 function readSaved<T extends { createdAt: number }>(key: string): T | null {
   try {
@@ -167,7 +168,7 @@ const COPY = {
     backHome: "← 홈으로",
     subtitle: "신입 대학원생을 위한 연구실 입문 가이드",
     introLines: ["선배에게 물어보기엔 너무 애매하고,", "혼자하기엔 너무 막막한 것들을 위하여"],
-    kitIntro: "연구실이 어떤 문제를 풀려는지, 그 문제가 왜 중요한지 알면 랩미팅에서 어떤 결과에 주목해야 할지 보여요. 연구실 논문 PDF를 올리면 핵심 질문부터 각 논문이 찾은 답까지 ‘우리 연구실 사용설명서’라는 Word 문서 한 권에 담아 드려요.",
+    kitIntro: starterKitIntro.ko,
     steps: ["API 설정", "PDF 업로드", "프로젝트 파악", "분석 설정", "분석 중", "완료"],
     geminiWarning: "논문마다 API를 호출합니다. 여러 편을 분석할 때는 Google AI Studio에서 분당·일일 요청 한도를 먼저 확인하세요.",
     apiKeyLabel: "API 키",
@@ -242,7 +243,7 @@ const COPY = {
     backHome: "← Back to Home",
     subtitle: "A Personalized Research Onboarding Guide for New Graduate Students",
     introLines: ["For the questions you hesitate to ask a labmate", "and the things that feel too daunting to tackle alone."],
-    kitIntro: "Knowing what your lab is trying to find out and why it matters helps you spot the results worth discussing at a lab meeting. Upload your lab’s PDFs to get Your Lab Handbook, one Word document that connects the lab’s main questions to the findings in each paper.",
+    kitIntro: starterKitIntro.en,
     steps: ["API Setup", "Upload PDFs", "Scan Projects", "Configure", "Analyzing", "Done"],
     geminiWarning: "Analysis makes a separate API call for each paper. Check your per-minute and daily request limits in Google AI Studio before starting a large batch.",
     apiKeyLabel: "API Key",
