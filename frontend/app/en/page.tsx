@@ -73,7 +73,7 @@ const tools = [
     description:
       "Practice mouse stereotaxic surgery in a simulator without using live animals. Get feedback on coordinate checks, aseptic technique, animal welfare monitoring, and recovery records.",
     tags: ["Simulation", "Neuroscience", "Korean / English"],
-    status: "live",
+    status: "beta",
   },
   {
     slug: "figurelab",

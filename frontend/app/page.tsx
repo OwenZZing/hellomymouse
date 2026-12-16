@@ -77,7 +77,7 @@ const tools = [
     description:
       "실제 동물을 사용하지 않고 마우스 정위 수술 과정을 연습하는 교육용 시뮬레이터입니다. 좌표 확인, 무균 조작, 동물 상태 관찰, 회복 과정 기록을 평가합니다.",
     tags: ["모의 실습", "신경과학", "한국어 / 영어"],
-    status: "live",
+    status: "beta",
   },
   {
     slug: "figurelab",
