@@ -1,0 +1,109 @@
+import re
+from collections import defaultdict
+from itertools import combinations
+from typing import NamedTuple
+
+
+class Connection(NamedTuple):
+    paper: str
+    sentence: str
+    terms: tuple
+    spans: tuple
+
+
+def connections(entries, reading):
+    by_paper = defaultdict(list)
+    for entry in entries:
+        for pid in entry["uses"]:
+            by_paper[pid].append(entry)
+    result = []
+    seen = set()
+    for paper in reading:
+        pid = paper["id"]
+        group = by_paper[pid]
+        if len(group) < 2:
+            continue
+        aliases = defaultdict(set)
+        for entry in group:
+            for key in ("ko", "en", "abbr", "source"):
+                label = entry.get(key, "").strip()
+                if len(label) >= 2:
+                    aliases[label.casefold()].add(entry["id"])
+        if not aliases:
+            continue
+        names = "|".join(map(re.escape, sorted(aliases, key=len, reverse=True)))
+        pattern = re.compile(r"(?<![A-Za-z0-9_가-힣])(?:" + names + r")(?![A-Za-z0-9_])", re.I)
+        for entry in group:
+            sentence = entry["uses"][pid]["sense"].strip()
+            if len(sentence) > 280 or re.search(r"[.!?]\s+\S", sentence):
+                continue
+            spans = {}
+            for match in pattern.finditer(sentence):
+                ids = aliases.get(match[0].casefold(), ())
+                if len(ids) == 1:
+                    spans.setdefault(next(iter(ids)), match.span())
+            if len(spans) != 2 or entry["id"] not in spans:
+                continue
+            pair = frozenset(spans)
+            remainder = pattern.sub("", sentence)
+            if pair in seen or not re.search(r"[가-힣]{3}|[a-zA-Z]{4}", remainder):
+                continue
+            seen.add(pair)
+            result.append(Connection(pid, sentence, tuple(spans), tuple(spans.values())))
+    return result
+
+
+def overview(edges, labels, focus, intro):
+    neighbors = defaultdict(list)
+    for edge in edges:
+        for key in edge.terms:
+            neighbors[key].append(edge)
+    best = None
+    chosen = [], []
+    for key, adjacent in neighbors.items():
+        for group in combinations(adjacent, min(2, len(adjacent))):
+            others = [next(k for k in edge.terms if k != key) for edge in group]
+            ids = [key, *others]
+            papers = {edge.paper for edge in group}
+            familiar = sum(labels[k].casefold() in intro.casefold() for k in ids)
+            score = (len(focus & papers), familiar, len(group), len(papers), -max(len(labels[k]) for k in ids))
+            if best is None or score > best:
+                best = score
+                chosen = ids, list(group)
+    return chosen
+
+
+def diagram(labels):
+    import pymupdf as pdf
+
+    ink, teal, line = (0.07, 0.19, 0.27), (0.04, 0.35, 0.38), (0.21, 0.53, 0.55)
+    pale = (0.91, 0.96, 0.96)
+    if len(labels) not in (2, 3) or any(not label or len(label) > 44 for label in labels):
+        return None
+    fork = len(labels) == 3
+    centers = [(204, 21), (100, 84), (308, 84)] if fork else [(90, 24), (318, 24)]
+    with pdf.open() as drawing:
+        page = drawing.new_page(width=408, height=105 if fork else 48)
+        if fork:
+            page.draw_polyline([(100, 71), (100, 52), (308, 52), (308, 71)], color=line, width=1.4)
+            page.draw_line((204, 34), (204, 52), color=line, width=1.4)
+            page.draw_circle((204, 52), 3, fill=teal, color=None)
+        else:
+            page.draw_line((174, 24), (234, 24), color=line, width=1.4)
+            page.draw_circle((204, 24), 3, fill=teal, color=None)
+        for i, (label, (x, y)) in enumerate(zip(labels, centers)):
+            font = pdf.Font("helv" if label.isascii() else "korea")
+            if not all(font.has_glyph(ord(c)) for c in label):
+                return None
+            half = 100 if fork and not i else 86
+            size = min(15, (half*2-16) / max(1, font.text_length(label, fontsize=1)))
+            if size < 11:
+                return None
+            primary = fork and not i
+            page.draw_rect((x-half, y-17, x+half, y+17), color=teal if primary else line,
+                           fill=teal if primary else pale, width=0.8, radius=0.22)
+            page.insert_font(fontname=f"node{i}", fontbuffer=font.buffer)
+            page.insert_text((x-font.text_length(label, fontsize=size)/2, y+size*0.34), label,
+                             fontname=f"node{i}", fontsize=size,
+                             color=(1, 1, 1) if primary else ink)
+        return page.get_pixmap(matrix=pdf.Matrix(3, 3), alpha=False).tobytes("png")

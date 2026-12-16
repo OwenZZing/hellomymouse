@@ -149,6 +149,77 @@ class HandbookTests(unittest.TestCase):
                         self.assertIn(f"[{i}]", body["03"])
                         self.assertIn(f"Measuring tile edges in simulated images with {i} percent noise", body["00"])
 
+    def test_connected_glossary_keeps_all_levels_together_without_model_calls_for_figures(self):
+        for en in (False, True):
+            with self.subTest(en=en):
+                self.reader = Reader()
+                self.cache = {}
+                args = example(self.root / ("math" if en else "images"), 1, en)
+                base = self.reader.call
+                relation = "A tree cannot contain a cycle." if en else "이 연구의 중앙값은 픽셀 단위로 측정한 길이를 요약합니다."
+
+                def paired(prompt, system, max_tokens):
+                    value = json.loads(base(prompt, system, max_tokens))
+                    if system.startswith("HB:paper"):
+                        value["terms"][0].update(sense=relation, tier="advanced")
+                        value["terms"].append(dict(source="tree" if en else "pixels", en="Tree" if en else "Pixels",
+                                                   ko="트리" if en else "픽셀", tier="basic",
+                                                   sense="The study graph." if en else "길이의 단위입니다."))
+                    if system.startswith("HB:concepts"):
+                        self.assertNotIn('"tier"', prompt)
+                    return json.dumps(value)
+
+                with patch.object(self.reader, "call", paired):
+                    manifest = self.run_job(*args)
+                self.assertEqual(Counter(stage for stage, *_ in self.reader.calls),
+                                 {"HB:paper": 1 + len(args[1]), "HB:concepts": 1, "HB:methods": 1,
+                                  "HB:overview": 1, "HB:practice": 1})
+                body = self.verify(manifest, en)["02"]
+                self.assertEqual(body.count(relation), 1)
+                self.assertIn(relation + "\xa0[1]", body)
+                target = self.root / manifest["files"][0]["filename"]
+                doc = Document(target)
+                self.assertEqual(len(doc.inline_shapes), 1)
+                headings = [p.text.split("\xa0[")[0] for p in doc.paragraphs if p.style.name == "Heading 2"]
+                self.assertEqual(set(headings[:2]), {"Cycle", "Tree"} if en else {"중앙값", "픽셀"})
+                self.assertFalse(set(headings) & {"기초", "핵심", "심화", "Foundations", "Core concepts", "Advanced concepts"})
+                paragraph = next(p for p in doc.paragraphs if relation in p.text)
+                self.assertCountEqual(paragraph._p.xpath("w:hyperlink/@w:anchor"),
+                                      ["ch02_C01", "ch02_C02", "ch00_P01"])
+                with patch("handbook.word.diagram", side_effect=RuntimeError("missing font")):
+                    retry = self.verify(self.run_job(*args, local=True), en)
+                self.assertEqual(body.replace("\n\n", "\n", 1), retry["02"])
+                self.assertEqual(len(Document(target).inline_shapes), 0)
+
+    def test_connections_require_a_shared_paper_and_unambiguous_explanation(self):
+        from handbook.connections import connections, diagram, overview
+
+        def term(key, name, pid, text, abbr=""):
+            return dict(id=key, en=name, abbr=abbr, uses={pid: {"sense": text}})
+
+        papers = [{"id": "P01"}, {"id": "P02"}]
+        left = term("A", "Vertices", "P01", "Edges join vertices.")
+        right = term("B", "Edges", "P02", "Edges join vertices.")
+        self.assertFalse(connections([left, right], papers))
+        right["uses"] = left["uses"].copy()
+        edges = connections([left, right], papers)
+        self.assertEqual(len(edges), 1)
+        self.assertEqual(set(edges[0].terms), {"A", "B"})
+        right = term("B", "Edges", "P01", "In this graph.", "ABC")
+        for text in ("Vertices and edges", "Vertices, edges", "Vertices. Edges connect them.",
+                     "Vertices belong to hedges.", "Vertices belong to ABC."):
+            left["uses"]["P01"]["sense"] = text
+            duplicate = term("C", "Something else", "P01", "", "ABC")
+            self.assertFalse(connections([left, right, duplicate], papers), text)
+        other = term("C", "Paths", "P01", "Paths connect vertices.")
+        left["uses"]["P01"]["sense"] = "Edges join vertices."
+        edges = connections([left, other, right], papers)
+        keys, group = overview(edges, {"A": "Vertices", "B": "Edges", "C": "Paths"}, set(), "Paths in a graph")
+        self.assertEqual(keys[0], "A")
+        self.assertEqual(len(group), 2)
+        self.assertTrue(diagram(["Vertices", "Edges", "Paths"]).startswith(b"\x89PNG"))
+        self.assertIsNone(diagram(["A" * 100, "Short"]))
+
     def test_previous_session_restores_without_paying_again_or_showing_old_writing_prompts(self):
         args = example(self.root / "sources", 1, True)
         previous_keys, recent_keys = {}, {}
@@ -163,6 +234,9 @@ class HandbookTests(unittest.TestCase):
             previous = prefix + analysis._PREVIOUS_TASKS.get(kind, analysis.TASKS[kind])
             previous_keys[analysis.fingerprint([system, prompt])] = analysis.fingerprint([previous, prompt])
             recent = system.replace(analysis.CITATION_GUIDANCE + "\n", "")
+            if kind == "paper":
+                self.assertNotIn("tier", system)
+                recent = recent.replace(analysis.TASKS["paper"], analysis._TIERED_PAPER)
             recent_keys[analysis.fingerprint([system, prompt])] = analysis.fingerprint([recent, prompt])
             return call(prompt, system, max_tokens)
 

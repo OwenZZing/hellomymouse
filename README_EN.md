@@ -12,7 +12,7 @@ Knowing what your lab is trying to find out helps you spot the findings that mat
 
 | Chapter | When to read it |
 |---|---|
-| Concepts and Terms | Start with the key ideas and abbreviations you’ll need to understand your lab’s papers. |
+| Concepts and Terms | The first chapter brings concepts and abbreviations together without dividing them by difficulty. When a paper clearly discusses terms together, the handbook adds a simple diagram and a brief explanation without an extra AI call. |
 | Lab and Projects | See how your topic connects to the lab’s published work and find questions for a first meeting with your advisor. |
 | Methods and Tools | Find out why a method was used, what kind of output it produces and how to interpret it. |
 | Reading and Practice | Choose a reading order, interpret a figure or prepare for journal club. |

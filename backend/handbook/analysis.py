@@ -29,6 +29,8 @@ interpretation only. Never give experimental procedures, implementation steps fo
 or operational advice. Refer supervised activities to official training. Use definitions, assumptions
 and proof ideas for theory; datasets, frameworks and metrics for computing. Adapt to the actual field.
 Use short complete sentences, plain text, no headings or markup."""
+_TERM_GUIDANCE = """In sense, name this term and one other listed term exactly and explain their link in one brief sentence
+only if supported by the paper. Otherwise give just this term's role."""
 TASKS = {
     "paper": """Read this single paper. Pick a concrete topic and up to 4 essential concepts.
 List distinct methods actually used, including ALL named software, libraries, statistics and instruments
@@ -38,12 +40,12 @@ evidence fragment for each used method containing its name. Choose a short exact
 Use a short name as printed, omit version suffixes from tool names and put exact versions in spec instead.
 Give a neutral question, a brief introduction, and a 1-2 sentence finding. Use both ko and en even
 for an English guide. Use abbr only when the source explicitly pairs it with that expansion.
-Set difficulty to exactly one of intro, core, advanced. Set tier to exactly one of basic, core, advanced.
+""" + _TERM_GUIDANCE + """
 {"title":"verbatim title","topic":"","question":"","importance":"","subject":"","finding":"",
 "difficulty":"intro|core|advanced","why":"why read at this point given prior knowledge",
 "prerequisite":"","look":"what to inspect without guessing figure numbers","ask":"question before reading",
 "connection":"","quotes":[{"page":1,"quote":""}],
-"terms":[{"source":"literal term","ko":"","en":"full term","abbr":"","tier":"basic|core|advanced",
+"terms":[{"source":"literal term","ko":"","en":"full term","abbr":"",
 "sense":"specific meaning in context"}],
 "methods":[{"name":"","category":"","use":"specific role in this paper","spec":"","evidence":""}]}""",
     "overview": """Synthesize the lab papers for a non-specialist. Start with the big question and why it
@@ -73,8 +75,12 @@ addresses that question, without revealing the finding. Leave it blank if unsupp
 Use reflective questions and optional exercises. Do not ask the reader to explain, restate or submit anything."""
 CITATION_GUIDANCE = """Keep author names, titles, filenames and citation labels out of narrative prose.
 Preserve verbatim evidence, titles in metadata and the requested structured IDs. The document supplies numbered references."""
+_TIERED_PAPER = TASKS["paper"].replace(
+    _TERM_GUIDANCE,
+    "Set difficulty to exactly one of intro, core, advanced. Set tier to exactly one of basic, core, advanced."
+).replace('"abbr":"",\n"sense"', '"abbr":"","tier":"basic|core|advanced",\n"sense"')
 _PREVIOUS_TASKS = {
-    "paper": TASKS["paper"].replace('"connection":""', '"explain":"what to explain afterwards"'),
+    "paper": _TIERED_PAPER.replace('"connection":""', '"explain":"what to explain afterwards"'),
     "practice": TASKS["practice"].replace("comparing a figure with its caption", "preparing a figure explanation"),
 }
 STOP = {"quota_day", "quota_minute", "quota_exhausted", "invalid_api_key", "credit_exhausted",
@@ -150,12 +156,10 @@ def parse_paper(raw, src):
         m["page"] = passage[0]
         card["methods"].append(m)
     for item in items(raw, "terms"):
-        t = fields(item, "source ko en abbr tier sense")
+        t = fields(item, "source ko en abbr sense")
         if contains(text, t["source"]) and t["sense"] and (t["ko"] or t["en"]):
             if not contains(text, t["abbr"]):
                 t["abbr"] = ""
-            if t["tier"] not in ("basic", "core", "advanced"):
-                t["tier"] = "core"
             card["terms"].append(t)
     return card
 
@@ -183,7 +187,7 @@ def catalogue(labs, detected, assigned):
                     ("sense",) if group == "terms" else ("use", "page", "spec", "evidence"))}
                 if group == "terms":
                     entry["abbr"] = entry["abbr"] or item["abbr"]
-                    if item["tier"] == "core":
+                    if item.get("tier") == "core":
                         entry["tier"] = "core"
     projects = list(themes.values())
     for t in projects:
@@ -215,7 +219,7 @@ def validate(kind, raw, batch):
     result = {clean(v.get("id")): fields(v, keys) for v in items(raw, "items")}
     require(set(result) == set(batch))
     for key, row in result.items():
-        required = keys.split()[:3] if kind == "concepts" and batch[key]["tier"] != "core" else keys.split()
+        required = keys.split()[:3] if kind == "concepts" else keys.split()
         require(all(row[k] for k in required if k != "contrast"))
     return result
 
@@ -235,14 +239,16 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
     def ask(kind, payload, check):
         nonlocal stopped
         prefix = f"HB:{kind}\n{system}\n"
-        prior_instruction = prefix + READING_GUIDANCE + "\n" + TASKS[kind]
-        instruction = prefix + READING_GUIDANCE + "\n" + CITATION_GUIDANCE + "\n" + TASKS[kind]
+        guidance = prefix + READING_GUIDANCE + "\n"
+        current = guidance + CITATION_GUIDANCE + "\n"
+        instruction = current + TASKS[kind]
         prompt = json.dumps({"student": profile, **payload}, ensure_ascii=False, separators=(",", ":"))
         digest = fingerprint([instruction, prompt])
         if digest in responses:
             return responses[digest]
         if responses:
-            for legacy in (prior_instruction, prefix + _PREVIOUS_TASKS.get(kind, TASKS[kind])):
+            prior = _TIERED_PAPER if kind == "paper" else TASKS[kind]
+            for legacy in (current + prior, guidance + prior, prefix + _PREVIOUS_TASKS.get(kind, TASKS[kind])):
                 previous = fingerprint([legacy, prompt])
                 if previous in responses:
                     return responses[previous]

@@ -1,5 +1,6 @@
 import re
 from contextlib import contextmanager
+from io import BytesIO
 from itertools import count
 from pathlib import Path
 from zipfile import ZipFile
@@ -9,6 +10,8 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Mm, Pt, RGBColor
 from lxml import etree
+
+from .connections import diagram
 
 
 CHAPTER_ORDER = ("02", "01", "03", "04", "00")
@@ -180,6 +183,36 @@ class Handbook:
                     pos = match.end()
         run(p, text[pos:], color=GRAY if compact else INK, size=size)
         self.cite(p, sources)
+        return p
+
+    def concept_diagram(self, labels):
+        p = None
+        try:
+            image = diagram(labels)
+            if not image:
+                return
+            p = self.doc.add_paragraph()
+            p.paragraph_format.line_spacing = 1.0
+            p.paragraph_format.keep_with_next = True
+            p.paragraph_format.space_before = Pt(6)
+            p.paragraph_format.space_after = Pt(8)
+            shape = p.add_run().add_picture(BytesIO(image), width=Mm(143))
+            shape._inline.docPr.set("descr", self.t("개념 연결", "Concept connections") + " · " + " / ".join(labels))
+        except Exception:
+            if p is not None:
+                p._p.getparent().remove(p._p)
+
+    def connection(self, edge, *, label="", current=None):
+        p = self.doc.add_paragraph()
+        if label:
+            run(p, label + "  ", True, BLUE)
+        pos = 0
+        for key, (start, end) in zip(edge.terms, edge.spans):
+            run(p, edge.sentence[pos:start])
+            self.reference(p, key if key != current else None, edge.sentence[start:end], size=12)
+            pos = end
+        run(p, edge.sentence[pos:])
+        self.cite(p, [edge.paper])
         return p
 
     def links(self, pairs, label=""):
