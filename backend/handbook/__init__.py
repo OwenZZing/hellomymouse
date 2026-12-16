@@ -34,7 +34,8 @@ def build_handbook(client, lab_paths, ref_paths, options, output_dir, progress, 
     ready = {}
     for i, number in enumerate(["01", "02", "03", "04", "00"]):
         row = chapters[number]
-        progress(("Creating Word handbook" if en else "Word 사용설명서 제작 중") + f" · {number}", 81+i*3)
+        progress(("Creating Word handbook" if en else "Word 사용설명서 제작 중") + " · " + book.chapter_title(number),
+                 81+i*3)
         if number in errors:
             row.update(status="failed", error=errors[number], needs_api=True)
         else:

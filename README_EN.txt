@@ -8,13 +8,11 @@ and too big to tackle alone.
 
 ## Your Lab Handbook
 
-`Your Lab Handbook.docx` contains Chapters 00–04 in one Word document.
-
-**Start with Chapter 00. Explore the rest as you need it.** Look up an unfamiliar term while reading or preparing for a lab meeting, follow the reference back to the paper, then try to explain it in your own words. There is nothing to submit.
+Knowing what your lab is trying to find out helps you spot the findings that matter to your project. `Your Lab Handbook.docx` brings together the lab’s main questions, why they matter and what each paper found.
 
 | Chapter | When to read it |
 |---|---|
-| 00 Start Here | Decide what to read first. This chapter aims for one or two pages with the main question, up to three papers, key concepts and methods. |
+| First Papers and Key Concepts | See which papers to read first and why. The opening section highlights up to three papers and the key concepts and methods behind them. |
 | 01 Lab and Projects | See how your topic connects to the lab’s published work and find questions for a first meeting with your advisor. |
 | 02 Concepts and Terms | Look up definitions, prerequisites, abbreviations and the papers and methods that use them. |
 | 03 Methods and Tools | Find out why a method was used, what kind of output it produces and how to interpret it. |

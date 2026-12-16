@@ -66,7 +66,7 @@ class Reader:
                            why="A familiar drawing makes the role of the no-cycle assumption easy to isolate.",
                            look="Locate the assumption that would be violated by two routes.",
                            ask="Where must two distinct routes part and meet again?",
-                           explain="Explain which assumption guarantees existence and which ensures uniqueness.")
+                           connection="A proof by contradiction tests whether two routes can satisfy the tree assumptions.")
             else:
                 number = int(re.search(r"with (\d+) percent", text)[1])
                 title = f"Measuring tile edges in simulated images with {number} percent noise"
@@ -85,7 +85,8 @@ class Reader:
                            why=t(f"잡음 {number}%라는 조건 하나에 집중해 측정 단위를 익힐 수 있어요.", "Focus on one noise level and the unit of length."),
                            look=t("결과에서 길이의 단위와 비교 조건을 찾아보세요.", "Check the units in Results."),
                            ask=t("유독 큰 측정값은 대표값에 어떤 영향을 줄까요?", "How would an outlier affect the summary?"),
-                           explain=t("그림 크기와 실제 길이를 구분해 설명해 보세요.", "Distinguish image size and physical length."))
+                           connection=t(f"{method}로 변의 길이를 픽셀 단위로 재면 잡음에 따른 측정값 차이를 비교할 수 있습니다.",
+                                        f"Measuring edge lengths in pixels with {method} allows comparisons across noise levels."))
             record = dict(name=method, category="Proof" if theory else t("소프트웨어", "Software"),
                           use="Check uniqueness" if theory else t("타일 변 길이 측정", "Measure edges"),
                           evidence=evidence, spec="unverified model 957")
@@ -100,7 +101,7 @@ class Reader:
                          questions=[t("우리 주제와 가장 가까운 잡음 조건은 어느 논문에 나오나요?",
                                       "Which example best motivates the no-cycle assumption?"),
                                     t("길이를 비교할 때 먼저 볼 기준은 무엇인가요?",
-                                      "Which part of the proof should I be able to explain at our next discussion?")])
+                                      "Which assumption is central to this proof?")])
         elif stage == "HB:concepts":
             value = dict(items=[dict(id=k, definition=t("값을 크기순으로 놓았을 때 한가운데 오는 값입니다.",
                                                       "A cycle is a closed path with no repeated vertices except its endpoints."),
@@ -124,7 +125,7 @@ class Reader:
                 contrast=t("눈대중과 달리 길이를 수치로 비교할 수 있어요.", "A direct proof instead derives the claim without negating it."))
                 for k in data["items"]])
         elif stage == "HB:practice":
-            value = dict(exercises=[dict(paper=next(iter(data["papers"])), title=t("가상 길이 비교", "Explain a path"),
+            value = dict(exercises=[dict(paper=next(iter(data["papers"])), title=t("가상 길이 비교", "Paths in a tree"),
                 purpose=t("그래프에서 대표값과 개별 측정값 구별하기", "Separate existence and uniqueness."),
                 prerequisite=t("중앙값", "Paths"), tools=t("무료 스프레드시트", "Paper and pencil"), minutes=15,
                 task=t("가상의 길이 2, 3, 10을 점으로 그려 중앙값 위치를 표시해 보세요.", "Sketch a tree and describe the route between two leaves."),
@@ -132,7 +133,7 @@ class Reader:
                 dict(paper=next(iter(data["papers"])), title=t("저널클럽 한 장 설명", "A one-slide journal club"),
                      purpose=t("관찰과 해석 구분하기", "Connect the drawing to the proof."),
                      prerequisite=t("픽셀과 길이", "Connectedness"), tools=t("빈 종이", "Paper"), minutes=10,
-                     task=t("측정값 하나와 그 값에 대한 가능한 설명 두 가지를 말해 보세요.",
+                     task=t("측정값 하나를 두고 가능한 해석 두 가지를 비교해 보세요.",
                             "Draw two routes and circle the part that conflicts with the definition of a tree."),
                      check=t("논문이 직접 보여주지 않은 부분을 짚을 수 있나요?", "Can you name the assumption that fails?"))])
         else:

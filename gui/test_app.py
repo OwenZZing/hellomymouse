@@ -214,9 +214,35 @@ class StarterKitTests(unittest.TestCase):
         self.assertEqual(options['review']['stars'], 4)
         self.assertEqual(output.name, 'Your Lab Handbook')
         self.assertEqual(list(output.iterdir()), [output / 'Your Lab Handbook.docx'])
-        self.assertIn('Chapter 00', self.app._chapter_labels['00'].cget('text'))
+        self.assertEqual(self.app._chapter_labels['00'].cget('text'), 'First Papers and Key Concepts  ·  Ready')
+        self.assertIn('Chapter 01', self.app._chapter_labels['01'].cget('text'))
         self.app._ref_sel._path_var.set('')
         self.assertTrue(self.app._select_proj_btn.instate(['disabled']))
+
+    def test_opening_title_and_failure_use_no_number_in_either_language(self):
+        def visible_text():
+            text = '\n'.join(str(w.cget('text')) for frame in (self.app._out_sel, self.app._out_frame)
+                             for w in frame.winfo_children() if 'text' in w.keys())
+            text = text.replace(str(self.app._output_dir), '')
+            self.assertNotIn('00', text)
+            return text
+
+        self.fail = '00'
+        self._run()
+        self.assertIn('빠진 항목은 먼저 읽을 논문과 핵심 개념입니다.', visible_text())
+        self.assertNotIn('첫 부분에는', visible_text())
+        self.app._lang_buttons[0].invoke()
+        self.assertIn('Retry First Papers and Key Concepts', visible_text())
+        self.assertNotIn('The opening section', visible_text())
+        self.fail = None
+        self.app._retry_btn.invoke()
+        self._finish_task()
+        self.assertIn('which papers to read first', visible_text())
+        self.app._lang_buttons[1].invoke()
+        self.assertIn('먼저 읽을 논문과 핵심 개념  ·  완료', visible_text())
+        self.assertIn('01장  연구실과 프로젝트', visible_text())
+        self.assertIn('연구 주제를 이해하는 데 왜 중요한지', visible_text())
+        self.app._make_api_client.assert_called_once()
 
     def test_korean_estimate_updates_for_selected_model_and_nested_external_folder(self):
         self.app._api_sel._prices.invoke()
@@ -388,7 +414,9 @@ class StarterKitTests(unittest.TestCase):
         def headings(path):
             return [p.text for p in Document(path).paragraphs if p.style.name == 'Heading 1']
 
-        self.assertEqual([h[:2] for h in headings(partial)], ['00', '01', '02', '04'])
+        self.assertNotIn(' · 00', self.app._progress._log.get('1.0', 'end'))
+        self.assertEqual(headings(partial), ['First Papers and Key Concepts', '01 Lab and Projects',
+                                             '02 Concepts and Terms', '04 Reading and Practice'])
         self.app._retry_btn.invoke()
         self._finish_task()
         self.assertEqual(len(calls), 5)
@@ -397,7 +425,7 @@ class StarterKitTests(unittest.TestCase):
         folder = self.app._output_dir
         book = folder / 'Your Lab Handbook.docx'
         self.assertEqual(list(folder.iterdir()), [book])
-        self.assertEqual(headings(book), ['00 Start Here', '01 Lab and Projects', '02 Concepts and Terms',
+        self.assertEqual(headings(book), ['First Papers and Key Concepts', '01 Lab and Projects', '02 Concepts and Terms',
                                           '03 Methods and Tools', '04 Reading and Practice'])
         self.assertNotEqual(book, partial)
         with patch.object(handbook, 'validate_document', side_effect=OSError):

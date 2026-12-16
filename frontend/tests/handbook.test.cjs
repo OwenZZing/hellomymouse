@@ -60,6 +60,9 @@ for (const locale of ["ko", "en"]) {
     const kit = render(require(compiled + paths[0] + "/page.js").default);
     const hypotheses = render(require(compiled + paths[1] + "/page.js").default);
     assert.match(kit, />Research Starter Kit<\/h1>/);
+    assert.doesNotMatch(home + kit, /00에서|00부터|내 말로|자기 말로|Chapter 00|your own words/i);
+    assert.ok(home.includes(ko ? "왜 중요한지" : "why the research matters"));
+    assert.ok(kit.includes(ko ? "그 문제가 왜 중요한지" : "why it matters"));
     assert.match(hypotheses, />Hypothesis Maker<\/h1>/);
     assert.ok(hypotheses.includes(ko ? "가설 7개" : "seven hypotheses"));
     assert.ok(hypotheses.includes(ko ? "보고서 1회 예상 비용" : "Estimated cost per report"));
@@ -115,8 +118,10 @@ for (const locale of ["ko", "en"]) {
     const full = results(readyChapters);
     assert.equal(buttonCount(full), 1);
     assert.ok(full.includes(filename));
-    assert.ok(full.includes(ko ? "00 여기부터" : "00 Start Here"));
-    assert.ok(full.indexOf("00 ") < full.indexOf("01 "));
+    const intro = ko ? "먼저 읽을 논문과 핵심 개념" : "First Papers and Key Concepts";
+    assert.ok(full.includes(intro) && full.indexOf(intro) < full.indexOf("01 "));
+    assert.ok(full.includes(ko ? "추천 논문과 선정 이유" : "why each one matters"));
+    assert.doesNotMatch(full, />00 |00만 읽|Chapter 00/);
     assert.equal((full.match(/<li /g) ?? []).length, 5);
     assert.doesNotMatch(full, /zip|0[0-4]\.docx/i);
     assert.equal(buttonCount(results(readyChapters, { ...handbook, status: "pending" })), 0);
@@ -131,7 +136,8 @@ for (const locale of ["ko", "en"]) {
     assert.ok(failed.includes(ko ? "분석 내용을 Word" : "Word generation failed"));
     assert.equal(buttonCount(failed), 0);
     const noStart = results(readyChapters.map(ch => ch.id === "00" ? { ...ch, status: "failed" } : ch));
-    assert.doesNotMatch(noStart, /처음엔 00만|Start with Chapter 00/);
+    assert.ok(noStart.includes(ko ? "누락된 장 · 먼저 읽을 논문과 핵심 개념" : "Missing chapters · First Papers and Key Concepts"));
+    assert.doesNotMatch(noStart, /추천 논문과 선정 이유|why each one matters|· 00|>00 /);
   });
 
   test(locale + " previous sessions retain original downloads until rebuilt", () => {

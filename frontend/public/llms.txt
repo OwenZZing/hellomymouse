@@ -16,7 +16,7 @@ Motto: "Ruptis Claustris, Scientia Omnibus" — Breaking down barriers. Knowledg
 - Description: A Personalized Research Onboarding Guide for New Graduate Students. Research Starter Kit turns uploaded papers into Your Lab Handbook (우리 연구실 사용설명서). Students can choose their experience level and project. External reading is kept separate from the lab’s methods and tool counts.
 - Primary audience: New graduate students across disciplines
 - Supported providers: Anthropic, OpenAI, Google Gemini, OpenRouter
-- Output: One Word document (.docx) with five chapters. Begin with 00 Start Here. Use 01 Lab and Projects, 02 Concepts and Terms, 03 Methods and Tools and 04 Reading and Practice for reference, with source excerpts and PDF page numbers where verified.
+- Output: One Word document (.docx). First Papers and Key Concepts shows why the recommended papers matter to the lab’s research. The four chapters cover the lab and its projects, concepts and terms, methods and tools, and reading and practice. The handbook includes verified excerpts and PDF page numbers when available.
 - Languages: Korean (primary), English
 
 ### Hypothesis Maker (논문 기반 연구 가설 제안)

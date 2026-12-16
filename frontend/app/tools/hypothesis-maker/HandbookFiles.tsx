@@ -2,14 +2,14 @@ import { reasonCode, reasonText, type HandbookChapter, type HandbookFile, type J
 
 const titles = {
   ko: {
-    "00": "여기부터",
+    "00": "먼저 읽을 논문과 핵심 개념",
     "01": "연구실과 프로젝트",
     "02": "배경지식과 용어",
     "03": "연구 방법과 분석 도구",
     "04": "논문 읽기와 연습",
   },
   en: {
-    "00": "Start Here",
+    "00": "First Papers and Key Concepts",
     "01": "Lab and Projects",
     "02": "Concepts and Terms",
     "03": "Methods and Tools",
@@ -87,7 +87,8 @@ export default function HandbookFiles(props: Props) {
   const hypotheses = report.id === "hypotheses";
   const chapters = hypotheses ? [] : props.chapters ?? [];
   const ready = report.status === "ready";
-  const missing = chapters.filter(item => item.status === "failed").map(item => item.id);
+  const chapterLabel = (id: HandbookChapter["id"]) => (id === "00" ? "" : id + " ") + titles[locale][id];
+  const missing = chapters.filter(item => item.status === "failed").map(item => chapterLabel(item.id));
   const first = chapters.find(chapter => chapter.id === "00");
   return (
     <section className="mb-6 space-y-4 rounded-xl border border-violet-500/40 bg-violet-500/5 p-5">
@@ -103,7 +104,8 @@ export default function HandbookFiles(props: Props) {
       )}
       {ready && !updating && first?.status === "ready" && (
         <p className="text-sm text-violet-200">
-          {ko ? "처음엔 00만 읽어도 충분해요. 나머지는 필요할 때 펼쳐보세요." : "Start with Chapter 00. Open the other chapters as you need them."}
+          {ko ? "설명서 첫 부분에 추천 논문과 선정 이유를 담았어요. 각 논문이 연구실의 핵심 질문과 어떻게 연결되는지 한눈에 볼 수 있어요."
+            : "The opening section shows which papers to read first and why each one matters to your lab’s research."}
         </p>
       )}
       {ready && updating && (
@@ -137,7 +139,7 @@ export default function HandbookFiles(props: Props) {
             <li key={chapter.id} className="py-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className={chapter.id === "00" ? "font-medium text-violet-200" : "text-zinc-200"}>
-                  {chapter.id} {titles[locale][chapter.id]}
+                  {chapterLabel(chapter.id)}
                 </span>
                 {chapter.status === "failed" ? (
                   <span className="text-xs text-amber-200">{ko ? "누락" : "Missing"}</span>

@@ -13,6 +13,7 @@ from lxml import etree
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import handbook
+from handbook import analysis
 from handbook.analysis import catalogue, parse_paper
 from handbook.word import TITLES
 from handbook_samples import Reader, example, sample_pdf
@@ -28,8 +29,9 @@ class HandbookTests(unittest.TestCase):
 
     def run_job(self, names, refs, options, local=False):
         self.states.clear()
+        self.messages = []
         return handbook.build_handbook(None if local else self.reader, names, refs, options,
-                                       self.root, lambda *_: None, self.cache, self.states.append)
+                                       self.root, lambda msg, _: self.messages.append(msg), self.cache, self.states.append)
 
     def verify(self, manifest, en=False):
         self.assertNotIn("zip", manifest)
@@ -54,8 +56,11 @@ class HandbookTests(unittest.TestCase):
         links = [e.get(qn("w:anchor")) for e in root.iter(qn("w:hyperlink"))]
         self.assertFalse(set(links) - set(names))
         expected = [c["id"] for c in manifest["chapters"] if c["status"] == "ready"]
+        intro = "First Papers and Key Concepts" if en else "먼저 읽을 논문과 핵심 개념"
         self.assertEqual([p.text for p in doc.paragraphs if p.style.name == "Heading 1"],
-                         [n + " " + TITLES[en][int(n)] for n in expected])
+                         [intro if n == "00" else n + " " + TITLES[en][int(n)] for n in expected])
+        self.assertNotIn(" · 00", " ".join(self.messages))
+        self.assertIn(intro, " ".join(self.messages))
         for n in expected:
             self.assertIn(f"ch{n}_top", links)
             if n != "00":
@@ -68,6 +73,8 @@ class HandbookTests(unittest.TestCase):
 
         destinations = {e.get(qn("w:name")): text(e.getparent()) for e in marks}
         for element in root.iter(qn("w:hyperlink")):
+            if element.get(qn("w:anchor")) == "ch00_top":
+                self.assertEqual(text(element), intro)
             if " → " in text(element):
                 chapter, target = text(element).split(" → ", 1)
                 self.assertEqual(chapter[3:], TITLES[en][int(chapter[:2])])
@@ -79,12 +86,13 @@ class HandbookTests(unittest.TestCase):
         for p in root.iter(qn("w:p")):
             first = p.find(qn("w:bookmarkStart"))
             if first is not None and first.get(qn("w:name")).endswith("_top"):
-                current = text(p)[:2]
+                current = first.get(qn("w:name"))[2:4]
                 content[current] = ""
             if current:
                 content[current] += text(p) + "\n"
         self.assertEqual(list(content), expected)
         self.assertNotRegex(text(root), r"(?i)roadmap|hypotheses|First 90 Days|로드맵|Fake Lab|sk-private|unverified model")
+        self.assertNotRegex(text(root), r"(?i)00 (먼저 읽을|First Papers|여기부터|Start Here)|내 말로|읽은 뒤 설명해 보기|Explain afterwards|your own words")
         return content
 
     def test_sizes_roles_and_references(self):
@@ -108,11 +116,17 @@ class HandbookTests(unittest.TestCase):
                     self.assertIn(source.name, body["04"])
                     self.assertIn(f"P{i:02} ", body["04"])
                 self.assertIn("03 ", body["00"])
+                self.assertIn("Why this paper matters" if en else "이 논문이 중요한 이유", body["00"])
+                self.assertIn("Why it matters in this research" if en else "연구에서 중요한 이유", body["00"])
+                self.assertIn("How the methods address the question" if en else "질문과 방법의 연결", body["04"])
+                self.assertIn("Self-check" if en else "스스로 점검", body["04"])
                 if en:
+                    self.assertIn("A proof by contradiction tests", body["04"])
                     self.assertIn("proof by contradiction", body["03"])
                     self.assertIn("How it differs", body["03"])
                     self.assertNotIn("ImageJ", body["03"])
                 else:
+                    self.assertIn("ImageJ로 변의 길이를", body["04"])
                     self.assertIn(f"연구실 논문 {count}편 중 {count}편", body["03"])
                     self.assertNotIn("CellProfiler", body["03"])
                     self.assertIn("CellProfiler", body["04"])
@@ -127,6 +141,33 @@ class HandbookTests(unittest.TestCase):
                     for i in range(1, count+1):
                         self.assertIn(f"P{i:02} Measuring tile edges in simulated images with {i} percent noise",
                                       body["03"])
+
+    def test_previous_session_restores_without_paying_again_or_showing_old_writing_prompts(self):
+        args = example(self.root / "sources", 1, True)
+        previous_keys = {}
+        call = self.reader.call
+
+        def collect(prompt, system, max_tokens):
+            kind = system.splitlines()[0].split(":")[1]
+            self.assertIn(analysis.READING_GUIDANCE, system)
+            self.assertNotIn("what to explain afterwards", system)
+            prefix = system.split(analysis.READING_GUIDANCE, 1)[0]
+            previous = prefix + analysis._PREVIOUS_TASKS.get(kind, analysis.TASKS[kind])
+            previous_keys[analysis.fingerprint([system, prompt])] = analysis.fingerprint([previous, prompt])
+            return call(prompt, system, max_tokens)
+
+        with patch.object(self.reader, "call", collect):
+            self.run_job(*args)
+        self.cache["responses"] = {previous_keys[key]: value for key, value in self.cache["responses"].items()}
+        for value in self.cache["responses"].values():
+            if isinstance(value, dict) and "finding" in value:
+                value.pop("connection")
+                value["explain"] = "Explain this in your own words."
+        self.cache = json.loads(json.dumps(self.cache))
+        with patch("handbook.analysis._read_pages", side_effect=AssertionError):
+            body = self.verify(self.run_job(*args, local=True), True)
+        self.assertIn("How the methods address the question", body["04"])
+        self.assertIn("Check uniqueness", body["04"])
 
     def test_partial_chapter_and_atomic_recovery_are_local(self):
         args = example(self.root / "sources")

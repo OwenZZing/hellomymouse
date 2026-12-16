@@ -157,8 +157,8 @@ class HypothesisMakerApp:
 
         self._out_sel = FolderSelector(f, tr('저장할 폴더', 'Save to folder'), 'last_output', self._cfg, tr)
         self._out_sel.pack(**pad)
-        self._note(self._out_sel, tr('00~04장을 한 권으로 묶어 새 하위 폴더에 우리 연구실 사용설명서.docx로 저장합니다.',
-                                     'Chapters 00–04 are saved together as Your Lab Handbook.docx in a new subfolder.'))
+        self._note(self._out_sel, tr('새 하위 폴더에 ‘우리 연구실 사용설명서.docx’ 파일 하나를 저장합니다.',
+                                     'Your Lab Handbook.docx is saved as a single document in a new subfolder.'))
         review = ttk.LabelFrame(f, text=tr('리뷰 (선택)', 'Review (optional)'), padding=10)
         review.pack(**pad)
         self._note(review, tr('입력한 리뷰는 04장 부록 끝에만 담습니다.', 'Your review appears only in the Chapter 04 appendix.'))
@@ -524,11 +524,13 @@ class HypothesisMakerApp:
             return
         document = self._manifest['files'][0]
         chapters = sorted(self._manifest['chapters'], key=lambda item: item['id'])
+        titles = TITLES[self._language.get() == 'en']
         failed = {item['id'] for item in chapters if item['status'] == 'failed'}
         available = document['status'] == 'ready'
-        if available and '00' not in failed:
-            self._note(frame, tr('처음엔 00만 읽어도 충분해요. 나머지는 필요할 때 펼쳐보세요.',
-                                 'Start with Chapter 00. Explore the rest as you need it.'), '#285d71')
+        if available and any(item['id'] == '00' and item['status'] == 'ready' for item in chapters):
+            self._note(frame, tr('첫 부분에는 어떤 논문을 먼저 읽으면 좋은지, 그 논문이 연구 주제를 이해하는 데 왜 중요한지 정리했어요.',
+                                 'The opening section suggests which papers to read first and explains why they '
+                                 'matter for understanding your research topic.'), '#285d71')
         row = ttk.Frame(frame)
         row.pack(fill='x', pady=(6, 4))
         self._open_btn = ttk.Button(row, text=tr('사용설명서 열기', 'Open handbook'),
@@ -539,17 +541,16 @@ class HypothesisMakerApp:
         if document['status'] == 'failed':
             self._note(frame, reason_text(document.get('error'), tr), '#9c472b')
         elif available and failed:
-            missing = ', '.join(sorted(failed))
-            self._note(frame, tr(f'{missing}장을 제외한 내용은 지금 읽을 수 있습니다.',
-                                 f'You can read the completed chapters now. Retry {missing} to finish the handbook.'),
+            missing = ', '.join(titles[int(code)] for code in sorted(failed))
+            self._note(frame, tr(f'완성된 내용은 지금 읽을 수 있습니다. 빠진 항목은 {missing}입니다.',
+                                 f'You can read the completed sections now. Retry {missing} to finish the handbook.'),
                        '#9c472b')
-        titles = TITLES[self._language.get() == 'en']
         for item in chapters:
             code, status = item['id'], item['status']
             state = {'ready': tr('완료', 'Ready'), 'pending': tr('준비 중', 'Pending'),
                      'failed': tr('실패', 'Failed')}[status]
             title = titles[int(code)]
-            label = tr(f'{code}장  {title}', f'Chapter {code}  {title}')
+            label = title if code == '00' else tr(f'{code}장  {title}', f'Chapter {code}  {title}')
             self._chapter_labels[code] = self._note(frame, f'{label}  ·  {state}',
                                                     '#9c472b' if status == 'failed' else '#285d71')
             if status == 'failed':

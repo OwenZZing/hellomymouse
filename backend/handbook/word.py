@@ -11,8 +11,8 @@ from lxml import etree
 
 
 TITLES = {
-    False: ["여기부터", "연구실과 프로젝트", "배경지식과 용어", "연구 방법과 분석 도구", "논문 읽기와 연습"],
-    True: ["Start Here", "Lab and Projects", "Concepts and Terms", "Methods and Tools", "Reading and Practice"],
+    False: ["먼저 읽을 논문과 핵심 개념", "연구실과 프로젝트", "배경지식과 용어", "연구 방법과 분석 도구", "논문 읽기와 연습"],
+    True: ["First Papers and Key Concepts", "Lab and Projects", "Concepts and Terms", "Methods and Tools", "Reading and Practice"],
 }
 BOOK_TITLE = {False: "우리 연구실 사용설명서", True: "Your Lab Handbook"}
 INK, BLUE, GRAY = "162F45", "125C76", "455B6D"
@@ -96,6 +96,10 @@ class Handbook:
         number, name = key if isinstance(key, tuple) else (self.num, key)
         return f"ch{number}_{name}"
 
+    def chapter_title(self, number):
+        title = self.titles[int(number)]
+        return title if number == "00" else f"{number} {title}"
+
     @contextmanager
     def chapter(self, number):
         self.num = number
@@ -104,7 +108,7 @@ class Handbook:
         body = self.doc._element.body
         first = len(body) - 1
         try:
-            self.heading("top", number + " " + self.titles[int(number)], 1)
+            self.heading("top", self.chapter_title(number), 1)
             if number != "00":
                 self.toc = self.doc.add_paragraph()
                 self.toc.paragraph_format.keep_with_next = True

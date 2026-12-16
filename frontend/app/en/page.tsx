@@ -32,7 +32,7 @@ const tools = [
     slug: "hypothesis-maker",
     name: "Research Starter Kit",
     description:
-      "A Personalized Research Onboarding Guide for New Graduate Students. Turn your lab’s papers into Your Lab Handbook. Pick your first paper in Chapter 00, then use the contents to find concepts, methods and tools as you read.",
+      "A Personalized Research Onboarding Guide for New Graduate Students. Your Lab Handbook draws on your lab’s papers to show why the research matters and how the findings relate to your project.",
     tags: ["Claude / GPT / Gemini / OpenRouter", "Excerpts and PDF pages", "One Word document"],
     status: "live",
   },

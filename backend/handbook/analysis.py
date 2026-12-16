@@ -40,7 +40,7 @@ Set difficulty to exactly one of intro, core, advanced. Set tier to exactly one 
 {"title":"verbatim title","topic":"","question":"","importance":"","subject":"","finding":"",
 "difficulty":"intro|core|advanced","why":"why read at this point given prior knowledge",
 "prerequisite":"","look":"what to inspect without guessing figure numbers","ask":"question before reading",
-"explain":"what to explain afterwards","quotes":[{"page":1,"quote":""}],
+"connection":"","quotes":[{"page":1,"quote":""}],
 "terms":[{"source":"literal term","ko":"","en":"full term","abbr":"","tier":"basic|core|advanced",
 "sense":"specific meaning in context"}],
 "methods":[{"name":"","category":"","use":"specific role in this paper","spec":"","evidence":""}]}""",
@@ -61,9 +61,17 @@ For theory include assumptions and use of a proof, not instruments. Never give a
 "difficulty":"","contrast":""}]}""",
     "practice": """Give 2-4 distinct self-directed reading exercises specific to these papers and profile.
 Use a personal computer and free tools. Include an example such as interpreting a statistic or proof,
-drawing a chart from invented numbers or preparing a figure explanation for journal club. No real experiments.
+drawing a chart from invented numbers or comparing a figure with its caption for journal club. No real experiments.
 {"exercises":[{"paper":"P01","title":"","purpose":"","prerequisite":"","tools":"","minutes":15,
 "task":"","check":"light self-check question"}]}""",
+}
+READING_GUIDANCE = """Describe why each paper and concept matters for the research question.
+In a paper's connection field, give one sentence on how its method, comparison or assumption
+addresses that question, without revealing the finding. Leave it blank if unsupported.
+Use reflective questions and optional exercises. Do not ask the reader to explain, restate or submit anything."""
+_PREVIOUS_TASKS = {
+    "paper": TASKS["paper"].replace('"connection":""', '"explain":"what to explain afterwards"'),
+    "practice": TASKS["practice"].replace("comparing a figure with its caption", "preparing a figure explanation"),
 }
 STOP = {"quota_day", "quota_minute", "quota_exhausted", "invalid_api_key", "credit_exhausted",
         "rate_limit", "model_unavailable", "service_overloaded", "connection_lost"}
@@ -114,8 +122,8 @@ def extract(path, filename):
 
 
 def parse_paper(raw, src):
-    card = fields(raw, "topic question importance subject finding difficulty why prerequisite look ask explain")
-    require(all(card[k] for k in ("question", "finding", "why", "ask", "explain")))
+    card = fields(raw, "topic question importance subject finding difficulty why prerequisite look ask connection")
+    require(all(card[k] for k in ("question", "finding", "why", "ask")))
     require(isinstance(raw.get("terms"), list) and isinstance(raw.get("methods"), list))
     text = " ".join(x[2] for x in src["evidence"])
     title = clean(raw.get("title"), 280)
@@ -221,11 +229,16 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
 
     def ask(kind, payload, check):
         nonlocal stopped
-        instruction = f"HB:{kind}\n{system}\n{TASKS[kind]}"
+        prefix = f"HB:{kind}\n{system}\n"
+        instruction = prefix + READING_GUIDANCE + "\n" + TASKS[kind]
         prompt = json.dumps({"student": profile, **payload}, ensure_ascii=False, separators=(",", ":"))
         digest = fingerprint([instruction, prompt])
         if digest in responses:
             return responses[digest]
+        if responses:
+            previous = fingerprint([prefix + _PREVIOUS_TASKS.get(kind, TASKS[kind]), prompt])
+            if previous in responses:
+                return responses[previous]
         if stopped or client is None:
             raise RuntimeError(stopped or "provider_error")
         try:
