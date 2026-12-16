@@ -1,3 +1,5 @@
+from contextlib import contextmanager
+from itertools import count
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -12,10 +14,7 @@ TITLES = {
     False: ["여기부터", "연구실과 프로젝트", "배경지식과 용어", "연구 방법과 분석 도구", "논문 읽기와 연습"],
     True: ["Start Here", "Lab and Projects", "Concepts and Terms", "Methods and Tools", "Reading and Practice"],
 }
-NAMES = {
-    False: ["여기부터", "연구실과_프로젝트", "배경지식과_용어", "연구방법과_분석도구", "논문읽기와_연습"],
-    True: [title.replace(" ", "_") for title in TITLES[True]],
-}
+BOOK_TITLE = {False: "우리 연구실 사용설명서", True: "Your Lab Handbook"}
 INK, BLUE, GRAY = "162F45", "125C76", "455B6D"
 
 
@@ -48,15 +47,13 @@ def bookmark(p, key, number):
     p._p.append(node("bookmarkEnd", id=number))
 
 
-class Volume:
-    def __init__(self, number, data):
-        self.num = number
+class Handbook:
+    def __init__(self, data):
         self.en = data["en"]
         self.titles = TITLES[self.en]
         self.doc = doc = Document()
-        self.title = number + " " + self.titles[int(number)]
-        self.headings = {}
-        self.chapters = []
+        self.title = BOOK_TITLE[self.en]
+        self.ids = count(1)
         doc.core_properties.title = self.title
         doc.core_properties.author = "Research Starter Kit"
         sec = doc.sections[0]
@@ -80,34 +77,59 @@ class Volume:
             if name != "Normal":
                 fmt.keep_with_next = True
                 fmt.keep_together = True
-        run(sec.header.paragraphs[0], self.title, True, BLUE, 10)
+        run(sec.header.paragraphs[0], "Research Starter Kit" + ("   /   " + data["name"] if data["name"] else ""), True, BLUE, 10)
         footer = sec.footer.paragraphs[0]
         footer.alignment = 2
         run(footer, self.t("설명서  ", "Handbook  "), color=GRAY, size=10)
         footer._p.append(node("fldSimple", instr="PAGE"))
         p = doc.add_paragraph()
         p.paragraph_format.keep_with_next = True
-        label = self.t("우리 연구실 사용설명서", "Your Lab Handbook")
-        run(p, label + ("   /   " + data["name"] if data["name"] else ""), True, BLUE, 11)
-        self.heading("top", self.title, 1)
-        if number != "00":
-            self.toc = doc.add_paragraph()
-            bookmark(self.toc, "toc", 0)
+        run(p, self.title, True, INK, 20)
+        self.contents = doc.add_paragraph()
+        self.contents.paragraph_format.keep_with_next = True
+        bookmark(self.contents, "contents", 0)
 
     def t(self, ko, en):
         return en if self.en else ko
 
-    def heading(self, key, title, level=2, chapter=False):
-        p = self.doc.add_heading(title, level)
+    def anchor(self, key):
+        number, name = key if isinstance(key, tuple) else (self.num, key)
+        return f"ch{number}_{name}"
+
+    @contextmanager
+    def chapter(self, number):
+        self.num = number
+        self.headings = {}
+        self.sections = []
+        body = self.doc._element.body
+        first = len(body) - 1
+        try:
+            self.heading("top", number + " " + self.titles[int(number)], 1)
+            if number != "00":
+                self.toc = self.doc.add_paragraph()
+                self.toc.paragraph_format.keep_with_next = True
+                bookmark(self.toc, self.anchor("toc"), next(self.ids))
+            yield
+            if number == "00":
+                for element in reversed(body[first:-1]):
+                    self.contents._p.addnext(element)
+            else:
+                self.section_links()
+        except Exception:
+            for element in body[first:-1]:
+                body.remove(element)
+            raise
+
+    def heading(self, key, title, level=3):
         if key in self.headings:
             raise ValueError("Duplicate heading")
+        p = self.doc.add_heading(title, level)
         self.headings[key] = title
-        bookmark(p, key, len(self.headings))
-        if chapter:
-            self.chapters.append(key)
+        bookmark(p, self.anchor(key), next(self.ids))
 
-    def chapter(self, key, n, title):
-        self.heading(key, f"§{n} {title}", 1, True)
+    def section(self, key, n, title):
+        self.heading(key, f"§{n} {title}", 2)
+        self.sections.append(key)
 
     def paragraph(self, text, label="", compact=False):
         if not text:
@@ -128,8 +150,14 @@ class Volume:
         for i, (key, title) in enumerate(pairs):
             if i:
                 run(p, "   ·   ", color=GRAY)
-            link(p, key, title)
+            self.reference(p, key, title)
         return p
+
+    def reference(self, p, key, title):
+        if key is None:
+            run(p, title, size=10.5)
+        else:
+            link(p, self.anchor(key), title)
 
     def back(self):
         self.links([("toc", self.t("목차로", "Contents")), ("idx", self.t("색인으로", "Index"))])
@@ -159,17 +187,17 @@ class Volume:
                 fmt.line_spacing = 1.06
                 fmt.keep_with_next = i == 0
                 if isinstance(value, tuple):
-                    link(p, *value)
+                    self.reference(p, *value)
                 else:
                     run(p, value, not i or not column, BLUE if not i else INK, 10.5)
                 if i and not column and anchors:
                     key = anchors[i-1]
                     self.headings[key] = value
-                    bookmark(p, key, len(self.headings))
+                    bookmark(p, self.anchor(key), next(self.ids))
 
     def index(self, groups):
         title = self.t("용어·약어 찾아보기", "Term and abbreviation index") if self.num == "02" else self.t("찾아보기", "Index")
-        self.chapter("idx", len(self.chapters)+1, title)
+        self.section("idx", len(self.sections)+1, title)
         for title, pairs in groups:
             if not pairs:
                 continue
@@ -178,17 +206,20 @@ class Volume:
                 self.links(pairs[pos:pos+4], title if pos == 0 else "")
         p = self.doc.paragraphs[-1]
         run(p, "   /   ", color=GRAY, size=10)
-        link(p, "toc", self.t("목차로", "Contents"))
+        link(p, self.anchor("toc"), self.t("목차로", "Contents"))
 
-    def save(self, path):
-        if self.num != "00":
-            run(self.toc, self.t("바로 가기    ", "Jump to    "), True, GRAY, 10.5)
-            for i, key in enumerate(self.chapters):
-                if i:
-                    run(self.toc, "   /   ", color=GRAY, size=10)
-                link(self.toc, key, self.headings[key])
+    def section_links(self):
+        link(self.toc, "contents", self.t("전체 목차", "All chapters"))
+        for key in self.sections:
+            run(self.toc, "   /   ", color=GRAY, size=10)
+            link(self.toc, self.anchor(key), self.headings[key])
+
+    def save(self, path, ready):
+        for i, number in enumerate(sorted(ready)):
+            if i:
+                run(self.contents, "   ·   ", color=GRAY, size=10)
+            link(self.contents, self.anchor((number, "top")), ready[number]["top"])
         self.doc.save(str(path))
-        return self.headings
 
 
 def validate_document(path):
@@ -201,5 +232,9 @@ def validate_document(path):
         links = [a.get(qn("w:anchor")) for a in xml.iter(qn("w:hyperlink"))]
         if not names or len(names) != len(set(names)) or not set(links).issubset(names):
             raise ValueError("Broken navigation")
-        if "toc" in names and ("idx" not in links or "toc" not in links):
-            raise ValueError("Missing navigation")
+        starts = [b.get(qn("w:id")) for b in xml.iter(qn("w:bookmarkStart"))]
+        ends = [b.get(qn("w:id")) for b in xml.iter(qn("w:bookmarkEnd"))]
+        if len(starts) != len(set(starts)) or sorted(starts) != sorted(ends):
+            raise ValueError("Broken bookmarks")
+        if not links or any(name.endswith("_top") and name not in links for name in names):
+            raise ValueError("Missing chapter link")

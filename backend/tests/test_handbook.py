@@ -1,5 +1,4 @@
 import json
-import re
 import sys
 import tempfile
 import unittest
@@ -33,40 +32,59 @@ class HandbookTests(unittest.TestCase):
                                        self.root, lambda *_: None, self.cache, self.states.append)
 
     def verify(self, manifest, en=False):
-        expected = [item["filename"] for item in manifest["files"] if item["status"] == "ready"]
-        content, headings = {}, {}
-        with ZipFile(self.root / manifest["zip"]["filename"]) as archive:
-            self.assertEqual(archive.namelist(), expected)
-            for name in expected:
-                n = name[:2]
-                path = self.root / name
-                self.assertEqual(archive.read(name), path.read_bytes())
-                doc = Document(path)
-                with ZipFile(path) as z:
-                    root = etree.fromstring(z.read("word/document.xml"))
-                    self.assertIn(b"PAGE", z.read("word/footer1.xml"))
-                    self.assertIn(n, doc.sections[0].header.paragraphs[0].text)
-                    self.assertNotIn(b'TargetMode="External"', z.read("word/_rels/document.xml.rels"))
-                    self.assertIn(b"Malgun Gothic", z.read("word/styles.xml"))
-                names = [e.get(qn("w:name")) for e in root.iter(qn("w:bookmarkStart"))]
-                ids = [e.get(qn("w:id")) for e in root.iter(qn("w:bookmarkStart"))]
-                self.assertEqual(len(names), len(set(names)))
-                self.assertEqual(len(ids), len(set(ids)))
-                self.assertCountEqual(ids, [e.get(qn("w:id")) for e in root.iter(qn("w:bookmarkEnd"))])
-                links = [e.get(qn("w:anchor")) for e in root.iter(qn("w:hyperlink"))]
-                self.assertFalse(set(links) - set(names))
-                if n != "00":
-                    self.assertTrue({"toc", "idx"}.issubset(links))
-                for table in doc.tables:
-                    self.assertIsNotNone(table.rows[0]._tr.find(".//" + qn("w:tblHeader")))
-                content[n] = "\n".join("".join(node.text or "" for node in p.iter(qn("w:t")))
-                                       for p in root.iter(qn("w:p")))
-                headings[n] = [p.text for p in doc.paragraphs if p.style.name.startswith("Heading")]
-                self.assertNotRegex(content[n], r"(?i)roadmap|hypotheses|First 90 Days|로드맵|Fake Lab|sk-private|unverified model")
-        for body in content.values():
-            for n, name, target in re.findall(r"^(0[1-4]) (.+?) → (.+)$", body, re.M):
-                self.assertEqual(name, TITLES[en][int(n)])
-                self.assertIn(target, headings[n])
+        self.assertNotIn("zip", manifest)
+        self.assertEqual(len(manifest["files"]), 1)
+        file = manifest["files"][0]
+        self.assertEqual((file["id"], file["status"]), ("handbook", "ready"))
+        self.assertEqual(file["filename"], "Your Lab Handbook.docx" if en else "우리 연구실 사용설명서.docx")
+        doc = Document(self.root / file["filename"])
+        self.assertEqual(len(doc.sections), 1)
+        self.assertIn("Research Starter Kit", doc.sections[0].header.paragraphs[0].text)
+        with ZipFile(self.root / file["filename"]) as z:
+            root = etree.fromstring(z.read("word/document.xml"))
+            self.assertIn(b"PAGE", z.read("word/footer1.xml"))
+            self.assertNotIn(b'TargetMode="External"', z.read("word/_rels/document.xml.rels"))
+            self.assertIn(b"Malgun Gothic", z.read("word/styles.xml"))
+        marks = list(root.iter(qn("w:bookmarkStart")))
+        names = [e.get(qn("w:name")) for e in marks]
+        ids = [e.get(qn("w:id")) for e in marks]
+        self.assertEqual(len(names), len(set(names)))
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertCountEqual(ids, [e.get(qn("w:id")) for e in root.iter(qn("w:bookmarkEnd"))])
+        links = [e.get(qn("w:anchor")) for e in root.iter(qn("w:hyperlink"))]
+        self.assertFalse(set(links) - set(names))
+        expected = [c["id"] for c in manifest["chapters"] if c["status"] == "ready"]
+        self.assertEqual([p.text for p in doc.paragraphs if p.style.name == "Heading 1"],
+                         [n + " " + TITLES[en][int(n)] for n in expected])
+        for n in expected:
+            self.assertIn(f"ch{n}_top", links)
+            if n != "00":
+                self.assertTrue({f"ch{n}_toc", f"ch{n}_idx"}.issubset(links))
+        for table in doc.tables:
+            self.assertIsNotNone(table.rows[0]._tr.find(".//" + qn("w:tblHeader")))
+
+        def text(element):
+            return "".join(node.text or "" for node in element.iter(qn("w:t")))
+
+        destinations = {e.get(qn("w:name")): text(e.getparent()) for e in marks}
+        for element in root.iter(qn("w:hyperlink")):
+            if " → " in text(element):
+                chapter, target = text(element).split(" → ", 1)
+                self.assertEqual(chapter[3:], TITLES[en][int(chapter[:2])])
+                anchor = element.get(qn("w:anchor"))
+                self.assertTrue(anchor.startswith("ch" + chapter[:2] + "_"))
+                self.assertEqual(destinations[anchor], target)
+        content = {}
+        current = None
+        for p in root.iter(qn("w:p")):
+            first = p.find(qn("w:bookmarkStart"))
+            if first is not None and first.get(qn("w:name")).endswith("_top"):
+                current = text(p)[:2]
+                content[current] = ""
+            if current:
+                content[current] += text(p) + "\n"
+        self.assertEqual(list(content), expected)
+        self.assertNotRegex(text(root), r"(?i)roadmap|hypotheses|First 90 Days|로드맵|Fake Lab|sk-private|unverified model")
         return content
 
     def test_sizes_roles_and_references(self):
@@ -78,7 +96,7 @@ class HandbookTests(unittest.TestCase):
                 opts.update(student_level=level, roadmap=[{"private": "sk-private"}])
                 opts.setdefault("stage0_result", {})["lab_name_guess"] = "Fake Lab"
                 result = self.run_job(paths, refs, opts)
-                self.assertEqual(len(result["files"]), 5)
+                self.assertEqual(len(result["chapters"]), 5)
                 self.assertFalse(result["needs_api"])
                 body = self.verify(result, en)
                 self.assertEqual(len(body), 5)
@@ -110,36 +128,37 @@ class HandbookTests(unittest.TestCase):
                         self.assertIn(f"P{i:02} Measuring tile edges in simulated images with {i} percent noise",
                                       body["03"])
 
-    def test_missing_doc_and_zip_recovery_are_local(self):
+    def test_partial_chapter_and_atomic_recovery_are_local(self):
         args = example(self.root / "sources")
-        original = handbook.render_volume
+        original = handbook.render_chapter
 
         def partial(n, *rest):
+            original(n, *rest)
             if n == "03":
                 raise OSError("private path")
-            return original(n, *rest)
 
-        with patch.object(handbook, "render_volume", partial):
+        with patch.object(handbook, "render_chapter", partial):
             result = self.run_job(*args)
-        self.assertEqual(result["files"][3]["error"], "render_failed")
+        self.assertEqual(result["chapters"][3]["error"], "render_failed")
         self.assertFalse(result["needs_api"])
-        self.assertEqual(self.states[0]["files"][1]["status"], "ready")
+        self.assertEqual(self.states[0]["chapters"][1]["status"], "ready")
         self.assertEqual(self.states[0]["files"][0]["status"], "pending")
         body = self.verify(result)
         self.assertEqual(len(body), 4)
         self.assertNotIn("03 연구 방법과 분석 도구", "\n".join(body.values()))
+        dest = self.root / result["files"][0]["filename"]
+        before = dest.read_bytes()
         self.cache = json.loads(json.dumps(self.cache))
-        with patch("handbook.analysis._read_pages", side_effect=AssertionError), \
-                patch.object(handbook, "write_zip", side_effect=OSError), \
-                patch.object(handbook, "render_volume", wraps=original) as rendered:
-            result = self.run_job(*args, local=True)
-            self.assertEqual([x.args[0] for x in rendered.call_args_list], ["03", "04", "00"])
-        self.assertTrue(all(f["status"] == "ready" for f in result["files"]))
-        self.assertEqual(result["zip"]["error"], "zip_failed")
-        with patch.object(handbook, "render_volume", side_effect=AssertionError):
+        with patch("handbook.analysis._read_pages", side_effect=AssertionError):
+            with patch.object(handbook, "validate_document", side_effect=OSError):
+                failed = self.run_job(*args, local=True)
+            self.assertEqual(failed["files"][0]["error"], "render_failed")
+            self.assertEqual(before, dest.read_bytes())
             body = self.verify(self.run_job(*args, local=True))
-            self.assertIn("03 연구 방법과 분석 도구", body["00"])
-            self.assertIn("03 연구 방법과 분석 도구", body["04"])
+        self.assertIn("03 연구 방법과 분석 도구", body["00"])
+        self.assertIn("03 연구 방법과 분석 도구", body["04"])
+        self.assertEqual(list(self.root.glob("*.docx")), [dest])
+        self.assertFalse(list(self.root.glob("*.zip")))
 
     def test_failed_model_section_only_retries_that_batch(self):
         args = example(self.root / "papers")
@@ -152,7 +171,7 @@ class HandbookTests(unittest.TestCase):
 
         with patch.object(self.reader, "call", fail_methods):
             result = self.run_job(*args)
-        self.assertEqual(result["files"][3]["error"], "provider_timeout")
+        self.assertEqual(result["chapters"][3]["error"], "provider_timeout")
         self.assertNotIn("sensitive", str(result))
         self.assertEqual(len(self.verify(result)), 4)
         self.reader.calls.clear()
@@ -180,7 +199,7 @@ class HandbookTests(unittest.TestCase):
 
         with patch.object(self.reader, "call", truncated):
             result = self.run_job(*args)
-            self.assertEqual(result["files"][2]["error"], "provider_timeout")
+            self.assertEqual(result["chapters"][2]["error"], "provider_timeout")
             self.assertNotIn("02 배경지식과 용어 →", self.verify(result)["04"])
             self.cache = json.loads(json.dumps(self.cache))
             self.reader.calls.clear()
@@ -210,7 +229,8 @@ class HandbookTests(unittest.TestCase):
                                                 {"name": "Networks", "related_papers": ["math.pdf"]},
                                                 {"name": "Theory", "related_papers": ["math.pdf"]}]})
         body = self.verify(self.run_job(paths, [], opts))
-        self.assertIn("Example Group", body["00"])
+        doc = Document(self.root / "우리 연구실 사용설명서.docx")
+        self.assertIn("Example Group", doc.sections[0].header.paragraphs[0].text)
         self.assertLess(body["00"].index("P02"), body["00"].index("P01"))
         self.assertIn("ImageJ", body["03"])
         self.assertIn("proof by contradiction", body["03"])

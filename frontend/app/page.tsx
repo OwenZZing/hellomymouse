@@ -67,8 +67,8 @@ const tools = [
     slug: "hypothesis-maker",
     name: "Research Starter Kit",
     description:
-      "신입 대학원생을 위한 연구실 입문 가이드. 논문 PDF로 ‘우리 연구실 사용설명서’를 만들어 보세요. 00에서 첫 논문을 고르고, 낯선 개념이나 분석 도구는 필요할 때 해당 파일에서 찾아보세요.",
-    tags: ["Claude / GPT / Gemini / OpenRouter", "원문 발췌와 PDF 쪽수", "Word 5개 · ZIP"],
+      "신입 대학원생을 위한 연구실 입문 가이드. 논문 PDF로 ‘우리 연구실 사용설명서’를 만들어 보세요. 00에서 첫 논문을 고르고, 낯선 개념이나 분석 도구는 같은 문서의 목차에서 찾아보세요.",
+    tags: ["Claude / GPT / Gemini / OpenRouter", "원문 발췌와 PDF 쪽수", "Word 문서 한 권"],
     status: "live",
   },
   {

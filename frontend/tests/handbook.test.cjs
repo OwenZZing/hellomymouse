@@ -3,27 +3,31 @@ const assert = require("node:assert/strict");
 const { createElement } = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
 const { default: StarterKit } = require("../.next/cache/handbook-tests/_HypothesisMaker.js");
-const { default: Files, retryPlan } = require("../.next/cache/handbook-tests/HandbookFiles.js");
+const { default: Files, downloadParams, retryPlan } = require("../.next/cache/handbook-tests/HandbookFiles.js");
 const { default: Pricing } = require("../.next/cache/handbook-tests/PriceGuide.js");
 const { WarningList, httpError } = require("../.next/cache/handbook-tests/FailureNotice.js");
 const { models } = require("../app/tools/hypothesis-maker/models.json");
 
 const render = (component, props) => renderToStaticMarkup(createElement(component, props));
-const readyFiles = ["01", "02", "03", "04", "00"].map(id => ({ id, filename: id + ".docx", status: "ready" }));
-const readyZip = { filename: "set.zip", status: "ready" };
-const failedFiles = readyFiles.map(file => file.id === "03" ? { ...file, status: "failed", error: "render_failed" } : file);
-const failedZip = { ...readyZip, status: "failed", error: "zip_failed" };
+const readyChapters = ["01", "02", "03", "04", "00"].map(id => ({ id, status: "ready" }));
+const missingChapter = readyChapters.map(item => item.id === "03"
+  ? { ...item, status: "failed", error: "provider_timeout", needs_api: true } : item);
+const handbook = { id: "handbook", filename: "Your Lab Handbook.docx", status: "ready" };
+const failedDocument = { ...handbook, status: "failed", error: "render_failed" };
 const buttonCount = markup => (markup.match(/<button/g) ?? []).length;
 
 for (const locale of ["ko", "en"]) {
   const ko = locale === "ko";
-  const results = (files, zip) => render(Files, { files, zip, locale, onDownload: assert.fail });
+  const filename = ko ? "우리 연구실 사용설명서.docx" : "Your Lab Handbook.docx";
+  const results = (chapters, file = handbook) =>
+    render(Files, { files: [{ ...file, filename }], chapters, locale, onDownload: assert.fail });
 
   test(locale + " setup and provider prices", () => {
     const setup = render(StarterKit, { locale });
     assert.ok(setup.includes(ko ? "신입 대학원생을 위한 연구실 입문 가이드" : "A Personalized Research Onboarding Guide for New Graduate Students"));
     assert.ok(setup.includes(ko ? "선배에게 물어보기엔 너무 애매하고,<br/>혼자하기엔 너무 막막한 것들을 위하여" : "Your Lab Handbook"));
-    assert.doesNotMatch(setup, /3개월|가설|hypotheses|roadmap|90 days/i);
+    assert.ok(setup.includes(ko ? "Word 문서 한 권" : "one Word document"));
+    assert.doesNotMatch(setup, /3개월|가설|hypotheses|roadmap|90 days|zip/i);
     for (const [provider, catalog] of Object.entries(models)) {
       const ids = Object.keys(catalog);
       const prices = render(Pricing, { provider, locale, model: ids[0] });
@@ -32,22 +36,34 @@ for (const locale of ["ko", "en"]) {
     }
   });
 
-  test(locale + " start here first and individual downloads as files become ready", () => {
-    const full = results(readyFiles, readyZip);
-    assert.equal(buttonCount(full), 6);
-    assert.ok(full.includes(ko ? "00 여기부터 읽기" : "00 Start Here"));
-    assert.ok(full.indexOf("00.docx") < full.indexOf("01.docx"));
-    const pending = readyFiles.map(file => file.id === "01" ? file : { ...file, status: "pending" });
-    assert.equal(buttonCount(results(pending, { ...readyZip, status: "pending" })), 1);
+  test(locale + " one download for five ordered chapters", () => {
+    const full = results(readyChapters);
+    assert.equal(buttonCount(full), 1);
+    assert.ok(full.includes(filename));
+    assert.ok(full.includes(ko ? "00 여기부터" : "00 Start Here"));
+    assert.ok(full.indexOf("00 ") < full.indexOf("01 "));
+    assert.equal((full.match(/<li /g) ?? []).length, 5);
+    assert.doesNotMatch(full, /zip|0[0-4]\.docx/i);
+    assert.equal(buttonCount(results(readyChapters, { ...handbook, status: "pending" })), 0);
   });
 
-  test(locale + " failed document and ZIP leave other downloads intact", () => {
-    const partial = results(failedFiles, readyZip);
-    assert.equal(buttonCount(partial), 5);
-    assert.ok(partial.includes(ko ? "완성된 4개 ZIP 받기" : "Download ZIP (4 ready)"));
-    assert.ok(partial.includes(ko ? "분석 내용을 Word" : "Word generation failed"));
-    assert.equal(buttonCount(results(failedFiles, failedZip)), 4);
-    assert.equal(buttonCount(results(readyFiles, failedZip)), 5);
+  test(locale + " missing chapter still offers one Word download and explains the cause", () => {
+    const partial = results(missingChapter);
+    assert.equal(buttonCount(partial), 1);
+    assert.ok(partial.includes(ko ? "누락된 장 · 03" : "Missing chapters · 03"));
+    assert.ok(partial.includes(ko ? "응답 시간이 초과" : "too long to respond"));
+    const failed = results(readyChapters, failedDocument);
+    assert.ok(failed.includes(ko ? "분석 내용을 Word" : "Word generation failed"));
+    assert.equal(buttonCount(failed), 0);
+    const noStart = results(readyChapters.map(ch => ch.id === "00" ? { ...ch, status: "failed" } : ch));
+    assert.doesNotMatch(noStart, /처음엔 00만|Start with Chapter 00/);
+  });
+
+  test(locale + " previous sessions retain original downloads until rebuilt", () => {
+    const files = readyChapters.map(ch => ({ ...ch, filename: ch.id + ".docx" }));
+    const zip = { filename: "set.zip", status: "ready" };
+    assert.equal(buttonCount(render(Files, { files, zip, locale, onDownload: assert.fail })), 6);
+    assert.equal(buttonCount(render(Files, { files: [handbook], chapters: readyChapters, zip, locale, onDownload: assert.fail })), 1);
   });
 
   test(locale + " source coverage distinguishes excerpting from unreadable pages", () => {
@@ -62,16 +78,25 @@ for (const locale of ["ko", "en"]) {
 }
 
 test("only failures requiring a model call ask for an API key", () => {
-  const complete = { status: "done", files: readyFiles, zip: readyZip };
+  const complete = { status: "done", files: [handbook], chapters: readyChapters };
   assert.equal(retryPlan(complete), undefined);
-  assert.equal(retryPlan({ ...complete, files: failedFiles }).needsKey, false);
-  assert.equal(retryPlan({ ...complete, zip: failedZip }).needsKey, false);
+  assert.equal(retryPlan({ ...complete, files: [failedDocument] }).needsKey, false);
+  const renderFailure = { id: "03", status: "failed", error: "render_failed", needs_api: false };
+  assert.equal(retryPlan({ ...complete, chapters: [renderFailure] }).needsKey, false);
+  assert.deepEqual(retryPlan({ ...complete, chapters: missingChapter }),
+    { needsKey: true, issue: { stage: "chapter_03", reason: "provider_timeout" } });
   const warnings = [{ stage: "paper", reason: "partial_excerpt" }, { stage: "paper", reason: "provider_timeout" }];
   assert.deepEqual(retryPlan({ ...complete, needs_api: true, warnings }),
     { needsKey: true, issue: { stage: "paper", reason: "provider_timeout" } });
   assert.equal(retryPlan({ status: "running", needs_api: true }), undefined);
   assert.equal(retryPlan({ status: "error", error: "provider_timeout", needs_api: true }).needsKey, true);
   assert.equal(retryPlan({ status: "error", error: "pdf_unreadable", needs_api: false }), undefined);
+});
+
+test("download passes only the session and file selector, never the document name", () => {
+  assert.deepEqual(Object.fromEntries(downloadParams("owner", handbook)), { session: "owner", file: "handbook" });
+  assert.deepEqual(Object.fromEntries(downloadParams("old", { id: "03" })), { session: "old", file: "03" });
+  assert.deepEqual(Object.fromEntries(downloadParams("older")), { session: "older" });
 });
 
 test("expired or inaccessible sessions use safe error messages", async () => {

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import catalog from "./models.json";
 import ReviewSky from "./ReviewSky";
 import { FailureNotice, WarningList, httpError, reasonCode, type JobStatus, type AnalysisWarning } from "./FailureNotice";
-import HandbookFiles, { retryPlan, type DownloadTarget } from "./HandbookFiles";
+import HandbookFiles, { downloadParams, retryPlan, type DownloadTarget } from "./HandbookFiles";
 import PriceGuide from "./PriceGuide";
 
 const originalReviewers = ["kseo_nkook", "infp_horong", "eunsuniverse", "금붕어탐사대", "김진영", "체강삼라"];
@@ -149,7 +149,7 @@ const COPY = {
     backHome: "← 홈으로",
     subtitle: "신입 대학원생을 위한 연구실 입문 가이드",
     introLines: ["선배에게 물어보기엔 너무 애매하고,", "혼자하기엔 너무 막막한 것들을 위하여"],
-    kitIntro: "논문 PDF를 올리면 ‘우리 연구실 사용설명서’를 Word 파일 5개로 만들어요. 00에서 첫 논문을 고르세요. 나머지는 논문을 읽거나 랩미팅을 준비할 때 낯선 용어와 방법을 찾아보고, 원문으로 돌아가 내 말로 설명해 보는 데 쓸 수 있어요.",
+    kitIntro: "논문 PDF를 올리면 ‘우리 연구실 사용설명서’를 Word 문서 한 권으로 만들어요. 00에서 첫 논문을 고르세요. 논문을 읽거나 랩미팅을 준비하다 막히면 목차에서 낯선 용어와 방법을 찾아보고, 원문으로 돌아가 내 말로 설명해 보세요.",
     steps: ["API 설정", "PDF 업로드", "프로젝트 파악", "분석 설정", "분석 중", "완료"],
     geminiWarning: "논문마다 API를 호출합니다. 여러 편을 분석할 때는 Google AI Studio에서 분당·일일 요청 한도를 먼저 확인하세요.",
     apiKeyLabel: "API 키",
@@ -185,10 +185,10 @@ const COPY = {
     instrLabel: "지도교수 지시사항",
     instrPlaceholder: "먼저 읽을 논문이나 중점적으로 볼 개념이 있다면 적어 주세요.",
     costTitle: "API 비용 안내",
-    costDesc: "논문마다 한 번씩 분석한 뒤 주제, 용어, 도구 등을 정리할 때 모델을 추가로 호출해요. 내용과 재시도 횟수에 따라 기존 방식보다 비용이 늘 수 있어요. Word 조립이나 ZIP 생성에는 모델을 호출하지 않습니다.",
+    costDesc: "논문마다 한 번씩 분석한 뒤 주제, 용어, 도구 등을 정리할 때 모델을 추가로 호출해요. 내용과 재시도 횟수에 따라 기존 방식보다 비용이 늘 수 있어요. 분석 결과를 Word 문서로 만드는 데는 모델을 호출하지 않습니다.",
     analyzeBtn: "사용설명서 만들기 →",
     analyzingTitle: "우리 연구실 사용설명서 제작 중",
-    analyzeWait: "완성된 파일부터 개별로 받을 수 있어요. 모든 작업이 끝나면 ZIP으로도 받을 수 있습니다.",
+    analyzeWait: "00부터 04까지 한 권에 담아요. Word 문서가 준비되면 여기서 받을 수 있어요.",
     resumeWait: "이전 분석의 진행 상황을 확인하고 있습니다.",
     downloadBtn: "이전 Word 문서 받기",
     restartBtn: "처음부터 다시",
@@ -224,7 +224,7 @@ const COPY = {
     backHome: "← Back to Home",
     subtitle: "A Personalized Research Onboarding Guide for New Graduate Students",
     introLines: ["For the questions you hesitate to ask a labmate", "and the things that feel too daunting to tackle alone."],
-    kitIntro: "Upload your papers to create Your Lab Handbook in five Word files. Start with 00 to pick a paper. As you read or prepare for a lab meeting, use the other files to look up terms and methods, revisit the source and explain it in your own words.",
+    kitIntro: "Upload your papers to create Your Lab Handbook as one Word document. Pick a paper in Chapter 00. As you read or prepare for a lab meeting, use the contents to find unfamiliar terms and methods, revisit the source and explain it in your own words.",
     steps: ["API Setup", "Upload PDFs", "Scan Projects", "Configure", "Analyzing", "Done"],
     geminiWarning: "Analysis makes a separate API call for each paper. Check your per-minute and daily request limits in Google AI Studio before starting a large batch.",
     apiKeyLabel: "API Key",
@@ -260,10 +260,10 @@ const COPY = {
     instrLabel: "Advisor’s instructions",
     instrPlaceholder: "Mention any papers or topics your advisor asked you to focus on.",
     costTitle: "API charges",
-    costDesc: "Each paper is analyzed once. Organizing topics, terms and tools takes additional calls. Depending on the content and retries, this may cost more than the previous version. Generating Word files and the ZIP takes no model calls.",
+    costDesc: "Each paper is analyzed once. Organizing topics, terms and tools takes additional calls. Depending on the content and retries, this may cost more than the previous version. Assembling the Word document takes no model calls.",
     analyzeBtn: "Create my handbook →",
     analyzingTitle: "Preparing Your Lab Handbook",
-    analyzeWait: "Download individual files as they become available. The ZIP is prepared at the end.",
+    analyzeWait: "Chapters 00 through 04 go into one Word document. Download it here when it’s ready.",
     resumeWait: "Checking the status of your previous analysis.",
     downloadBtn: "Download previous Word file",
     restartBtn: "Start over",
@@ -679,8 +679,7 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
   const handleDownload = async (file?: DownloadTarget) => {
     setDownloadError("");
     try {
-      const qs = new URLSearchParams({ session: sessionId });
-      if (file) qs.set("file", file.id);
+      const qs = downloadParams(sessionId, file);
       const res = await fetch(`${API_URL}/api/download/${encodeURIComponent(jobId)}?${qs}`, { cache: "no-store" });
       if (!res.ok) throw await httpError(res, "report_missing");
       const url = URL.createObjectURL(await res.blob());
@@ -814,7 +813,7 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
           finish({ ...d, status: d.error ? "error" : "done" });
           return;
         }
-        if (d.message || d.files || d.warnings) {
+        if (d.message || d.files || d.chapters || d.warnings) {
           attempts = 0;
           update({ ...d, status: "running" });
         }
@@ -1085,7 +1084,8 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
           <p className="mt-3 text-xs text-zinc-400">{c.analyzeWait}</p>
         </div>}
         {(step === "done" || step === "analyze") && !!result.files?.length && (
-          <HandbookFiles files={result.files} zip={result.zip} locale={locale} onDownload={handleDownload} />
+          <HandbookFiles files={result.files} chapters={result.chapters} zip={result.zip}
+            updating={step === "analyze" && loading} locale={locale} onDownload={handleDownload} />
         )}
         {step === "done" && !result.files && (
           <button onClick={() => handleDownload()} className="mb-6 w-full rounded-xl bg-violet-600 py-4 font-semibold text-white hover:bg-violet-500">

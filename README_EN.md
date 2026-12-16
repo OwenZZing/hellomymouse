@@ -8,17 +8,19 @@ and too big to tackle alone.
 
 ## Your Lab Handbook
 
-**Start with 00. Open the other files whenever you need them.** Look up an unfamiliar term while reading or preparing for a lab meeting, follow the reference back to the paper, then try to explain it in your own words. There is nothing to submit.
+`Your Lab Handbook.docx` contains Chapters 00–04 in one Word document.
 
-| Word file | When to open it |
+**Start with Chapter 00. Explore the rest as you need it.** Look up an unfamiliar term while reading or preparing for a lab meeting, follow the reference back to the paper, then try to explain it in your own words. There is nothing to submit.
+
+| Chapter | When to read it |
 |---|---|
-| `00_Start_Here.docx` | Decide what to read first. This guide aims for one or two pages with the main question, up to three papers, key concepts and methods. |
-| `01_Lab_and_Projects.docx` | See how your topic connects to the lab’s published work and find questions for a first meeting with your advisor. |
-| `02_Concepts_and_Terms.docx` | Look up definitions, prerequisites, abbreviations and the papers and methods that use them. |
-| `03_Methods_and_Tools.docx` | Find out why a method was used, what kind of output it produces and how to interpret it. |
-| `04_Reading_and_Practice.docx` | Prepare for journal club or explain a figure. After reading, check results and verified PDF excerpts in the appendix. |
+| 00 Start Here | Decide what to read first. This chapter aims for one or two pages with the main question, up to three papers, key concepts and methods. |
+| 01 Lab and Projects | See how your topic connects to the lab’s published work and find questions for a first meeting with your advisor. |
+| 02 Concepts and Terms | Look up definitions, prerequisites, abbreviations and the papers and methods that use them. |
+| 03 Methods and Tools | Find out why a method was used, what kind of output it produces and how to interpret it. |
+| 04 Reading and Practice | Prepare for journal club or explain a figure. After reading, check results and verified PDF excerpts in the appendix. |
 
-Files 01–04 have clickable contents and indexes. Word’s Navigation pane also lists headings. In print, follow the file number and section title. Paper IDs such as `P01` are consistent across files. Page counts vary with the number of topics and papers, available fonts and print settings.
+Use the contents at the front to jump to a chapter. Chapters 01–04 also have their own contents and indexes. Word’s Navigation pane lists headings. In print, follow the chapter number and section title. Paper IDs such as `P01` stay the same throughout the handbook. Page counts vary with the number of topics and papers, available fonts and print settings.
 
 ## Getting started
 
@@ -27,13 +29,14 @@ Files 01–04 have clickable contents and indexes. Word’s Navigation pane also
 3. Choose at least one lab PDF with readable text. Put external recommendations in the separate reference group. Web uploads allow up to 20 files per group, 50 MB per file and 500 MB in total. The desktop app searches subfolders and treats papers in both selections as external.
 4. On the web, select **Identify Projects** and choose your document language. On desktop, you can use **Find projects** and **Choose from list**. Select a topic or type an assigned project to see it first, alongside the broader research.
 5. Beginners start with plain explanations and prerequisites. Students with some background start with papers and data. Experienced readers start with comparisons to familiar methods. You may leave lab name, major, experience, known skills, goal, project and supervisor’s instructions blank. The lab name appears only if you provide it.
-6. On the web, check the cost notice and select **Create my handbook**. On desktop, choose a destination folder and select **Create Your Lab Handbook**. If you enter a desktop review, it appears in the appendix of file 04.
+6. On the web, check the cost notice and select **Create my handbook**. On desktop, choose a destination folder and select **Create Your Lab Handbook**. If you enter a desktop review, it appears in the Chapter 04 appendix.
 
 ## Saving and retrying
 
-- **Web** — Download files as they become available or choose the ZIP. If any are missing, the results show which ones. Use the same browser to recover results or retry while the session is active. Save your files before it expires.
-- **Desktop** — The app saves Word files and the ZIP together in a new subfolder. If that name already exists, a number is appended. Use **Open** for a document or **Save ZIP as…** for a copy of the archive. Retries also save to a new folder.
-- The ZIP includes completed Word documents only. Individual files remain available if compression fails. If only Word or ZIP creation fails, rebuild from the existing analysis without an API call. For analysis failures, check the reason and retry failed requests. Those requests may incur charges.
+- **Web** — Select **Download Word document**. Use the same browser to recover results or retry while the session is active. Save the handbook before the session expires.
+- **Desktop** — Look for `Your Lab Handbook/Your Lab Handbook.docx` inside the folder you chose. If the subfolder already exists, the app creates a new one such as `Your Lab Handbook (2)`. Select **Open handbook** to read the document or **Open folder** to locate it. Each retry saves to a new folder so edits in earlier copies are preserved.
+- If a chapter fails, you can still read the completed chapters in one document. The results identify missing chapters and explain what happened. A successful retry produces a new handbook that includes the recovered chapters.
+- If only Word generation or saving failed, rebuild from the existing analysis without an API call. For analysis failures, check the reason and retry failed requests. Those requests may incur charges.
 - The desktop app keeps the current analysis in memory while open. Editing only your review and rebuilding with the same papers and settings reuses completed analysis. Finish retries before starting a different analysis or closing the app.
 
 ## Sources and interpretation
@@ -45,7 +48,7 @@ Files 01–04 have clickable contents and indexes. Word’s Navigation pane also
 
 ## API costs and key storage
 
-Project discovery uses a separate request. You may skip it on desktop. The five documents share one analysis of each paper. Longer inputs and detailed explanations may cost more than the previous report. Even a small set of papers can exceed a per-minute token or request limit, a daily allowance or your credit balance. Wait before retrying a rate limit. Check the daily reset time or the provider’s billing settings if your quota or credits are exhausted.
+Project discovery uses a separate request. You may skip it on desktop. All five chapters share one analysis of each paper. Longer inputs and detailed explanations may cost more than the previous report. Even a small set of papers can exceed a per-minute token or request limit, a daily allowance or your credit balance. Wait before retrying a rate limit. Check the daily reset time or the provider’s billing settings if your quota or credits are exhausted.
 
 | Provider | Default model | API keys | Pricing |
 |---|---|---|---|
@@ -87,7 +90,7 @@ Developers can run the desktop tests and build `dist/Research Starter Kit.exe` w
 | `main.py`, `gui/` | Desktop entry point, interface, pricing and tests |
 | `config.py`, `backend/config.py` | Desktop preferences, key storage and model selection |
 | `analyzer/`, `parser/` | Desktop provider clients, PDF reading and project discovery |
-| `backend/handbook/` | Shared analysis, content, Word creation and packaging |
+| `backend/handbook/` | Shared analysis, chapters, Word generation and validation |
 | `backend/main.py`, `frontend/app/` | Web sessions, API, downloads and interface |
 | `build.spec`, `requirements.txt` | Windows build and Python dependencies |
 
@@ -102,7 +105,7 @@ rtk npm --prefix frontend run test:handbook
 rtk npm --prefix frontend run build
 ```
 
-Look in `build/handbook/samples` for `en` (one mathematics paper), `ko` (five imaging papers and one external paper) and `long` (twenty lab papers and one external paper). Web recovery requires session files to remain on the same server. Enter your API key again when switching to a new Windows computer.
+Look in `build/handbook/single` for `en` (one mathematics paper), `ko` (five imaging papers and one external paper) and `long` (twenty lab papers and one external paper). Web recovery requires session files to remain on the same server. Enter your API key again when switching to a new Windows computer.
 
 ## User Reviews
 

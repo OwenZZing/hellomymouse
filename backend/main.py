@@ -73,7 +73,8 @@ _UPLOAD_ROOT_DIR = _STATE_ROOT / "uploads"
 _RESULT_ROOT_DIR = _STATE_ROOT / "results"
 _state_lock = threading.RLock()
 _STATE_ID = re.compile(r"[A-Za-z0-9_-]{1,100}")
-_HANDBOOK_FIELDS = ("options", "files", "zip", "running", "counted", "needs_api", "message")
+_HANDBOOK_FIELDS = ("options", "files", "chapters", "running", "counted", "needs_api", "message",
+                    "saved_chapters", "zip", "legacy_downloads")
 
 
 def _ensure_state_dirs():
@@ -264,12 +265,27 @@ def _output_file(job_id: str, item: dict, suffix: str) -> Path | None:
     return None
 
 
+def _restore_saved_chapters(job: dict):
+    saved = job.pop("saved_chapters", None)
+    if saved:
+        job["chapters"] = [
+            ch if ch["status"] == "ready" else dict(ch, error=job["error"], needs_api=job["needs_api"])
+            for ch in saved
+        ]
+
+
 def _restore_handbook(job_id: str, job: dict):
     interrupted = job.get("running")
     job["running"] = False
     if interrupted:
         cache = _read_state(_cache_path(job_id)) or {}
         job.update(needs_api=not cache.get("analysis_complete"), message="")
+        if job.get("saved_chapters"):
+            job["error"] = "job_interrupted"
+            _restore_saved_chapters(job)
+    for chapter in job.get("chapters", []):
+        if chapter["status"] == "pending":
+            chapter.update(status="failed", error="job_interrupted", needs_api=job.get("needs_api", True))
     ready = False
     for item in [*job.get("files", []), job.get("zip", {})]:
         if not item:
@@ -621,7 +637,7 @@ class RetryBody(BaseModel):
 
 def _job_details(job: dict) -> dict:
     details = {key: job[key] for key in ("stage", "percent", "warnings", "message") if job.get(key)}
-    for key in ("files", "zip", "needs_api"):
+    for key in ("files", "chapters", "zip", "needs_api"):
         if key in job:
             details[key] = job[key]
     return details
@@ -642,24 +658,29 @@ def _job_event(job: dict) -> dict:
 
 
 def _update_manifest(job: dict, manifest: dict):
-    fields = ("id", "filename", "status", "error", "needs_api")
-    previous = {f["id"]: f for f in job.get("files", []) if f["status"] == "ready"}
-    files = []
-    for entry in manifest["files"]:
-        if entry["id"] in previous and entry["status"] == "pending":
-            files.append(previous[entry["id"]])
-        else:
-            files.append({key: entry[key] for key in fields if key in entry})
-    archive = {key: manifest["zip"][key] for key in fields[1:] if key in manifest["zip"]}
+    fields = ("id", "status", "error", "needs_api")
+    chapters = [{k: ch[k] for k in fields if k in ch} for ch in manifest["chapters"]]
+    entry = manifest["files"][0]
+    report = {k: entry[k] for k in (*fields, "filename") if k in entry}
     needs_api = manifest.get("needs_api") or any(
-        item.get("needs_api") for item in [*files, archive] if item["status"] == "failed"
+        item.get("needs_api") for item in [report, *chapters] if item["status"] == "failed"
     )
-    job.update(files=files, zip=archive, warnings=list(manifest.get("warnings", [])), needs_api=needs_api)
+    previous = next((f for f in job.get("files", []) if f["status"] == "ready"), None)
+    if previous and report["status"] != "ready":
+        report = previous
+    if entry["status"] == "ready":
+        job.pop("saved_chapters", None)
+    job.update(files=[report], chapters=chapters, warnings=list(manifest.get("warnings", [])), needs_api=needs_api)
 
 
 def _launch_job(job_id: str, job: dict, session: dict, api_key: str, cache: dict):
     from analyzer.api_client import APIClient
 
+    if "zip" in job:
+        job["legacy_downloads"] = {f["id"]: f for f in job.pop("files", [])}
+        job["legacy_downloads"]["zip"] = job.pop("zip")
+    if job.get("chapters") and any(f["status"] == "ready" for f in job.get("files", [])):
+        job["saved_chapters"] = job["chapters"]
     loop = asyncio.get_running_loop()
     queue = asyncio.Queue(maxsize=1)
     job.update(queue=queue, running=True, error="", message="", stage="analyze_start", percent=0)
@@ -712,6 +733,8 @@ def _launch_job(job_id: str, job: dict, session: dict, api_key: str, cache: dict
             with _state_lock:
                 _update_manifest(job, manifest)
                 job.update(stage="report", message="", percent=100)
+                if manifest["files"][0]["status"] != "ready":
+                    job["error"] = "report_failed"
                 if cache.get("analysis_complete") is False:
                     job["needs_api"] = True
         except Exception as exc:
@@ -724,6 +747,8 @@ def _launch_job(job_id: str, job: dict, session: dict, api_key: str, cache: dict
             ready = any(f["status"] == "ready" for f in job.get("files", []))
             if not ready and not job.get("error"):
                 job["error"] = "report_failed"
+            if job.get("error"):
+                _restore_saved_chapters(job)
             count = not job.get("counted") and ready
             if count:
                 job["counted"] = True
@@ -754,6 +779,12 @@ async def start_analysis(body: AnalyzeBody, _rl=Depends(rate_limit("analyze", 10
         if existing and existing.get("session_id") == body.session_id:
             if (existing.get("options") == options and existing.get("model") == model
                     and existing.get("api_provider") == body.api_provider and not existing.get("error")):
+                if "zip" in existing:
+                    cache = _read_state(_cache_path(previous_id))
+                    if cache is None:
+                        raise HTTPException(409, "cache_missing")
+                    key = "" if cache.get("analysis_complete") else body.api_key
+                    return _launch_job(previous_id, existing, session, key, cache)
                 _touch_job(previous_id, existing)
                 return {"job_id": previous_id}
             if existing.get("running"):
@@ -774,7 +805,7 @@ async def retry_analysis(job_id: str, body: RetryBody, _rl=Depends(rate_limit("r
         job = _verify_job_owner(job_id, body.session_id)
         if job.get("running"):
             raise HTTPException(409, "already_running")
-        items = [*job.get("files", []), job.get("zip", {})]
+        items = [*job.get("files", []), *job.get("chapters", []), job.get("zip", {})]
         retryable = job.get("needs_api") or job.get("error") or any(f.get("status") == "failed" for f in items)
         if "options" not in job or not retryable or job.get("error") == "pdf_unreadable":
             raise HTTPException(409, "nothing_to_retry")
@@ -1009,13 +1040,17 @@ async def download(job_id: str, session: str | None = None, file: str | None = N
     job = _verify_job_owner(job_id, session)
     media_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     if "options" in job:
+        if file is None:
+            file = "00" if "zip" in job else "handbook"
         if file == "zip":
             item = job.get("zip", {})
             media_type = "application/zip"
-        elif file in (None, "00", "01", "02", "03", "04"):
-            item = next((f for f in job.get("files", []) if f["id"] == (file or "00")), {})
+        elif file in ("handbook", "00", "01", "02", "03", "04"):
+            item = next((f for f in job.get("files", []) if f["id"] == file), {})
         else:
             raise HTTPException(404, "report_missing")
+        if not item:
+            item = job.get("legacy_downloads", {}).get(file, {})
         if item.get("status") != "ready":
             raise HTTPException(404, "report_missing")
         path = _output_file(job_id, item, ".zip" if file == "zip" else ".docx")

@@ -1,34 +1,44 @@
-import { reasonCode, reasonText, type HandbookFile, type JobStatus } from "./FailureNotice";
+import { reasonCode, reasonText, type HandbookChapter, type HandbookFile, type JobStatus } from "./FailureNotice";
 
-const summaries = {
+const titles = {
   ko: {
-    "00": "첫 논문과 먼저 볼 개념을 고르고, 막힐 때 펼칠 파일을 찾아보세요.",
-    "01": "연구 질문이 어떻게 이어지는지, 내 프로젝트는 어디에 속하는지 살펴보세요.",
-    "02": "낯선 개념이나 약어를 찾아 논문에서 어떻게 쓰였는지 확인하세요.",
-    "03": "연구 방법과 도구가 어떤 결과를 내고 해석할 때 무엇을 주의할지 알아보세요.",
-    "04": "읽을 순서를 고르고, 원문과 대조하며 그림과 주장을 내 말로 설명해 보세요.",
+    "00": "여기부터",
+    "01": "연구실과 프로젝트",
+    "02": "배경지식과 용어",
+    "03": "연구 방법과 분석 도구",
+    "04": "논문 읽기와 연습",
   },
   en: {
-    "00": "Choose your first paper and concepts, then find the right file for each question.",
-    "01": "Trace the lab’s research questions and see where your project fits.",
-    "02": "Look up unfamiliar terms and abbreviations in the context of the papers.",
-    "03": "Find the purpose, output and limits of each method or tool.",
-    "04": "Pick a reading order, check the source and explain a figure or claim in your own words.",
+    "00": "Start Here",
+    "01": "Lab and Projects",
+    "02": "Concepts and Terms",
+    "03": "Methods and Tools",
+    "04": "Reading and Practice",
   },
 };
 
 export type DownloadTarget = { id: HandbookFile["id"] | "zip"; filename: string };
 
+export function downloadParams(session: string, target?: DownloadTarget) {
+  const params = new URLSearchParams({ session });
+  if (target) params.set("file", target.id);
+  return params;
+}
+
 export function retryPlan(result: JobStatus) {
-  const needsKey = !!(result.needs_api || result.files?.some(file => file.needs_api) || result.zip?.needs_api);
+  const legacyZip = result.files?.some(file => file.id === "handbook") ? undefined : result.zip;
+  const needsKey = !!(result.needs_api || result.files?.some(file => file.needs_api)
+    || result.chapters?.some(chapter => chapter.needs_api) || legacyZip?.needs_api);
   if (result.status === "error" && result.needs_api !== undefined && result.error !== "pdf_unreadable") {
     return { needsKey };
   }
   if (result.status !== "done") return;
   const failed = result.files?.find(file => file.status === "failed");
   if (failed) return { needsKey, issue: { stage: "report", reason: reasonCode(failed.error) } };
-  if (result.zip?.status === "failed") {
-    return { needsKey, issue: { stage: "zip", reason: reasonCode(result.zip.error || "zip_failed") } };
+  const missing = result.chapters?.find(chapter => chapter.status === "failed");
+  if (missing) return { needsKey, issue: { stage: "chapter_" + missing.id, reason: reasonCode(missing.error || "analysis_failed") } };
+  if (legacyZip?.status === "failed") {
+    return { needsKey, issue: { stage: "zip", reason: reasonCode(legacyZip.error || "zip_failed") } };
   }
   if (needsKey) {
     const warning = result.warnings?.find(item => !["partial_excerpt", "unreadable_pages", "pdf_unreadable"].includes(item.reason));
@@ -36,64 +46,107 @@ export function retryPlan(result: JobStatus) {
   }
 }
 
-export default function HandbookFiles({ files, zip, locale, onDownload }: {
+type Props = {
   files: HandbookFile[];
-  zip: JobStatus["zip"];
+  chapters?: HandbookChapter[];
+  zip?: JobStatus["zip"];
+  updating?: boolean;
   locale: "ko" | "en";
   onDownload: (target: DownloadTarget) => void;
-}) {
+};
+
+function PreviousDownloads({ files, zip, locale, onDownload }: Props) {
   const ko = locale === "ko";
-  const status = ko
-    ? { ready: "완성", failed: "실패", pending: "준비 중" }
-    : { ready: "Ready", failed: "Failed", pending: "Pending" };
-  const ready = files.filter(file => file.status === "ready").length;
-  const missing = files.filter(file => file.status === "failed").map(file => file.id);
-  const first = files.find(file => file.id === "00");
+  const previous: (DownloadTarget & Pick<HandbookFile, "status" | "error">)[] = [...files];
+  if (zip) previous.push({ ...zip, id: "zip" });
   return (
-    <section className="mb-6 space-y-3" aria-label={ko ? "사용설명서 파일" : "Handbook files"}>
+    <section className="mb-6 space-y-3 rounded-xl border border-zinc-700 p-4">
+      <h2 className="font-semibold text-zinc-100">{ko ? "이전 버전의 사용설명서" : "Previous handbook edition"}</h2>
+      {previous.map(item => item.status === "ready" ? (
+        <button key={item.id} onClick={() => onDownload(item)} className="block break-all text-left text-sm text-violet-200 underline">
+          {ko ? "다운로드 " : "Download "}{item.filename}
+        </button>
+      ) : (
+        <p key={item.id} className="break-words text-sm text-amber-200">
+          {item.filename} · {item.status === "failed" ? reasonText(item.error, locale) : (ko ? "준비 중" : "Pending")}
+        </p>
+      ))}
+      {previous.some(item => item.status === "failed") && (
+        <p className="text-sm text-zinc-300">{ko ? "다시 만들면 한 권의 Word 문서로 받게 됩니다." : "Retrying will create a single Word document."}</p>
+      )}
+    </section>
+  );
+}
+
+export default function HandbookFiles(props: Props) {
+  const { files, chapters = [], locale, onDownload, updating } = props;
+  const handbook = files.find(file => file.id === "handbook");
+  if (!handbook) return <PreviousDownloads {...props} />;
+
+  const ko = locale === "ko";
+  const ready = handbook.status === "ready";
+  const missing = chapters.filter(item => item.status === "failed").map(item => item.id);
+  const first = chapters.find(chapter => chapter.id === "00");
+  return (
+    <section className="mb-6 space-y-4 rounded-xl border border-violet-500/40 bg-violet-500/5 p-5">
       <h2 className="text-xl font-semibold text-zinc-100">{ko ? "우리 연구실 사용설명서" : "Your Lab Handbook"}</h2>
-      {first?.status === "ready" && <p className="text-sm text-violet-200">
-        {ko ? "처음엔 00만 읽어도 충분해요. 나머지는 필요할 때 펼쳐보세요." : "Start with 00. Open the other files only when you need them."}
-      </p>}
-      {files.slice().sort((a, b) => a.id.localeCompare(b.id)).map(file => {
-        const start = file.id === "00";
-        return (
-          <div key={file.id} className={start
-            ? "rounded-xl border border-violet-500/50 bg-violet-500/10 p-4"
-            : "rounded-xl border border-zinc-800 bg-zinc-900/70 p-4"}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="min-w-0">
-                <h3 className="break-all text-sm font-medium text-zinc-100">{file.filename}</h3>
-                <span className={file.status === "ready" ? "text-xs text-emerald-300" : file.status === "failed" ? "text-xs text-amber-300" : "text-xs text-zinc-400"}>{status[file.status]}</span>
+      {ready && !updating && first?.status === "ready" && (
+        <p className="text-sm text-violet-200">
+          {ko ? "처음엔 00만 읽어도 충분해요. 나머지는 필요할 때 펼쳐보세요." : "Start with Chapter 00. Open the other chapters as you need them."}
+        </p>
+      )}
+      {ready && updating && (
+        <p role="status" className="text-sm leading-relaxed text-violet-200">
+          {ko ? "지금은 기존 문서를 받을 수 있어요. 작업이 끝나면 최신 문서를 다시 받으세요."
+            : "The previous version is available. Download the updated document when the job finishes."}
+        </p>
+      )}
+      {ready && !updating && missing.length > 0 && (
+        <p role="status" className="text-sm leading-relaxed text-amber-200">
+          {ko
+            ? `누락된 장 · ${missing.join(", ")}. 지금 문서를 받거나, 실패한 항목을 다시 시도한 뒤 보완된 문서를 받으세요.`
+            : `Missing chapters · ${missing.join(", ")}. Download the available document now or retry and download the updated version.`}
+        </p>
+      )}
+      {ready ? (
+        <button onClick={() => onDownload(handbook)}
+          className="w-full rounded-lg bg-violet-600 px-4 py-3 text-sm font-semibold text-white hover:bg-violet-500">
+          {ko ? "Word 문서 다운로드" : "Download Word document"}
+          <span className="mt-1 block break-all text-xs font-normal text-violet-100">{handbook.filename}</span>
+        </button>
+      ) : (
+        <p role="status" className={handbook.status === "failed" ? "text-sm text-amber-200" : "text-sm text-zinc-400"}>
+          {handbook.status === "failed" ? reasonText(handbook.error || "render_failed", locale)
+            : (ko ? "Word 문서를 준비하고 있습니다." : "Preparing the Word document.")}
+        </p>
+      )}
+      {chapters.length > 0 && (
+        <ol aria-label={ko ? "문서 구성" : "Chapters"} className="divide-y divide-zinc-700/60 text-sm">
+          {chapters.slice().sort((a, b) => a.id.localeCompare(b.id)).map(chapter => (
+            <li key={chapter.id} className="py-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className={chapter.id === "00" ? "font-medium text-violet-200" : "text-zinc-200"}>
+                  {chapter.id} {titles[locale][chapter.id]}
+                </span>
+                {chapter.status === "failed" ? (
+                  <span className="text-xs text-amber-200">{ko ? "누락" : "Missing"}</span>
+                ) : (
+                  <span className="text-xs text-zinc-400">
+                    {chapter.status === "ready" ? (ko ? "완성" : "Ready") : (ko ? "준비 중" : "Pending")}
+                  </span>
+                )}
               </div>
-              {file.status === "ready" && (
-                <button onClick={() => onDownload(file)}
-                  aria-label={start ? undefined : (ko ? "다운로드 " : "Download ") + file.filename}
-                  className={start
-                    ? "rounded-lg bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-500"
-                    : "rounded-lg border border-zinc-600 px-3 py-2 text-sm text-violet-200 hover:border-violet-400"}>
-                  {start ? (ko ? "00 여기부터 읽기" : "00 Start Here") : (ko ? "다운로드" : "Download")}
-                </button>
+              {chapter.status === "failed" && (
+                <p className="mt-1 text-xs leading-relaxed text-amber-200">
+                  {chapter.error === "render_failed"
+                    ? (ko ? "이 장을 Word 문서에 넣지 못했습니다. 저장된 분석 결과로 다시 만들 수 있어요." : "This chapter could not be added to the Word document. Rebuild it from the saved analysis.")
+                    : reasonText(chapter.error || "analysis_failed", locale)}
+                </p>
               )}
-            </div>
-            <p className="mt-2 break-keep text-xs leading-relaxed text-zinc-300">{summaries[locale][file.id]}</p>
-            {file.status === "failed" && <p className="mt-2 text-xs leading-relaxed text-amber-200">{reasonText(file.error, locale)}</p>}
-          </div>
-        );
-      })}
-      {missing.length > 0 && <p role="status" className="text-sm text-amber-200">
-        {ko ? `${missing.join(", ")} 파일을 만들지 못했어요. ZIP에는 완성된 파일만 들어갑니다.` : `Couldn’t create ${missing.join(", ")}. The ZIP includes only ready files.`}
-      </p>}
-      {zip?.status === "ready" && <button onClick={() => onDownload({ id: "zip", filename: zip.filename })}
-        className="w-full rounded-xl border border-violet-500/50 py-3 text-sm font-medium text-violet-200 hover:bg-violet-500/10">
-        {ready === 5
-          ? (ko ? "전체 ZIP 받기" : "Download all as ZIP")
-          : (ko ? `완성된 ${ready}개 ZIP 받기` : `Download ZIP (${ready} ready)`)}
-      </button>}
-      {zip?.status === "pending" && <p className="text-xs text-zinc-400">ZIP · {status.pending}</p>}
-      {zip?.status === "failed" && <p className="break-words text-sm leading-relaxed text-amber-200">
-        {zip.filename} · {status.failed} · {reasonText(zip.error || "zip_failed", locale)}
-      </p>}
+            </li>
+          ))}
+        </ol>
+      )}
     </section>
   );
 }

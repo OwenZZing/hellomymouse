@@ -123,9 +123,10 @@ class JobFailureTests(unittest.IsolatedAsyncioTestCase):
             data, errors = analysis.analyze(client, labs, refs, options, progress, cache)
             self.assertFalse(errors)
             render(data)
-            (output / "00.docx").touch()
-            return {"files": [{"id": "00", "filename": "00.docx", "status": "ready"}],
-                    "zip": {"filename": "result.zip", "status": "failed"}, "warnings": cache["warnings"]}
+            (output / "Your Lab Handbook.docx").touch()
+            return {"files": [{"id": "handbook", "filename": "Your Lab Handbook.docx", "status": "ready"}],
+                    "chapters": [{"id": f"{i:02}", "status": "ready"} for i in range(5)],
+                    "warnings": cache["warnings"]}
 
         with (
             patch.object(main, "_get_session", return_value=session),

@@ -1,5 +1,4 @@
 from .analysis import clean
-from .word import Volume
 
 
 def title(p):
@@ -25,21 +24,25 @@ def short(value, length=90):
 
 
 def reference(doc, ready, number, key):
-    return f"{number} {doc.titles[int(number)]} → {ready[number][key]}"
+    return (number, key), f"{number} {doc.titles[int(number)]} → {ready[number][key]}"
 
 
 def start(doc, data, ready):
     t = doc.t
     intro = data["overview"].get("intro") or join(data["labs"][0][k] for k in ("question", "importance"))
     doc.paragraph(short(intro, 300), t("[AI 분석]", "[AI analysis]"))
-    doc.heading("first", t("처음 살펴볼 것", "Where to begin"))
+    doc.heading("first", t("처음 살펴볼 것", "Where to begin"), 2)
     papers = [p for p in data["reading"] if p["lab"]][:3]
+    def jump(number, item, caption):
+        return ((number, item["id"]), caption) if item["id"] in ready.get(number, {}) else (None, caption)
+
     doc.table([t("먼저 읽을 논문", "Read first"), t("선정 이유", "Why start here")],
-              [(short(title(p), 120), short(p["why"], 100)) for p in papers], [82, 86])
+              [(jump("04", p, short(title(p), 120)), short(p["why"], 100)) for p in papers], [82, 86])
     concepts = sorted(data["concepts"], key=lambda c: c["tier"] != (
         "basic" if data["level"] == "beginner" else "core"))
-    doc.paragraph(join(short(term(c), 55) for c in concepts[:5]), t("먼저 알아둘 개념", "First concepts"))
-    doc.paragraph(join(short(tool(m), 48) for m in data["methods"][:3]), t("주요 방법과 도구", "Key methods and tools"))
+    doc.links([jump("02", c, short(term(c), 55)) for c in concepts[:5]], t("먼저 알아둘 개념", "First concepts"))
+    doc.links([jump("03", m, short(tool(m), 48)) for m in data["methods"][:3]],
+              t("주요 방법과 도구", "Key methods and tools"))
     routes = [
         ("01", data["projects"][0]["id"], t("이 주제가 왜 중요한가요?", "Why does this topic matter?")),
         ("02", "idx" if concepts else "first",
@@ -51,8 +54,8 @@ def start(doc, data, ready):
     ]
     rows = [(q, reference(doc, ready, n, key)) for n, key, q in routes if key in ready.get(n, {})]
     if rows:
-        doc.heading("where", t("필요할 때 펼쳐보기", "Find what you need"))
-        doc.table([t("궁금한 점", "Question"), t("파일과 위치", "File and section")], rows, [61, 107])
+        doc.heading("where", t("필요할 때 펼쳐보기", "Find what you need"), 2)
+        doc.table([t("궁금한 점", "Question"), t("장과 위치", "Chapter and section")], rows, [61, 107])
     doc.paragraph(t("논문을 읽다가 막힌 부분만 찾아보세요. 원문으로 돌아가 근거를 짚고 내 말로 설명해 보면 충분합니다.",
                     "Look up what you need, return to the paper and explain the evidence in your own words."), compact=True)
 
@@ -66,7 +69,7 @@ def lab(doc, data, ready):
     for k, name in (("assigned_project", t("배정 프로젝트", "Assigned project")),
                     ("professor_instructions", t("지도교수 지시사항", "Advisor guidance"))):
         doc.paragraph(data["profile"].get(k), t("[사용자 제공] ", "[User input] ") + name)
-    doc.chapter("projects", 1, t("연구 주제와 프로젝트", "Research themes and projects"))
+    doc.section("projects", 1, t("연구 주제와 프로젝트", "Research themes and projects"))
     projects = data["projects"]
     if len(projects) > 1:
         doc.links([(p["id"], p["name"]) for p in projects])
@@ -90,7 +93,7 @@ def lab(doc, data, ready):
                 doc.paragraph(join((tool if "name" in v else term)(v) for v in shared), t("공통점", "Shared across themes"))
                 doc.paragraph(extra.get("connection"), t("[AI 분석] 연결점", "[AI analysis] Possible link"))
         doc.back()
-    doc.chapter("timeline", 2, t("논문에서 확인한 연구 흐름", "Research in the papers"))
+    doc.section("timeline", 2, t("논문에서 확인한 연구 흐름", "Research in the papers"))
     doc.paragraph(t("[논문 근거] 연도가 확인된 자료부터 정리했습니다.", "[Paper evidence] Dated papers appear first."), compact=True)
     sequence = sorted(data["labs"], key=lambda p: p["year"] or "9999")
     rows = []
@@ -99,7 +102,7 @@ def lab(doc, data, ready):
         rows.append((title(paper), join([paper["question"], names]), paper["finding"]))
     doc.table([t("논문 · 연도", "Paper · year"), t("질문과 방법", "Question and methods"),
                t("주요 발견", "Finding")], rows, [56, 57, 55], [p["id"] for p in sequence])
-    doc.chapter("meeting", 3, t("첫 면담에서 물어볼 만한 것", "Questions for your advisor"))
+    doc.section("meeting", 3, t("첫 면담에서 물어볼 만한 것", "Questions for your advisor"))
     for q in overview["questions"]:
         doc.paragraph(q)
     doc.index([(t("주제별", "By theme"), [(v["id"], v["name"]) for v in projects]),
@@ -115,7 +118,7 @@ def concepts(doc, data, ready):
              "advanced": ["advanced", "core", "basic"]}.get(data["level"], list(tiers))
     entries = data["concepts"]
     if not entries:
-        doc.chapter("first", 1, t("원문에서 출발하기", "Start from the text"))
+        doc.section("first", 1, t("원문에서 출발하기", "Start from the text"))
         doc.paragraph(t("원문에서 확인할 수 있는 용어가 부족합니다.", "Not enough terms could be verified."))
         for p in data["labs"]:
             doc.paragraph(p["prerequisite"] or p["question"], title(p))
@@ -125,7 +128,7 @@ def concepts(doc, data, ready):
         if not group:
             continue
         n += 1
-        doc.chapter(tier, n, tiers[tier])
+        doc.section(tier, n, tiers[tier])
         if len(group) > 1:
             doc.links([(v["id"], (v["en"] or v["ko"]) if doc.en else (v["ko"] or v["en"])) for v in group])
         for i, v in enumerate(group, 1):
@@ -161,9 +164,9 @@ def methods(doc, data, ready):
     t = doc.t
     entries = data["methods"]
     if len(entries) == 1:
-        doc.chapter("idx", 1, t("이름·용도별 찾아보기", "Index by name and purpose"))
+        doc.section("idx", 1, t("이름·용도별 찾아보기", "Index by name and purpose"))
     else:
-        doc.chapter("uses", 1, t("무엇을 알고 싶을 때 쓰나요?", "Which question does it address?"))
+        doc.section("uses", 1, t("무엇을 알고 싶을 때 쓰나요?", "Which question does it address?"))
     doc.paragraph(t("등장 편수는 분석에 성공한 연구실 논문만 셌습니다. 현재도 사용하는지는 선배에게 확인해 보세요. "
                     "감독이 필요한 활동은 공식 교육을 받으세요.",
                     "Counts cover successfully analyzed lab papers only. Ask a colleague about current use. "
@@ -176,7 +179,7 @@ def methods(doc, data, ready):
     doc.table([t("방법·도구", "Method or tool"), t("용도", "Purpose"), t("결과 형태", "Output")],
               [((v["id"], tool(v)), ("use"+v["id"], v["purpose"]), v["output"]) for v in entries], [45, 65, 58])
     if entries:
-        doc.chapter("interpret", 2, t("원리와 결과 해석", "Principles and interpretation"))
+        doc.section("interpret", 2, t("원리와 결과 해석", "Principles and interpretation"))
     for i, v in enumerate(entries, 1):
         doc.heading(v["id"], f"§2.{i} {tool(v)}")
         doc.paragraph(v["category"], t("분류", "Category"), True)
@@ -204,7 +207,7 @@ def methods(doc, data, ready):
 def reading(doc, data, ready):
     t = doc.t
     papers = data["reading"]
-    doc.chapter("choose", 1, t("논문을 고르기", "Choose a paper"))
+    doc.section("choose", 1, t("논문을 고르기", "Choose a paper"))
     doc.paragraph(t("배정 주제와 연결된 논문과 내 수준에 맞는 논문을 앞에 두었습니다. "
                     "선수 개념이 낯설면 쉬운 논문부터 읽으세요. 외부 자료는 비교용입니다.",
                     "Papers are ordered by project match and background. Start with an easier paper if the "
@@ -219,7 +222,7 @@ def reading(doc, data, ready):
         if len(papers) > 5 and i % 5 == 1:
             doc.heading("set"+str(i), t("읽기 안내 ", "Reading guides ") + f"{i}–{min(i+4, len(papers))}")
         pid = p["id"]
-        doc.heading(pid, f"§1.{i} {title(p)}", 3 if len(papers) > 5 else 2)
+        doc.heading(pid, f"§1.{i} {title(p)}", 3)
         tags = [ranks.get(p["difficulty"]), t("외부 참고", "External") if not p["lab"] else "",
                 t("프로젝트 관련", "Project match") if pid in data["focus"] else ""]
         tags += [v["id"] + " " + v["name"] for v in data["projects"] if pid in v["papers"]]
@@ -233,12 +236,14 @@ def reading(doc, data, ready):
         doc.paragraph(p["look"], t("원문에서 볼 곳", "Where to look"))
         doc.paragraph(p["ask"], t("생각해 볼 질문", "Think about"))
         doc.paragraph(p["explain"], t("읽은 뒤 설명해 보기", "Explain afterwards"))
+        related = []
         for number, group in (("02", data["concepts"]), ("03", entries)):
             match = next((v["id"] for v in group if pid in v["uses"] and v["id"] in ready.get(number, {})), None)
             if match:
-                doc.paragraph(reference(doc, ready, number, match), compact=True)
+                related.append(reference(doc, ready, number, match))
+        doc.links(related)
         doc.links([("e"+pid, t("읽은 뒤 근거 확인", "Check evidence after reading")), ("toc", t("목차로", "Contents"))])
-    doc.chapter("read", 2, t("원문을 읽기", "Read the original"))
+    doc.section("read", 2, t("원문을 읽기", "Read the original"))
     doc.paragraph(t("서론에서 이미 알려진 사실과 아직 풀리지 않은 질문은 무엇인가요? "
                     "방법에서 그 질문과 직접 연결되는 비교 대상이나 가정을 찾아보세요.",
                     "In the introduction, what is known and which gap remains? Find the comparison or assumption "
@@ -253,7 +258,7 @@ def reading(doc, data, ready):
                     "가정을 바꾸면 결론이 유지될까요?", "Distinguish association from evidence of causation. What alternatives "
                     "or uncertainties remain? Does the conclusion survive a change of assumptions?"),
                   t("주장과 한계", "Claims and limits"))
-    doc.chapter("practice", 3, t("연습하기", "Try it yourself"))
+    doc.section("practice", 3, t("연습하기", "Try it yourself"))
     for i, ex in enumerate(data["practice"], 1):
         doc.heading("ex"+str(i), f"§3.{i} " + ex["title"])
         doc.links([(ex["paper"], title(next(p for p in papers if p["id"] == ex["paper"])))])
@@ -262,7 +267,7 @@ def reading(doc, data, ready):
                       t("선수 지식 · 도구 · 예상 시간", "Background · tools · time"), True)
         doc.paragraph(ex["task"], t("해볼 일", "Try"))
         doc.paragraph(ex["check"], t("스스로 점검", "Self-check"))
-    doc.chapter("evidence", 4, t("읽은 뒤 근거 확인하기", "Check evidence after reading"))
+    doc.section("evidence", 4, t("읽은 뒤 근거 확인하기", "Check evidence after reading"))
     doc.heading("appendix", t("부록 · 원문을 읽은 뒤 펼쳐보기", "Appendix · Open after reading the original"))
     doc.paragraph(t("PDF 쪽수는 원본 파일의 첫 장부터 셉니다. 발췌문은 줄바꿈과 공백을 정리했습니다.",
                     "PDF pages count from the first page of each source. Excerpts normalize line breaks and spaces."), compact=True)
@@ -295,7 +300,5 @@ def reading(doc, data, ready):
                 [("e"+p["id"], join([p.get("year"), p["filename"]])) for p in data["papers"]])])
 
 
-def render_volume(number, data, ready, path):
-    doc = Volume(number, data)
+def render_chapter(number, data, ready, doc):
     [start, lab, concepts, methods, reading][int(number)](doc, data, ready)
-    return doc.save(path)

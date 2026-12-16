@@ -4,7 +4,6 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
-from zipfile import ZipFile
 
 import pymupdf
 from docx import Document
@@ -48,34 +47,30 @@ class StarterKitTests(unittest.TestCase):
         self.needs_api = False
 
     def _build(self, client, lab, refs, options, output, progress, cache, publish):
-        progress('Preparing files', 85)
+        progress('Preparing chapters', 85)
         cache['analysis_complete'] = not self.needs_api
-        manifest = {'files': [], 'zip': {'filename': 'book.zip', 'status': 'pending'},
+        filename = 'Your Lab Handbook.docx' if options['language'] == 'en' else '우리 연구실 사용설명서.docx'
+        document = {'id': 'handbook', 'filename': filename, 'status': 'pending', 'error': '', 'needs_api': False}
+        chapters = [{'id': f'{i:02}', 'status': 'pending', 'error': '', 'needs_api': False} for i in range(5)]
+        manifest = {'files': [document], 'chapters': chapters, 'needs_api': self.needs_api,
                     'warnings': [{'stage': 'paper', 'reason': 'partial_excerpt', 'paper': 1}]}
-        for i in range(5):
-            code = f'{i:02}'
-            filename = code + '_test.docx'
-            failed = self.fail == code
-            if not failed:
-                (output / filename).write_bytes(code.encode())
-            manifest['files'].append({'filename': filename, 'id': code,
-                                      'status': 'failed' if failed else 'ready',
-                                      'error': 'render_failed' if failed else '',
-                                      'needs_api': failed and self.needs_api})
+        for chapter in chapters:
+            if self.fail == chapter['id']:
+                chapter.update(status='failed', needs_api=self.needs_api,
+                               error='json_parse_failure' if self.needs_api else 'render_failed')
+            else:
+                chapter.update(status='ready')
             publish(manifest)
-        if self.fail == 'zip':
-            manifest['zip'].update(status='failed', error='zip_failed', needs_api=False)
+        if self.fail == 'handbook':
+            document.update(status='failed', error='render_failed')
         else:
-            with ZipFile(output / 'book.zip', 'w') as archive:
-                for item in manifest['files']:
-                    if item['status'] == 'ready':
-                        archive.write(output / item['filename'], item['filename'])
-            manifest['zip'].update(status='ready', needs_api=False)
+            (output / filename).write_text(' '.join(c['id'] for c in chapters if c['status'] == 'ready'))
+            document.update(status='ready')
         return manifest
 
     def _finish_task(self):
         root = self.app._root
-        timeout = root.after(4500, root.quit)
+        timeout = root.after(12000, root.quit)
 
         def check():
             if self.app._analyze_btn.instate(['disabled']):
@@ -104,19 +99,16 @@ class StarterKitTests(unittest.TestCase):
         self.assertNotIn('roadmap', options)
         self.assertNotIn('review', options)
         self.assertEqual(output, self.base / '우리 연구실 사용설명서')
-        self.assertEqual(len(self.app._open_buttons), 5)
-        self.assertTrue(self.app._zip_btn.instate(['!disabled']))
+        book = output / '우리 연구실 사용설명서.docx'
+        self.assertEqual(list(output.iterdir()), [book])
+        self.assertTrue(self.app._open_btn.instate(['!disabled']))
+        self.assertEqual(len(self.app._chapter_labels), 5)
         self.assertIsNone(self.app._retry_btn)
         self.pipeline.run_full_analysis.assert_not_called()
         self.assertNotIn('review', self.save.call_args.args[0])
-        saved = self.base / 'saved.zip'
-        with patch('gui.app.filedialog.asksaveasfilename', return_value=str(saved)) as dialog:
-            self.app._zip_btn.invoke()
-            self.assertTrue(dialog.call_args.kwargs['confirmoverwrite'])
-        self.assertEqual(saved.read_bytes(), (output / 'book.zip').read_bytes())
         with patch('gui.app.os.startfile', create=True) as start:
-            self.app._open_buttons['00'].invoke()
-            start.assert_called_once_with(output / '00_test.docx')
+            self.app._open_btn.invoke()
+            start.assert_called_once_with(book)
             self.app._open_file('../legacy.docx')
             start.assert_called_once()
 
@@ -168,41 +160,45 @@ class StarterKitTests(unittest.TestCase):
         self.assertEqual(options['review']['comment'], 'Great')
         self.assertEqual(options['review']['stars'], 4)
         self.assertEqual(output.name, 'Your Lab Handbook')
+        self.assertEqual(list(output.iterdir()), [output / 'Your Lab Handbook.docx'])
+        self.assertIn('Chapter 00', self.app._chapter_labels['00'].cget('text'))
         self.app._ref_sel._path_var.set('')
         self.assertTrue(self.app._select_proj_btn.instate(['disabled']))
 
     def test_partial_result_retry_without_api_and_no_overwrite(self):
-        old = self.base / '우리 연구실 사용설명서' / '00_test.docx'
+        old = self.base / '우리 연구실 사용설명서' / '우리 연구실 사용설명서.docx'
         old.parent.mkdir()
         old.write_bytes(b'edited')
         self.fail = '03'
         self._run()
-        partial = self.app._output_dir
+        partial = self.app._output_dir / old.name
         self.assertEqual(old.read_bytes(), b'edited')
-        self.assertTrue(self.app._open_buttons['03'].instate(['disabled']))
-        self.assertTrue(self.app._open_buttons['04'].instate(['!disabled']))
-        with ZipFile(partial / 'book.zip') as archive:
-            self.assertEqual(len(archive.namelist()), 4)
+        self.assertTrue(self.app._open_btn.instate(['!disabled']))
+        self.assertIn('실패', self.app._chapter_labels['03'].cget('text'))
+        self.assertIn('완료', self.app._chapter_labels['04'].cget('text'))
+        self.assertEqual(partial.read_text(), '00 01 02 04')
         self.fail = None
         self.app._retry_btn.invoke()
         self._finish_task()
         self.app._make_api_client.assert_called_once()
         self.assertIsNone(self.build.call_args.args[0])
         self.assertIs(self.build.call_args_list[0].args[6], self.build.call_args_list[1].args[6])
-        self.assertNotEqual(self.app._output_dir, partial)
-        self.assertEqual(len(list(partial.glob('*.docx'))), 4)
-        self.assertEqual(len(list(self.app._output_dir.glob('*.docx'))), 5)
+        complete = self.app._output_dir / old.name
+        self.assertNotEqual(complete, partial)
+        self.assertEqual(partial.read_text(), '00 01 02 04')
+        self.assertEqual(complete.read_text(), '00 01 02 03 04')
+        self.assertIn('완료', self.app._chapter_labels['03'].cget('text'))
         self.assertIsNone(self.app._retry_btn)
 
-    def test_zip_retry_and_review_edit_reuse_cache(self):
-        self.fail = 'zip'
+    def test_save_retry_and_review_edit_reuse_cache(self):
+        self.fail = 'handbook'
         self._run()
-        self.assertTrue(self.app._zip_btn.instate(['disabled']))
-        self.assertTrue(all(b.instate(['!disabled']) for b in self.app._open_buttons.values()))
+        self.assertTrue(self.app._open_btn.instate(['disabled']))
+        self.assertEqual(list(self.app._output_dir.iterdir()), [])
         self.fail = None
         self.app._retry_btn.invoke()
         self._finish_task()
-        self.assertTrue(self.app._zip_btn.instate(['!disabled']))
+        self.assertTrue(self.app._open_btn.instate(['!disabled']))
         self.app._review_name.set('Kim')
         self._run()
         self.app._make_api_client.assert_called_once()
@@ -241,10 +237,10 @@ class StarterKitTests(unittest.TestCase):
         self._run()
         self.assertIn('읽을 수 있는 연구실 논문이 없습니다', self.errors.call_args.args[1])
 
-    def test_pending_paper_retry_with_all_documents_ready(self):
+    def test_pending_paper_retry_with_all_chapters_ready(self):
         self.needs_api = True
         self._run()
-        self.assertTrue(all(b.instate(['!disabled']) for b in self.app._open_buttons.values()))
+        self.assertTrue(self.app._open_btn.instate(['!disabled']))
         self.assertIsNotNone(self.app._retry_btn)
 
     def test_real_pdf_to_word_and_render_only_retry(self):
@@ -281,26 +277,41 @@ class StarterKitTests(unittest.TestCase):
             self._finish_task()
         self.errors.assert_not_called()
         self.assertEqual(self.app._stage0_result['projects'][0]['name'], 'Graphs')
-        render = handbook.render_volume
+        render = handbook.render_chapter
 
         def fail_third(number, *args):
             if number == '03':
                 raise PermissionError
             return render(number, *args)
 
-        with patch.object(handbook, 'render_volume', side_effect=fail_third):
+        with patch.object(handbook, 'render_chapter', side_effect=fail_third):
             self._run()
         self.errors.assert_not_called()
         self.assertEqual(calls.count('HB:paper'), 2)
         self.assertEqual(len(calls), 5)
-        self.assertEqual(len(list(self.app._output_dir.glob('*.docx'))), 4)
+        partial = self.app._output_dir / 'Your Lab Handbook.docx'
+        self.assertEqual(list(self.app._output_dir.iterdir()), [partial])
+        self.assertIn('Failed', self.app._chapter_labels['03'].cget('text'))
+        def headings(path):
+            return [p.text for p in Document(path).paragraphs if p.style.name == 'Heading 1']
+
+        self.assertEqual([h[:2] for h in headings(partial)], ['00', '01', '02', '04'])
         self.app._retry_btn.invoke()
         self._finish_task()
         self.assertEqual(len(calls), 5)
         self.assertIsNone(self.app._retry_btn)
+        self.assertTrue(all('Ready' in label.cget('text') for label in self.app._chapter_labels.values()))
         folder = self.app._output_dir
-        with ZipFile(folder / 'Your Lab Handbook.zip') as archive:
-            self.assertEqual(len(archive.namelist()), 5)
-            for name in archive.namelist():
-                self.assertEqual((folder / name).read_bytes(), archive.read(name))
-                self.assertTrue(Document(folder / name).paragraphs)
+        book = folder / 'Your Lab Handbook.docx'
+        self.assertEqual(list(folder.iterdir()), [book])
+        self.assertEqual(headings(book), ['00 Start Here', '01 Lab and Projects', '02 Concepts and Terms',
+                                          '03 Methods and Tools', '04 Reading and Practice'])
+        self.assertNotEqual(book, partial)
+        with patch.object(handbook, 'validate_document', side_effect=OSError):
+            self._run()
+        self.assertTrue(self.app._open_btn.instate(['disabled']))
+        self.assertEqual(list(self.app._output_dir.iterdir()), [])
+        self.app._retry_btn.invoke()
+        self._finish_task()
+        self.assertEqual(headings(self.app._output_dir / book.name), headings(book))
+        self.assertEqual(len(calls), 5)

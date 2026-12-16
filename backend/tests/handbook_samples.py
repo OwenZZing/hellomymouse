@@ -154,8 +154,8 @@ def example(folder, count=5, en=False):
 
 if __name__ == "__main__":
     for language, count in (("ko", 5), ("en", 1), ("long", 20)):
-        root = Path("build/handbook/samples") / language
+        root = Path("build/handbook/single") / language
         paths, refs, options = example(root / "sources", count, language == "en")
         outputs = build_handbook(Reader(), paths, refs, options, root, lambda *a: None, {}, lambda m: None)
         print(language, outputs)
-        assert all(f["status"] == "ready" for f in [*outputs["files"], outputs["zip"]])
+        assert all(f["status"] == "ready" for f in [*outputs["files"], *outputs["chapters"]])

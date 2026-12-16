@@ -2,20 +2,20 @@
 from __future__ import annotations
 
 import os
-import shutil
 import threading
 import tkinter as tk
 from copy import deepcopy
 from pathlib import Path
 from queue import Empty, SimpleQueue
-from tkinter import filedialog, messagebox, ttk
+from tkinter import messagebox, ttk
 
 from analyzer.api_client import APIClient
 from analyzer.processor import AnalysisPipeline
 from backend.failures import failure_reason
 from backend.handbook import build_handbook
+from backend.handbook.word import BOOK_TITLE, TITLES
 from config import load_config, save_config
-from gui.messages import FILE_GUIDES, reason_text
+from gui.messages import reason_text
 from gui.pricing import show_prices
 from gui.widgets import APISelector, FolderSelector, ProgressSection, ProjectSelectorDialog
 
@@ -153,11 +153,11 @@ class HypothesisMakerApp:
 
         self._out_sel = FolderSelector(f, tr('저장할 폴더', 'Save to folder'), 'last_output', self._cfg, tr)
         self._out_sel.pack(**pad)
-        self._note(self._out_sel, tr('한국어 Word 파일 5개와 ZIP을 새 하위 폴더에 저장합니다.',
-                                     'Five Word files in English and a ZIP will be saved in a new subfolder.'))
+        self._note(self._out_sel, tr('00~04장을 한 권으로 묶어 새 하위 폴더에 우리 연구실 사용설명서.docx로 저장합니다.',
+                                     'Chapters 00–04 are saved together as Your Lab Handbook.docx in a new subfolder.'))
         review = ttk.LabelFrame(f, text=tr('리뷰 (선택)', 'Review (optional)'), padding=10)
         review.pack(**pad)
-        self._note(review, tr('입력한 리뷰는 04 부록 끝에만 담습니다.', 'Your review only appears at the end of file 04.'))
+        self._note(review, tr('입력한 리뷰는 04장 부록 끝에만 담습니다.', 'Your review appears only in the Chapter 04 appendix.'))
         self._entry(review, tr('이름', 'Name'), self._review_name)
         self._entry(review, tr('연구 분야', 'Research field'), self._review_field)
         rating = ttk.Frame(review)
@@ -365,10 +365,10 @@ class HypothesisMakerApp:
         self._launch_build(job, self._needs_api() if same_input else True)
 
     def _needs_api(self):
-        files = [*self._manifest.get('files', []), self._manifest.get('zip', {})]
+        items = [*self._manifest.get('files', []), *self._manifest.get('chapters', [])]
         return (not self._manifest or self._manifest.get('needs_api')
                 or (self._job and self._job['cache'].get('analysis_complete') is False)
-                or any(item.get('needs_api') or item.get('status') == 'pending' for item in files))
+                or any(item.get('needs_api') for item in items))
 
     def _retry(self):
         if self._job:
@@ -381,7 +381,7 @@ class HypothesisMakerApp:
             parent = self._out_sel.path
         if not parent:
             return None
-        title = 'Your Lab Handbook' if language == 'en' else '우리 연구실 사용설명서'
+        title = BOOK_TITLE[language == 'en']
         index = 1
         while True:
             target = Path(parent).expanduser() / (title if index == 1 else f'{title} ({index})')
@@ -429,8 +429,13 @@ class HypothesisMakerApp:
 
         def done(manifest):
             self._publish(manifest, output)
-            count = sum(item['status'] == 'ready' for item in manifest['files'])
-            self._progress.update(tr(f'Word 파일 {count}개 저장 완료', f'{count} Word files saved'), 100)
+            if manifest['files'][0]['status'] != 'ready':
+                message = tr('Word 사용설명서 저장 실패', 'Could not save the Word handbook')
+            elif any(item['status'] == 'failed' for item in manifest['chapters']):
+                message = tr('완성된 장만 담은 사용설명서를 저장했습니다.', 'Handbook saved with the completed chapters.')
+            else:
+                message = tr('Word 사용설명서 저장 완료', 'Word handbook saved')
+            self._progress.update(message, 100)
             self._scroll_to(self._out_frame)
 
         self._run_task(task, done)
@@ -445,52 +450,52 @@ class HypothesisMakerApp:
         frame = self._out_frame
         for widget in frame.winfo_children():
             widget.destroy()
-        self._open_buttons = {}
-        self._retry_btn = self._zip_btn = None
+        self._open_btn = self._retry_btn = None
+        self._chapter_labels = {}
         if not self._manifest:
-            self._note(frame, tr('완성된 파일부터 여기에 표시됩니다.', 'Files appear here as they become available.'))
+            self._note(frame, tr('여기에서 사용설명서를 열고 장별 진행 상황을 확인할 수 있습니다.',
+                                 'Open your handbook here and check the status of each chapter.'))
             if self._job and not self._running:
                 self._retry_button()
             return
-        self._note(frame, tr('처음엔 00만 읽어도 충분해요. 나머지는 필요할 때 펼쳐보세요.',
-                             'Start with 00. Open the other files whenever you need them.'), '#285d71')
-        failed = []
-        files = sorted(self._manifest['files'], key=lambda item: item['id'])
-        archive = self._manifest.get('zip') or {}
-        for item in files + ([archive] if archive else []):
-            code = item.get('id')
-            status = item['status']
-            name = item['filename']
-            row = ttk.Frame(frame)
-            row.pack(fill='x', pady=(8, 1))
-            if code in FILE_GUIDES:
-                action = tr('00 여기부터 읽기', 'Read 00 first') if code == '00' else tr('열기', 'Open')
-                btn = ttk.Button(row, text=action, command=lambda n=name: self._open_file(n))
-                self._open_buttons[code] = btn
-            else:
-                btn = self._zip_btn = ttk.Button(row, text=tr('ZIP 따로 저장', 'Save ZIP as…'),
-                                                 command=lambda n=name: self._save_zip(n))
-            btn.pack(side='right')
-            btn.config(state='normal' if status == 'ready' else 'disabled')
-            state = {'ready': tr('저장됨', 'Saved'), 'pending': tr('준비 중', 'Pending'),
+        document = self._manifest['files'][0]
+        chapters = sorted(self._manifest['chapters'], key=lambda item: item['id'])
+        failed = {item['id'] for item in chapters if item['status'] == 'failed'}
+        available = document['status'] == 'ready'
+        if available and '00' not in failed:
+            self._note(frame, tr('처음엔 00만 읽어도 충분해요. 나머지는 필요할 때 펼쳐보세요.',
+                                 'Start with Chapter 00. Explore the rest as you need it.'), '#285d71')
+        row = ttk.Frame(frame)
+        row.pack(fill='x', pady=(6, 4))
+        self._open_btn = ttk.Button(row, text=tr('사용설명서 열기', 'Open handbook'),
+                                    command=lambda: self._open_file(document['filename']),
+                                    state='normal' if available else 'disabled')
+        self._open_btn.pack(side='right')
+        self._note(row, document['filename'], '#1b3341')
+        if document['status'] == 'failed':
+            self._note(frame, reason_text(document.get('error'), tr), '#9c472b')
+        elif available and failed:
+            missing = ', '.join(sorted(failed))
+            self._note(frame, tr(f'{missing}장을 제외한 내용은 지금 읽을 수 있습니다.',
+                                 f'You can read the completed chapters now. Retry {missing} to finish the handbook.'),
+                       '#9c472b')
+        titles = TITLES[self._language.get() == 'en']
+        for item in chapters:
+            code, status = item['id'], item['status']
+            state = {'ready': tr('완료', 'Ready'), 'pending': tr('준비 중', 'Pending'),
                      'failed': tr('실패', 'Failed')}[status]
-            ttk.Label(row, text=state, foreground='#9c472b' if status == 'failed' else '#285d71').pack(
-                side='right', padx=8)
-            self._note(row, name, '#1b3341')
-            if code in FILE_GUIDES:
-                self._note(frame, tr(*FILE_GUIDES[code]))
+            title = titles[int(code)]
+            label = tr(f'{code}장  {title}', f'Chapter {code}  {title}')
+            self._chapter_labels[code] = self._note(frame, f'{label}  ·  {state}',
+                                                    '#9c472b' if status == 'failed' else '#285d71')
             if status == 'failed':
-                failed.append(item)
                 self._note(frame, reason_text(item.get('error'), tr), '#9c472b')
-        if failed and archive.get('status') == 'ready':
-            missing = ', '.join(item['id'] for item in failed if item.get('id'))
-            self._note(frame, tr(f'ZIP에서 빠진 파일은 {missing}입니다.', f'The ZIP omits {missing}.'), '#9c472b')
         for warning in self._manifest.get('warnings', []):
             self._note(frame, self._warning_text(warning), '#9c472b')
         self._note(frame, str(self._output_dir))
         ttk.Button(frame, text=tr('저장 폴더 열기', 'Open folder'),
-                   command=lambda: self._open_file()).pack(anchor='w', pady=4)
-        if (failed or self._needs_api()) and not self._running:
+                   command=self._open_file).pack(anchor='w', pady=4)
+        if (failed or not available or self._needs_api()) and not self._running:
             self._retry_button()
 
     def _warning_text(self, warning):
@@ -502,37 +507,26 @@ class HypothesisMakerApp:
     def _retry_button(self):
         tr = self._t
         self._note(self._out_frame, tr('기존 폴더를 보존하고 새 폴더에 다시 저장합니다.',
-                                       'Retries save to a new folder and preserve the previous files.'))
+                                       'Retries save to a new folder and preserve the previous handbook.'))
         label = tr('실패한 항목 재시도', 'Retry failed items') if self._needs_api() else tr(
-            '파일 다시 만들기 · API 요금 없음', 'Rebuild files · No API charge')
+            '사용설명서 다시 만들기 · API 요금 없음', 'Rebuild handbook · No API charge')
         self._retry_btn = ttk.Button(self._out_frame, text=label, command=self._retry)
         self._retry_btn.pack(anchor='w', pady=4)
 
-    def _file_path(self, name, extension):
+    def _file_path(self, name):
         path = (self._output_dir / name).resolve()
-        if (path.parent != self._output_dir or path.name != name or path.suffix.lower() != extension
+        if (path.parent != self._output_dir or path.name != name or path.suffix.lower() != '.docx'
                 or not path.is_file()):
             raise FileNotFoundError
         return path
 
     def _open_file(self, name=None):
         try:
-            os.startfile(self._file_path(name, '.docx') if name else self._output_dir)
+            os.startfile(self._file_path(name) if name else self._output_dir)
         except (OSError, AttributeError, ValueError):
             messagebox.showerror(self._t('열기 실패', 'Open failed'),
                                  self._t('파일 위치와 Word 연결 프로그램을 확인하세요.',
                                          'Check the file location and your default Word application.'))
-
-    def _save_zip(self, name):
-        try:
-            source = self._file_path(name, '.zip')
-            path = filedialog.asksaveasfilename(initialfile=name, defaultextension='.zip',
-                                                confirmoverwrite=True, filetypes=[('ZIP', '*.zip')])
-            if path and Path(path).resolve() != source:
-                shutil.copyfile(source, path)
-        except (OSError, ValueError):
-            messagebox.showerror('ZIP', self._t('원본 ZIP과 저장할 폴더의 권한을 확인하세요.',
-                                               'Check the original ZIP and folder permissions.'))
 
     def _on_error(self, code):
         msg = reason_text(code, self._t)

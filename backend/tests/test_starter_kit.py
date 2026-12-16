@@ -58,34 +58,29 @@ class StarterKitTests(unittest.TestCase):
             self.assertIsNone(client)
             self.assertEqual(cache["private"], "analysis-data")
         progress("Preparing the handbook", 80)
-        files = [
-            dict(id=f"{i:02}", filename=f"{i:02}_Guide.docx", status="pending", needs_api=False, error="")
-            for i in range(5)
-        ]
-        archive = dict(filename="Handbook.zip", status="pending", error="", needs_api=False)
-        manifest = {"files": files, "zip": archive, "warnings": []}
-        for entry in files:
+        base = dict(status="pending", needs_api=False, error="")
+        chapters = [dict(base, id=f"{i:02}") for i in range(5)]
+        filename = "Your Lab Handbook.docx" if options.get("language") == "en" else "우리 연구실 사용설명서.docx"
+        report = dict(base, id="handbook", filename=filename)
+        manifest = {"files": [report], "chapters": chapters, "warnings": []}
+        doc = Document()
+        for entry in chapters:
             if entry["id"] in self.failures:
                 entry.update(status="failed", error="render_failed")
             elif "analysis" in self.failures and entry["id"] == "02":
                 entry.update(status="failed", error="quota_minute", needs_api=True)
             else:
-                doc = Document()
-                doc.add_paragraph(entry["id"])
-                doc.save(output_dir / entry["filename"])
+                doc.add_heading(entry["id"], 1)
                 entry.update(status="ready")
             publish(manifest)
             self.pause.set()
             if not self.resume.wait(5):
                 raise TimeoutError()
-        if "zip" in self.failures or not any(row["status"] == "ready" for row in files):
-            archive.update(status="failed", error="zip_failed")
+        if "handbook" in self.failures or not any(row["status"] == "ready" for row in chapters):
+            report.update(status="failed", error="render_failed")
         else:
-            with ZipFile(output_dir / archive["filename"], "w") as zipped:
-                for entry in files:
-                    if entry["status"] == "ready":
-                        zipped.write(output_dir / entry["filename"], entry["filename"])
-            archive["status"] = "ready"
+            doc.save(output_dir / filename)
+            report["status"] = "ready"
         return manifest
 
     def wait_job(self, job):
@@ -118,18 +113,19 @@ class StarterKitTests(unittest.TestCase):
     def retry(self, **fields):
         return self.client.post(f"/api/job/{self.job}/retry", json={"session_id": self.owner, **fields})
 
-    def assert_archive_matches(self, status, ids):
-        response = self.download("zip")
-        self.assertEqual(response.headers["content-type"], "application/zip")
-        with ZipFile(BytesIO(response.content)) as archive:
-            ready = {f["id"]: f["filename"] for f in status["files"] if f["status"] == "ready"}
-            self.assertEqual(set(ready), set(ids))
-            self.assertCountEqual(archive.namelist(), ready.values())
-            for name, filename in ready.items():
-                doc = self.download(name)
-                doc.raise_for_status()
-                self.assertEqual(archive.read(filename), doc.content)
-                self.assertTrue(Document(BytesIO(doc.content)).paragraphs)
+    def assert_handbook(self, status, ids):
+        self.assertNotIn("zip", status)
+        self.assertEqual([f["id"] for f in status["files"]], ["handbook"])
+        self.assertEqual(status["files"][0]["status"], "ready")
+        self.assertEqual({c["id"] for c in status["chapters"] if c["status"] == "ready"}, set(ids))
+        response = self.download("handbook")
+        response.raise_for_status()
+        default = self.client.get(f"/api/download/{self.job}?session={self.owner}")
+        self.assertEqual(response.content, default.content)
+        self.assertTrue(Document(BytesIO(response.content)).paragraphs)
+        self.assertEqual(self.download("zip").status_code, 404)
+        self.assertEqual(self.download("00").status_code, 404)
+        return response.content
 
     def test_sources_profiles_and_projects_survive_restart(self):
         body = self.upload(6)
@@ -150,7 +146,8 @@ class StarterKitTests(unittest.TestCase):
         self.assertEqual(self.options, {**fields, "language": "en", "web": True,
                                         "stage0_result": {"projects": [project]}})
         self.assertNotIn("Lab A", str(status))
-        self.assert_archive_matches(status, ["00", "01", "02", "03", "04"])
+        self.assertEqual(status["files"][0]["filename"], "Your Lab Handbook.docx")
+        self.assert_handbook(status, ["00", "01", "02", "03", "04"])
         self.count.assert_called_once()
 
     def test_regular_report_recovers_with_no_additional_requests(self):
@@ -172,7 +169,7 @@ class StarterKitTests(unittest.TestCase):
         self.assertEqual(len(self.calls), 2)
         self.count.assert_called_once()
 
-    def test_retry_a_skipped_paper_even_when_every_document_was_rendered(self):
+    def test_retry_a_skipped_paper_even_when_handbook_was_rendered(self):
         self.failures.add("paper")
         status = self.start(self.upload())
         self.assertTrue(status["needs_api"])
@@ -186,15 +183,15 @@ class StarterKitTests(unittest.TestCase):
     def test_partial_render_retries_without_key_after_restart(self):
         self.failures.add("03")
         status = self.start(self.upload())
-        self.assert_archive_matches(status, ["00", "01", "02", "04"])
-        self.assertEqual(status["files"][3]["error"], "render_failed")
+        self.assert_handbook(status, ["00", "01", "02", "04"])
+        self.assertEqual(status["chapters"][3]["error"], "render_failed")
         self.assertEqual(self.download("03").status_code, 404)
         self.assertFalse(status["needs_api"])
         main.jobs.clear()
         main.sessions.clear()
         self.failures.clear()
         self.assertEqual(self.retry().json(), {"job_id": self.job})
-        self.assert_archive_matches(self.wait_job(self.job), ["00", "01", "02", "03", "04"])
+        self.assert_handbook(self.wait_job(self.job), ["00", "01", "02", "03", "04"])
         self.assertEqual(len(self.calls), 2)
         self.api.assert_called_once()
         self.count.assert_called_once()
@@ -212,49 +209,95 @@ class StarterKitTests(unittest.TestCase):
         reader = Reader()
         self.api.reset_mock()
         self.api.return_value.call.side_effect = reader.call
-        render = handbook.render_volume
+        render = handbook.render_chapter
 
         def fail_one(number, *args):
             if number == "03":
                 raise OSError("private-detail")
             return render(number, *args)
 
-        with patch.object(handbook, "render_volume", side_effect=fail_one):
+        with patch.object(handbook, "render_chapter", side_effect=fail_one):
             status = self.start(body)
-        self.assert_archive_matches(status, ["00", "01", "02", "04"])
+        partial = self.assert_handbook(status, ["00", "01", "02", "04"])
+        self.assertNotIn(b"ch03_", ZipFile(BytesIO(partial)).read("word/document.xml"))
         self.assertNotIn("private-detail", str(status))
-        self.assertEqual(status["files"][3]["error"], "render_failed")
+        self.assertEqual(status["chapters"][3]["error"], "render_failed")
         main.sessions.clear()
         main.jobs.clear()
+        with patch.object(handbook, "validate_document", side_effect=OSError("private-detail")):
+            self.assertEqual(self.retry().json(), {"job_id": self.job})
+            failed = self.wait_job(self.job)
+        self.assertEqual(failed["error"], "report_failed")
+        self.assertFalse(failed["needs_api"])
+        self.assertEqual(failed["chapters"][3]["status"], "failed")
+        self.assertFalse(failed["chapters"][3]["needs_api"])
+        self.assertNotIn("saved_chapters", failed)
+        self.assertNotIn("private-detail", str(failed))
+        self.assertEqual(self.download("handbook").content, partial)
         self.assertEqual(self.retry().json(), {"job_id": self.job})
         status = self.wait_job(self.job)
-        self.assert_archive_matches(status, ["00", "01", "02", "03", "04"])
+        self.assert_handbook(status, ["00", "01", "02", "03", "04"])
         self.assertCountEqual([call[0] for call in reader.calls],
                               ["HB:paper"] * 6 + ["HB:overview", "HB:concepts", "HB:methods", "HB:practice"])
-        methods = ZipFile(BytesIO(self.download("03").content)).read("word/document.xml").decode()
+        self.assertEqual(status["files"][0]["filename"], "우리 연구실 사용설명서.docx")
+        xml = ZipFile(BytesIO(self.download("handbook").content)).read("word/document.xml").decode()
+        methods, reading = xml.split('w:name="ch03_top"')[1].split('w:name="ch04_top"')
         self.assertIn("ImageJ", methods)
         self.assertIn("연구실 논문 5편 중 5편", methods)
         self.assertNotIn("CellProfiler", methods)
-        reading = ZipFile(BytesIO(self.download("04").content)).read("word/document.xml").decode()
-        self.assertIn("sample-05.pdf", reading)
-        self.assertIn("recommended.pdf", reading)
-        self.assertIn("The median measured length was 83 pixels at 3 percent noise.", reading)
+        self.assertIn("CellProfiler", reading)
+        self.assertIn("sample-05.pdf", xml)
+        self.assertIn("recommended.pdf", xml)
+        self.assertIn("The median measured length was 83 pixels at 3 percent noise.", xml)
         self.assertIn("unreadable_pages", str(status["warnings"]))
         self.assertIn("partial_excerpt", str(status["warnings"]))
         self.api.assert_called_once()
         self.count.assert_called_once()
 
-    def test_zip_failure_leaves_downloads_available(self):
-        self.failures.add("zip")
-        status = self.start(self.upload())
-        self.assertEqual(status["zip"]["error"], "zip_failed")
-        self.assertEqual(self.download("zip").status_code, 404)
-        for entry in status["files"]:
-            self.assertEqual(self.download(entry["id"]).status_code, 200)
+    def test_failed_retry_preserves_the_previous_handbook(self):
+        self.failures.add("03")
+        self.start(self.upload())
+        original = self.download("handbook").content
+        self.failures = {"handbook"}
+        self.assertEqual(self.retry().status_code, 200)
+        self.assertEqual(self.wait_job(self.job)["error"], "report_failed")
+        self.assertEqual(self.download("handbook").content, original)
         self.failures.clear()
         self.assertEqual(self.retry().status_code, 200)
-        self.assert_archive_matches(self.wait_job(self.job), ["00", "01", "02", "03", "04"])
+        self.assert_handbook(self.wait_job(self.job), ["00", "01", "02", "03", "04"])
         self.api.assert_called_once()
+        self.count.assert_called_once()
+
+    def test_legacy_volumes_remain_available_after_single_document_migration(self):
+        self.start(self.upload())
+        job = main.jobs[self.job]
+        directory = main._RESULT_ROOT_DIR / self.job
+        job.pop("chapters")
+        job["files"] = []
+        job["zip"] = dict(filename="legacy.zip", status="ready")
+        with ZipFile(directory / "legacy.zip", "w") as archive:
+            for i in range(5):
+                filename = f"{i:02}.docx"
+                job["files"].append(dict(id=f"{i:02}", filename=filename, status="ready"))
+                (directory / filename).write_bytes(filename.encode())
+                archive.write(directory / filename, filename)
+        job["files"][3].update(status="failed", needs_api=False, error="render_failed")
+        main._persist_job_state(self.job, job)
+        main.jobs.clear()
+        self.assertEqual(self.download("02").content, b"02.docx")
+        self.assertEqual(self.download("03").status_code, 404)
+        self.assertEqual(self.download("zip").status_code, 200)
+        self.assertEqual(self.download("zip", "wrong").status_code, 404)
+        self.assertEqual(self.retry().status_code, 200)
+        status = self.wait_job(self.job)
+        self.assertNotIn("zip", status)
+        self.assertEqual(status["files"][0]["id"], "handbook")
+        main.jobs.clear()
+        self.assertEqual(self.download("handbook").status_code, 200)
+        self.assertEqual(self.download("02").content, b"02.docx")
+        self.assertEqual(self.download("zip").status_code, 200)
+        self.api.assert_called_once()
+        self.count.assert_called_once()
 
     def test_failed_render_counts_only_after_a_successful_retry(self):
         self.failures.update(["00", "01", "02", "03", "04"])
@@ -270,22 +313,21 @@ class StarterKitTests(unittest.TestCase):
         self.api.assert_called_once()
         self.count.assert_called_once()
 
-    def test_interrupted_render_keeps_ready_files_and_restarts_without_a_key(self):
+    def test_interrupted_render_keeps_ready_handbook_and_restarts_without_a_key(self):
         self.start(self.upload())
         job = main.jobs[self.job]
         job.update(running=True, needs_api=True)
-        job["files"][3].update(status="pending")
-        job["zip"].update(status="pending")
+        job["chapters"][3].update(status="pending")
         main._persist_job_state(self.job, job)
         main.jobs.clear()
         main.sessions.clear()
         status = self.wait_job(self.job)
-        self.assertEqual(status["files"][3]["error"], "job_interrupted")
+        self.assertEqual(status["chapters"][3]["error"], "job_interrupted")
         self.assertFalse(status["needs_api"])
-        self.assertEqual(self.download("00").status_code, 200)
+        self.assertEqual(self.download("handbook").status_code, 200)
         self.assertEqual(self.download("zip").status_code, 404)
         self.assertEqual(self.retry().status_code, 200)
-        self.assertEqual(self.wait_job(self.job)["zip"]["status"], "ready")
+        self.assertEqual(self.wait_job(self.job)["chapters"][3]["status"], "ready")
         self.api.assert_called_once()
         self.count.assert_called_once()
 
@@ -299,22 +341,23 @@ class StarterKitTests(unittest.TestCase):
         self.assertEqual(self.retry(api_key="private-test-key").status_code, 200)
         self.assertTrue(self.pause.wait(5))
         self.assertEqual(self.retry(api_key="private-test-key").status_code, 409)
-        self.assertEqual(self.download("04").status_code, 200)
+        self.assertEqual(self.download("handbook").status_code, 200)
         self.resume.set()
-        self.assert_archive_matches(self.wait_job(self.job), ["00", "01", "02", "03", "04"])
+        self.assert_handbook(self.wait_job(self.job), ["00", "01", "02", "03", "04"])
         self.assertEqual(self.api.call_count, 2)
         self.count.assert_called_once()
 
-    def test_early_download_and_duplicate_analysis(self):
+    def test_progress_shows_chapters_only_until_the_handbook_is_saved(self):
         self.resume.clear()
         body = self.upload()
         self.job = self.client.post("/api/analyze", json=body).json()["job_id"]
         self.assertTrue(self.pause.wait(5))
         status = self.client.get(f"/api/job/{self.job}/status?session={self.owner}").json()
         self.assertEqual(status["status"], "running")
-        self.assertEqual(status["files"][0]["status"], "ready")
-        self.assertEqual(self.download("00").status_code, 200)
-        self.assertEqual(self.download("04").status_code, 404)
+        self.assertEqual(status["files"][0]["status"], "pending")
+        self.assertEqual(status["chapters"][0]["status"], "ready")
+        self.assertEqual(self.download("handbook").status_code, 404)
+        self.assertEqual(self.download("00").status_code, 404)
         self.assertEqual(self.client.post("/api/analyze", json=body).json(), {"job_id": self.job})
         self.resume.set()
         self.assertEqual(self.wait_job(self.job)["status"], "done")
@@ -324,7 +367,7 @@ class StarterKitTests(unittest.TestCase):
         self.failures.add("03")
         self.start(self.upload())
         before = main.jobs[self.job]["_created"]
-        for name in ("00", "zip"):
+        for name in ("handbook", "00", "zip"):
             self.assertEqual(self.download(name, "wrong").status_code, 404)
         self.assertEqual(self.retry(session_id="wrong").status_code, 404)
         self.assertEqual(main.jobs[self.job]["_created"], before)
@@ -332,7 +375,7 @@ class StarterKitTests(unittest.TestCase):
             self.assertEqual(self.download(name).status_code, 404)
         main.jobs[self.job]["_created"] -= main._JOB_TTL_SECONDS + 1
         self.assertEqual(self.retry().status_code, 404)
-        self.assertEqual(self.download("00").status_code, 404)
+        self.assertEqual(self.download("handbook").status_code, 404)
         self.assertEqual(self.download("zip").status_code, 404)
         self.assertFalse(main._cache_path(self.job).exists())
         self.assertFalse((main._RESULT_ROOT_DIR / self.job).exists())

@@ -1,11 +1,3 @@
-FILE_GUIDES = {
-    '00': ('먼저 읽을 논문과 필요한 파일을 고르세요.', 'Choose your first paper and find the right file.'),
-    '01': ('연구 흐름과 프로젝트의 연결을 살펴보세요.', 'See how the projects fit together.'),
-    '02': ('개념의 정의와 약어를 찾아보세요.', 'Look up concepts and abbreviations.'),
-    '03': ('방법과 도구가 어떤 결과를 내는지 확인하세요.', 'Understand methods, tools and their outputs.'),
-    '04': ('그림을 설명하고 원문 근거를 확인하세요.', 'Explain figures and check the original evidence.'),
-}
-
 REASONS = {
     'partial_excerpt': ('긴 원문은 여러 쪽에서 일부만 발췌했습니다.',
                         'Only selected passages across the long PDF were analyzed.'),
@@ -13,8 +5,6 @@ REASONS = {
                          'Some pages contained no readable text.'),
     'render_failed': ('Word 제작에 실패했습니다. 저장 공간과 권한을 확인하세요.',
                       'Word creation failed. Check disk space and folder permissions.'),
-    'zip_failed': ('압축에 실패했습니다. 개별 파일은 열 수 있습니다.',
-                   'ZIP creation failed. You can still open individual files.'),
     'pdf_unreadable': ('PDF의 텍스트를 읽을 수 없습니다. 잠금과 스캔 여부를 확인하세요.',
                        'Cannot read the PDF text. Check for a password or an image-only scan.'),
     'invalid_api_key': ('선택한 제공사의 API 키가 유효하지 않습니다. 키를 확인하세요.',

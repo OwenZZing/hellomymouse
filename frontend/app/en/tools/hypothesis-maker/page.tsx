@@ -1,7 +1,7 @@
 import HypothesisMaker from "../../../tools/hypothesis-maker/_HypothesisMaker";
 
 const title = "Research Starter Kit";
-const description = "A Personalized Research Onboarding Guide for New Graduate Students. Create Your Lab Handbook from your lab’s papers, with five Word files covering projects, concepts, methods and reading practice.";
+const description = "A Personalized Research Onboarding Guide for New Graduate Students. Create Your Lab Handbook from your lab’s papers, with projects, concepts, methods and reading practice in one Word document.";
 
 export const metadata = {
   title,

@@ -1,19 +1,21 @@
 type Locale = "ko" | "en";
 type Labels = Record<string, [string, string]>;
 export type AnalysisWarning = { stage: string; reason: string; paper?: number };
-export type HandbookDownload = {
-  filename: string;
+type ItemStatus = {
   status: "pending" | "ready" | "failed";
   error?: string;
   needs_api?: boolean;
 };
-export type HandbookFile = HandbookDownload & { id: "00" | "01" | "02" | "03" | "04" };
+export type HandbookChapter = ItemStatus & { id: "00" | "01" | "02" | "03" | "04" };
+type HandbookDownload = ItemStatus & { filename: string };
+export type HandbookFile = HandbookDownload & { id: "handbook" | HandbookChapter["id"] };
 export type JobStatus = {
   status?: "running" | "done" | "error";
   error?: string;
   stage?: string;
   message?: string;
   files?: HandbookFile[];
+  chapters?: HandbookChapter[];
   zip?: HandbookDownload;
   needs_api?: boolean;
   warnings?: AnalysisWarning[];
@@ -43,9 +45,9 @@ const stages: Labels = {
 const reasons: Labels = {
   api_key_required: ["남은 분석에 사용할 API 키를 입력하세요.", "Enter the API key for the remaining analysis."],
   already_running: ["이 작업은 이미 진행 중입니다. 기존 작업 상태를 확인하세요.", "This job is running. Check its current status."],
-  nothing_to_retry: ["다시 시도할 항목이 없습니다. 현재 파일 상태를 확인하세요.", "There is nothing to retry. Check the current files."],
-  cache_missing: ["이전 분석 자료가 만료돼 재시도할 수 없습니다. 완성된 파일을 먼저 받으세요.", "The saved analysis has expired. Download any available files before starting over."],
-  analysis_failed: ["이 파일에 필요한 분석을 마치지 못했습니다. 실패한 단계만 다시 시도하세요.", "Some analysis for this file is incomplete. Retry the failed steps."],
+  nothing_to_retry: ["다시 시도할 항목이 없습니다. 문서 상태를 확인하세요.", "There is nothing to retry. Check the document status."],
+  cache_missing: ["이전 분석 자료가 만료돼 재시도할 수 없습니다. 받을 수 있는 문서는 먼저 저장하세요.", "The saved analysis has expired. Save the available document before starting over."],
+  analysis_failed: ["필요한 분석을 마치지 못했습니다. 실패한 단계만 다시 시도하세요.", "Some analysis is incomplete. Retry the failed steps."],
   render_failed: ["분석 내용을 Word 문서로 만들지 못했습니다. 모델을 다시 호출하지 않고 문서 생성을 재시도할 수 있습니다.", "Word generation failed. You can rebuild this file without another model call."],
   zip_failed: ["ZIP으로 묶지 못했습니다. 완성된 파일은 개별로 받을 수 있습니다.", "The ZIP could not be created. Download the ready files individually."],
   no_lab_papers: ["분석에 성공한 연구실 논문이 없습니다. 텍스트를 선택할 수 있는 연구실 PDF를 한 편 이상 올려 주세요.", "No lab paper could be analyzed. Upload at least one lab PDF with selectable text."],
@@ -73,7 +75,7 @@ const reasons: Labels = {
   session_expired: ["서버에 업로드한 자료가 더 이상 남아 있지 않습니다. PDF를 다시 올려주세요.", "The uploaded files are no longer available on the server. Please upload them again."],
   download_session_expired: ["보고서 보관 기간이 지났습니다. 이전에 다운로드한 파일을 확인하세요.", "The report has expired. Check your previous downloads."],
   sheets_rate_limit: ["Google Sheets 요청 한도에 도달했습니다. 잠시 후 다시 시도하세요.", "Google Sheets reached its request limit. Try again shortly."],
-  job_interrupted: ["서버에서 작업이 중단됐습니다. 완성된 파일을 먼저 받고 실패한 항목을 다시 시도하세요.", "The server job stopped. Download available files before retrying failed steps."],
+  job_interrupted: ["서버에서 작업이 중단됐습니다. 받을 수 있는 문서를 저장한 뒤 실패한 항목을 다시 시도하세요.", "The server job stopped. Save the available document before retrying failed steps."],
   job_missing: ["서버에서 이전 작업을 찾을 수 없습니다. 보관 기간이 지났거나 작업 기록이 사라졌을 수 있습니다.", "The server cannot find this job. Its record may have expired or been removed."],
   report_failed: ["분석 결과를 Word 파일로 저장하지 못했습니다. 문제가 반복되면 아래에서 알려주세요.", "The results could not be saved as a Word file. Report the issue below if it happens again."],
   report_missing: ["완료 기록은 있지만 보고서 파일이 서버에 남아 있지 않습니다. 이전에 받은 파일이 있는지 먼저 확인하세요.", "The report was generated but the file is no longer on the server. Check your previous downloads first."],
