@@ -53,11 +53,14 @@ matters in at most 280 characters. Highlight assigned topic without hiding other
 give a short interpretation of its significance and a connection only when supported by shared evidence. Describe a possible link from an earlier paper to a later one if supported,
 otherwise leave connection empty. Suggest two specific questions for meeting the advisor.
 {"intro":"","themes":[{"id":"J01","importance":"","connection":""}],"questions":["",""]}""",
-    "concepts": """For each ID supply a tailored mini lesson. Define first in one sentence with both names,
-then an accessible explanation and a precise one. Expand key concepts with examples, common misconceptions,
-prerequisites, search words and a question. For secondary terms be brief. Connect to the given papers only.
-{"items":[{"id":"","definition":"","easy":"","precise":"","importance":"","example":"",
-"prerequisite":"","confusion":"","search":"","check":""}]}""",
+    "concepts": """For each ID, write one clear explanation for a newcomer in 5–7 short sentences.
+The heading already names the term. Write consecutive prose without field labels, lists, quizzes, tasks,
+or search suggestions. Explain unfamiliar words when they first appear. Avoid circular definitions.
+Start with what it is and what it does. Use a familiar situation or one simple hypothetical example.
+Explain how or why it works, then what the reader can understand in these papers and where the evidence stops.
+Use the supplied contexts, never invent findings. Keep the ideas distinct and use a consistent, natural voice.
+{"items":[{"id":"","definition":"plain definition","easy":"what it does in ordinary language",
+"precise":"concrete example and explanation","importance":"why this matters for reading the evidence"}]}""",
     "methods": """Explain each ID in terms of why to use it, principle, form of output and pitfalls when
 interpreting it. Explain prerequisites, learning difficulty with reason, and contrast with familiar tools.
 For theory include assumptions and use of a proof, not instruments. Never give a protocol.
@@ -80,6 +83,11 @@ _TIERED_PAPER = TASKS["paper"].replace(
     "Set difficulty to exactly one of intro, core, advanced. Set tier to exactly one of basic, core, advanced."
 ).replace('"abbr":"",\n"sense"', '"abbr":"","tier":"basic|core|advanced",\n"sense"')
 _PREVIOUS_TASKS = {
+    "concepts": """For each ID supply a tailored mini lesson. Define first in one sentence with both names,
+then an accessible explanation and a precise one. Expand key concepts with examples, common misconceptions,
+prerequisites, search words and a question. For secondary terms be brief. Connect to the given papers only.
+{"items":[{"id":"","definition":"","easy":"","precise":"","importance":"","example":"",
+"prerequisite":"","confusion":"","search":"","check":""}]}""",
     "paper": _TIERED_PAPER.replace('"connection":""', '"explain":"what to explain afterwards"'),
     "practice": TASKS["practice"].replace("comparing a figure with its caption", "preparing a figure explanation"),
 }
@@ -214,7 +222,7 @@ def validate(kind, raw, batch):
                 result.append(dict(row, minutes=minutes))
         require(result)
         return result
-    keys = ("definition easy precise importance example prerequisite confusion search check"
+    keys = ("definition easy precise importance"
             if kind == "concepts" else "purpose principle output caution prerequisite difficulty contrast")
     result = {clean(v.get("id")): fields(v, keys) for v in items(raw, "items")}
     require(set(result) == set(batch))
@@ -241,13 +249,13 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
         prefix = f"HB:{kind}\n{system}\n"
         guidance = prefix + READING_GUIDANCE + "\n"
         current = guidance + CITATION_GUIDANCE + "\n"
-        instruction = current + TASKS[kind]
+        instruction = (prefix + CITATION_GUIDANCE + "\n" if kind == "concepts" else current) + TASKS[kind]
         prompt = json.dumps({"student": profile, **payload}, ensure_ascii=False, separators=(",", ":"))
         digest = fingerprint([instruction, prompt])
         if digest in responses:
             return responses[digest]
         if responses:
-            prior = _TIERED_PAPER if kind == "paper" else TASKS[kind]
+            prior = {"paper": _TIERED_PAPER, "concepts": _PREVIOUS_TASKS["concepts"]}.get(kind, TASKS[kind])
             for legacy in (current + prior, guidance + prior, prefix + _PREVIOUS_TASKS.get(kind, TASKS[kind])):
                 previous = fingerprint([legacy, prompt])
                 if previous in responses:

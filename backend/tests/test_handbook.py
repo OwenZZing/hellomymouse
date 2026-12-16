@@ -122,7 +122,9 @@ class HandbookTests(unittest.TestCase):
                     self.assertNotIn(source.name, body["04"])
                     self.assertIn(f"[{i}]", body["04"])
                 self.assertIn("Why this paper matters" if en else "이 논문이 중요한 이유", body["04"])
-                self.assertIn("Why it matters" if en else "왜 중요할까?", body["02"])
+                self.assertIn("A tree excludes precisely" if en else "아주 큰 값 하나가 있어도", body["02"])
+                self.assertNotRegex(body["02"], r"관련 방법|검색어|이해 점검|더 자세히|왜 중요할까|헷갈리기 쉬운 점|"
+                                                  r"Related methods|Search|Check yourself|In detail|Why it matters|Common confusion")
                 self.assertNotRegex("".join(body.values()), r"\b[PCJM]\d{2}\b")
                 self.assertIn("How the methods address the question" if en else "질문과 방법의 연결", body["04"])
                 self.assertIn("Self-check" if en else "스스로 점검", body["04"])
@@ -220,6 +222,38 @@ class HandbookTests(unittest.TestCase):
         self.assertTrue(diagram(["Vertices", "Edges", "Paths"]).startswith(b"\x89PNG"))
         self.assertIsNone(diagram(["A" * 100, "Short"]))
 
+    def test_legacy_terms_keep_the_explanation_without_method_tags_or_quiz(self):
+        paths, _, options = example(self.root / "terms", 1)
+        call = self.reader.call
+        keys = {}
+
+        def capture(prompt, system, max_tokens):
+            value = json.loads(call(prompt, system, max_tokens))
+            if system.startswith("HB:paper"):
+                for method in value["methods"]:
+                    method["use"] = "타일 변의 길이와 중앙값을 구합니다."
+            if system.startswith("HB:concepts"):
+                prefix = system.split(analysis.CITATION_GUIDANCE, 1)[0]
+                old = (prefix + analysis.READING_GUIDANCE + "\n" + analysis.CITATION_GUIDANCE
+                       + "\n" + analysis._PREVIOUS_TASKS["concepts"])
+                keys["old"] = analysis.fingerprint([old, prompt])
+                keys["new"] = analysis.fingerprint([system, prompt])
+            return json.dumps(value)
+
+        with patch.object(self.reader, "call", capture):
+            self.run_job(paths, [], options)
+        cache = self.cache["responses"]
+        terms = cache.pop(keys["new"])
+        self.assertEqual(set(terms["C01"]), {"definition", "easy", "precise", "importance"})
+        terms["C01"].update(search="median statistics", check="중앙값을 구할 수 있나요?",
+                            example="1, 3, 9의 중앙값은 3입니다.", prerequisite="선수 지식 목록")
+        cache[keys["old"]] = terms
+        body = self.verify(self.run_job(paths, [], options, local=True))
+        self.assertIn("1, 3, 9의 중앙값은 3입니다.", body["02"])
+        self.assertNotRegex(body["02"], "ImageJ|median statistics|구할 수 있나요|선수 지식 목록")
+        self.assertIn("ImageJ", body["03"])
+        self.assertIn("스스로 점검", body["04"])
+
     def test_previous_session_restores_without_paying_again_or_showing_old_writing_prompts(self):
         args = example(self.root / "sources", 1, True)
         previous_keys, recent_keys = {}, {}
@@ -227,13 +261,20 @@ class HandbookTests(unittest.TestCase):
 
         def collect(prompt, system, max_tokens):
             kind = system.splitlines()[0].split(":")[1]
-            self.assertIn(analysis.READING_GUIDANCE, system)
+            if kind == "concepts":
+                self.assertNotIn("Use reflective questions", system)
+                self.assertNotIn('"check"', system)
+                self.assertNotIn('"search"', system)
+            else:
+                self.assertIn(analysis.READING_GUIDANCE, system)
             self.assertIn(analysis.CITATION_GUIDANCE, system)
             self.assertNotIn("what to explain afterwards", system)
-            prefix = system.split(analysis.READING_GUIDANCE, 1)[0]
+            prefix = system.split(analysis.CITATION_GUIDANCE if kind == "concepts" else analysis.READING_GUIDANCE, 1)[0]
             previous = prefix + analysis._PREVIOUS_TASKS.get(kind, analysis.TASKS[kind])
             previous_keys[analysis.fingerprint([system, prompt])] = analysis.fingerprint([previous, prompt])
             recent = system.replace(analysis.CITATION_GUIDANCE + "\n", "")
+            if kind == "concepts":
+                recent = prefix + analysis.READING_GUIDANCE + "\n" + analysis._PREVIOUS_TASKS["concepts"]
             if kind == "paper":
                 self.assertNotIn("tier", system)
                 recent = recent.replace(analysis.TASKS["paper"], analysis._TIERED_PAPER)

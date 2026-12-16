@@ -112,44 +112,33 @@ def concepts(doc, data, ready):
     for v in sorted(entries, key=lambda item: priority.get(item["id"], len(nodes))):
         name = names[v["id"]]
         heading = join([name, v["abbr"]])
-        title = doc.heading(v["id"], heading, 2)
+        doc.heading(v["id"], heading, 2)
         other = v["ko"] if doc.en else v["en"]
         if other and other.casefold() not in (v["definition"] + " " + heading).casefold():
             doc.paragraph(other, compact=True).paragraph_format.keep_with_next = True
-        doc.paragraph(v["definition"])
-        labels = {"easy": "", "precise": t("더 자세히", "In detail"),
-                  "prerequisite": t("선수 개념", "Prerequisites"), "importance": t("왜 중요할까?", "Why it matters"),
-                  "example": t("예시", "Example"), "confusion": t("헷갈리기 쉬운 점", "Common confusion")}
-        keys = {"beginner": ["easy", "precise", "importance", "example", "confusion", "prerequisite"],
-                "advanced": ["precise", "confusion", "importance", "example", "easy", "prerequisite"]}.get(
-                    data["level"], ["importance", "precise", "example", "confusion", "prerequisite", "easy"])
-        used = {v["definition"]}
-        for k in keys:
-            if v.get(k) and v[k] not in used:
-                doc.paragraph(v[k], labels[k], k == "prerequisite")
-                used.add(v[k])
+        used = set()
+        paragraphs = []
+        for group in (("definition", "easy"), ("example", "precise"), ("confusion", "importance")):
+            sentences = []
+            for key in group:
+                text = v.get(key)
+                if text and text not in used:
+                    sentences.append(text)
+                    used.add(text)
+            if sentences:
+                paragraphs.append(" ".join(sentences))
+        for text in paragraphs[:-1]:
+            doc.paragraph(text)
         uses = v["uses"]
-        pids = [p["id"] for p in data["reading"] if p["id"] in uses]
-        related = [edge for edge in edges if edge.paper in uses and edge.sentence == uses[edge.paper]["sense"]
-                   and edge.sentence not in shown]
+        related = next((edge for edge in edges if edge.paper in uses
+                        and edge.sentence == uses[edge.paper]["sense"]
+                        and edge.sentence not in shown and edge.sentence not in used), None)
         if related:
-            edge = related[0]
-            pid = edge.paper
-            doc.connection(edge, label=t("개념 연결", "How they connect"), current=v["id"])
-            shown.add(edge.sentence)
+            doc.paragraph(paragraphs[-1])
+            doc.connection(related, current=v["id"])
+            shown.add(related.sentence)
         else:
-            pid = next((key for key in pids if uses[key]["sense"] not in shown), pids[0])
-            sense = uses[pid]["sense"]
-            if sense in shown:
-                doc.cite(title, [pid])
-            else:
-                doc.paragraph(sense, t("논문 속 맥락", "In context"), sources=[pid])
-        related = [m["name"] for m in data["methods"] if pid in m["uses"]
-                   and any(name and name.casefold() in m["uses"][pid]["use"].casefold()
-                           for name in (v["ko"], v["en"], v["abbr"]))]
-        doc.paragraph(join(related), t("관련 방법", "Related methods"), True)
-        doc.paragraph(v.get("search"), t("검색어", "Search"), True)
-        doc.paragraph(v.get("check"), t("이해 점검", "Check yourself"))
+            doc.paragraph(paragraphs[-1], sources=list(uses)[:3])
     abbreviations = Counter(v["abbr"].casefold() for v in entries if v["abbr"])
 
     def aliases(keys):

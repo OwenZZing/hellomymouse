@@ -202,10 +202,8 @@ class Handbook:
             if p is not None:
                 p._p.getparent().remove(p._p)
 
-    def connection(self, edge, *, label="", current=None):
+    def connection(self, edge, *, current=None):
         p = self.doc.add_paragraph()
-        if label:
-            run(p, label + "  ", True, BLUE)
         pos = 0
         for key, (start, end) in zip(edge.terms, edge.spans):
             run(p, edge.sentence[pos:start])
