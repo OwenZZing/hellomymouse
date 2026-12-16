@@ -40,7 +40,7 @@ class APISelector(ttk.LabelFrame):
         ttk.Label(model_frame, text=tr('모델', 'Model'), width=10).pack(side='left')
         self._model_var = tk.StringVar(value=cfg.get('model', ''))
         self._model_combo = ttk.Combobox(model_frame, textvariable=self._model_var, width=34)
-        self._prices = tk.Button(model_frame, text=tr('?  요금표', '?  Pricing'), fg='#68768a',
+        self._prices = tk.Button(model_frame, text=tr('?  예상 비용', '?  Estimate'), fg='#68768a',
                                  relief='flat', cursor='hand2', command=show_prices)
         self._prices.pack(side='right', padx=(4, 0))
         self._model_combo.pack(side='left', fill='x', expand=True)

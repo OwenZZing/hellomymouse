@@ -1,6 +1,8 @@
 import json
 import tkinter as tk
 import unittest
+from datetime import date
+from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
@@ -10,7 +12,51 @@ from docx import Document
 
 from analyzer.processor import AnalysisPipeline
 from backend import handbook
+from backend.config import MODEL_OPTIONS
 from gui.app import HypothesisMakerApp
+from gui.pricing import cost_notice, estimate, examples, price_range
+
+
+class ReportCostTests(unittest.TestCase):
+    def test_desktop_budget_counts_lab_batches_and_optional_scan_once(self):
+        rates = {'test': [1, 5], 'free': [0, 0]}
+        tokens = {
+            'preflight': [999, 999, 999, 999],
+            'scan': [300, 100, 520, 240],
+            'scanLab': [120, 45, 360, 85],
+            'handbook': {'fixed': [900, 300, 3500, 2100], 'paper': [2250, 310, 9250, 2000],
+                         'lab': [180, 280, 2550, 4300], 'batch': [315, 10, 680, 30]},
+        }
+        with patch('gui.pricing.COSTS', {'rates': rates, 'tokens': tokens}):
+            self.assertEqual(estimate('test', 1), (Decimal('0.00851'), Decimal('0.05896')))
+            self.assertEqual(estimate('test', 5, 2), (Decimal('0.03836'), Decimal('0.2773')))
+            self.assertEqual(estimate('test', 5, 2, 'test'), (Decimal('0.040885'), Decimal('0.282945')))
+            self.assertEqual(estimate('test', 5, 2, 'free'), estimate('test', 5, 2))
+            self.assertEqual(estimate('free', 5, 2, 'test'), (Decimal('0.002525'), Decimal('0.005645')))
+            self.assertIsNone(estimate('test', 0, 1))
+
+    def test_price_dates_supported_models_and_currencies(self):
+        for models in MODEL_OPTIONS.values():
+            for model in models:
+                self.assertIsNotNone(estimate(model, 1), model)
+        first = estimate('gemini-3.8-flash', 5, on=date(2026, 12, 31))
+        second = estimate('gemini-3.8-flash', 5, on=date(2027, 1, 1))
+        self.assertEqual(second, tuple(2 * value for value in first))
+
+        def ko(k, e):
+            return k
+
+        def en(k, e):
+            return e
+
+        self.assertEqual(price_range(ko, (Decimal('0.0125'),) * 2), '18원')
+        self.assertEqual(price_range(en, (Decimal('0.0045'), Decimal('0.125'))), '$0.005–$0.13')
+        self.assertEqual(examples(en, 'openrouter/free'),
+                         [('1 paper', '$0.00'), ('5 papers', '$0.00'), ('10 papers', '$0.00')])
+        self.assertIn('API key', cost_notice(en, 'openrouter/free', 1, 0))
+        self.assertIn('Estimate unavailable', cost_notice(en, 'custom-model', 1, 0))
+        with patch('gui.pricing.COSTS', {}):
+            self.assertIn('공식 요금표', cost_notice(ko, 'gpt-5.2', 1, 0))
 
 
 class StarterKitTests(unittest.TestCase):
@@ -139,7 +185,10 @@ class StarterKitTests(unittest.TestCase):
         self.assertEqual(self.app._api_sel.api_key, 'in-memory-only')
         self.app._api_sel._prices.invoke()
         pricing = next(w for w in self.app._root.winfo_children() if isinstance(w, tk.Toplevel))
-        self.assertEqual(pricing.title(), 'API pricing')
+        self.assertEqual(pricing.title(), 'Estimated cost per handbook')
+        self.assertIn('$0.03–$0.19', self.app._cost_label.cget('text'))
+        self.assertIn('6,000–24,000', ' '.join(
+            w.cget('text') for w in pricing.winfo_children() if 'text' in w.keys()))
         pricing.destroy()
         projects = [{'name': 'Optics'}]
         self.pipeline.run_stage0.return_value = {'lab_name_guess': 'Guessed lab', 'projects': projects}
@@ -150,6 +199,7 @@ class StarterKitTests(unittest.TestCase):
             selector.return_value.result = 'Optics'
             self.app._select_proj_btn.invoke()
         self._run()
+        self.assertIn('including one project scan', self.confirm.call_args.args[1])
         options, output = self.build.call_args.args[3:5]
         self.assertEqual(options['stage0_result'], {'projects': projects})
         self.assertEqual(options['assigned_project'], 'Optics')
@@ -164,6 +214,45 @@ class StarterKitTests(unittest.TestCase):
         self.assertIn('Chapter 00', self.app._chapter_labels['00'].cget('text'))
         self.app._ref_sel._path_var.set('')
         self.assertTrue(self.app._select_proj_btn.instate(['disabled']))
+
+    def test_korean_estimate_updates_for_selected_model_and_nested_external_folder(self):
+        self.app._api_sel._prices.invoke()
+        notice = self.app._cost_label.cget('text')
+        self.assertIn('연구실 1편 + 외부 1편', notice)
+        self.assertIn('39원~268원', notice)
+        self.assertIn('1,400원', notice)
+        self.assertIn('Word 변환은 무료', notice)
+        self.assertNotIn('토큰', notice)
+        self.pipeline.run_stage0.return_value = {'projects': [{'name': '통계'}]}
+        self.app._stage0_btn.invoke()
+        self._finish_task()
+        self.assertIn('43원~277원', self.confirm.call_args.args[1])
+        self._run()
+        self.assertIn('43원~277원', self.confirm.call_args.args[1])
+        self.app._folder_sel._path_var.set('')
+        self.app._api_sel._provider.set('openrouter')
+        self.app._api_sel._on_provider_change()
+        free = self.app._cost_label.cget('text')
+        for item in ('1편', '5편', '10편', '0원', '한도', 'API 키'):
+            self.assertIn(item, free)
+
+    def test_background_estimate_refreshes_after_folder_edit_without_api(self):
+        self.app._ref_sel._path_var.set('')
+        root = self.app._root
+        timeout = root.after(4000, root.quit)
+
+        def check():
+            if self.app._recount_id is None:
+                root.quit()
+            else:
+                root.after(25, check)
+
+        root.after(25, check)
+        root.mainloop()
+        root.after_cancel(timeout)
+        self.assertIn('연구실 2편 + 외부 0편', self.app._cost_label.cget('text'))
+        self.app._make_api_client.assert_not_called()
+        self.warning.assert_not_called()
 
     def test_partial_result_retry_without_api_and_no_overwrite(self):
         old = self.base / '우리 연구실 사용설명서' / '우리 연구실 사용설명서.docx'

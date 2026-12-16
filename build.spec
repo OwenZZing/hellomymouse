@@ -9,6 +9,7 @@ a = Analysis(
     ['main.py'],
     pathex=[],
     binaries=collect_dynamic_libs('pymupdf', search_patterns=['*.pyd', '*.dll']),
+    datas=[('frontend/app/tools/hypothesis-maker/report-costs.json', 'frontend/app/tools/hypothesis-maker')],
     hiddenimports=[
         'pymupdf',
         'anthropic',

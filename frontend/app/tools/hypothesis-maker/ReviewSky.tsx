@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { ReviewTool } from "./Reviews";
+
+const originalReviewers = ["kseo_nkook", "infp_horong", "eunsuniverse", "금붕어탐사대", "김진영", "체강삼라"];
 
 const positions = [
   ["top-[43%] lg:top-[12%]", "lg:pl-[15%]", "text-amber-200"],
@@ -58,8 +61,9 @@ function ReviewerNames({ names }: { names: string[] }) {
   ));
 }
 
-export default function ReviewSky({ names, locale }: { names: string[]; locale: "ko" | "en" }) {
-  const reviewers = publicNames(names);
+export default function ReviewSky({ names, locale, tool }: { names: string[]; locale: "ko" | "en"; tool: ReviewTool }) {
+  const reviewers = publicNames(tool === "hypotheses" ? [...originalReviewers, ...names] : names);
+  if (!reviewers.length) return null;
   return (
     <div aria-hidden="true" lang={locale} className="pointer-events-none absolute inset-x-0 top-0 h-16 select-none lg:fixed lg:h-dvh">
       <ReviewerNames key={JSON.stringify(reviewers)} names={reviewers} />

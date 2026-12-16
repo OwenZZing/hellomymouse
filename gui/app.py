@@ -14,9 +14,9 @@ from analyzer.processor import AnalysisPipeline
 from backend.failures import failure_reason
 from backend.handbook import build_handbook
 from backend.handbook.word import BOOK_TITLE, TITLES
-from config import load_config, save_config
+from config import load_config, resolve_model, save_config
 from gui.messages import reason_text
-from gui.pricing import show_prices
+from gui.pricing import cost_notice, show_prices
 from gui.widgets import APISelector, FolderSelector, ProgressSection, ProjectSelectorDialog
 
 
@@ -29,6 +29,9 @@ class HypothesisMakerApp:
         self._cfg['last_output'] = str(last)
         self._stage0_result = None
         self._stage0_sources = ()
+        self._scan_model = None
+        self._counts = (0, 0)
+        self._recount_id = None
         self._job = None
         self._manifest = {}
         self._output_dir = None
@@ -40,6 +43,7 @@ class HypothesisMakerApp:
         root.geometry(f'{min(740, root.winfo_screenwidth())}x{min(840, root.winfo_screenheight()-100)}')
         root.minsize(490, 400)
         root.protocol('WM_DELETE_WINDOW', self._on_close)
+        root.bind('<Destroy>', self._cancel_count)
         self._language = tk.StringVar(value='en' if self._cfg.get('language') == 'en' else 'ko')
         self._level = tk.StringVar(value='beginner')
         self._profile = {key: tk.StringVar() for key in (
@@ -112,7 +116,7 @@ class HypothesisMakerApp:
         self._note(title, tr('선배에게 물어보기엔 너무 애매하고,\n혼자하기엔 너무 막막한 것들을 위하여',
                              'For questions that feel too small to ask a senior student,\n'
                              'and too big to tackle alone.'), '#285d71')
-        self._api_sel = APISelector(f, self._cfg, tr, lambda: show_prices(self._root, tr))
+        self._api_sel = APISelector(f, self._cfg, tr, self._show_prices)
         self._api_sel.pack(**pad)
         self._folder_sel = FolderSelector(f, tr('연구실 논문 폴더 (PDF)', 'Lab papers (PDF folder)'),
                                           'last_folder', self._cfg, tr)
@@ -142,7 +146,7 @@ class HypothesisMakerApp:
         self._project_label = self._note(profile, '')
         self._refresh_projects()
         for selector in (self._folder_sel, self._ref_sel):
-            selector._path_var.trace_add('write', self._reset_projects)
+            selector._path_var.trace_add('write', self._folders_changed)
         for key, ko, en in [('lab_name', '연구실 이름', 'Lab name'), ('major', '전공', 'Major'),
                             ('experience', '연구 경험', 'Experience'), ('known_skills', '이미 아는 기술', 'Known skills'),
                             ('goal', '학습 목표', 'Learning goal')]:
@@ -172,7 +176,9 @@ class HypothesisMakerApp:
 
         run = ttk.Frame(f)
         run.pack(**pad)
-        self._note(run, self._cost_notice())
+        self._cost_label = self._note(run, '')
+        self._api_sel._model_var.trace_add('write', self._refresh_estimate)
+        self._schedule_count()
         self._analyze_btn = ttk.Button(run, text=tr('우리 연구실 사용설명서 만들기', 'Create Your Lab Handbook'),
                                        command=self._run_analysis)
         self._analyze_btn.pack(fill='x', pady=5)
@@ -183,13 +189,56 @@ class HypothesisMakerApp:
         self._render_results()
         ttk.Label(f, text='Made by @hellomymouse  ·  kby930@gmail.com', foreground='#68768a').pack(pady=10)
 
-    def _cost_notice(self):
-        return self._t('프로젝트 탐색과 논문 분석에는 API 요금이 발생할 수 있습니다. '
-                       '긴 논문과 자세한 항목별 설명은 기존 보고서보다 비용이 늘 수 있습니다.',
-                       'Project discovery and analysis may incur API charges. Long papers and detailed '
-                       'sections may cost more than the previous report.')
+    def _selected_model(self):
+        return resolve_model(self._api_sel.provider, self._api_sel.model)
 
-    def _get_pdf_paths(self, folder):
+    def _refresh_estimate(self, *_):
+        self._cost_label.config(text=cost_notice(self._t, self._selected_model(), *self._counts, self._scan_model))
+
+    def _show_prices(self):
+        self._paper_paths(warn=False)
+        show_prices(self._root, self._t, self._selected_model(), *self._counts, self._scan_model)
+
+    def _folders_changed(self, *_):
+        self._reset_projects()
+        self._schedule_count()
+
+    def _cancel_count(self, event=None):
+        if self._recount_id is not None and (event is None or event.widget is self._root):
+            self._root.after_cancel(self._recount_id)
+            self._recount_id = None
+
+    def _schedule_count(self):
+        self._cancel_count()
+        folders = self._folder_sel.path, self._ref_sel.path
+        self._counts = (0, 0)
+        self._refresh_estimate()
+        if not folders[0]:
+            return
+        results = SimpleQueue()
+        find_papers = self._find_papers
+
+        def count():
+            lab, refs = find_papers(*folders)
+            results.put((len(lab), len(refs)))
+
+        def poll():
+            try:
+                self._counts = results.get_nowait()
+            except Empty:
+                self._recount_id = self._root.after(100, poll)
+                return
+            self._recount_id = None
+            self._refresh_estimate()
+
+        def start():
+            threading.Thread(target=count, daemon=True).start()
+            poll()
+
+        self._recount_id = self._root.after(450, start)
+
+    @staticmethod
+    def _get_pdf_paths(folder):
         if not folder or not os.path.isdir(folder):
             return []
         found = {}
@@ -200,12 +249,20 @@ class HypothesisMakerApp:
                     found.setdefault(os.path.normcase(os.path.realpath(path)), path)
         return sorted(found.values())
 
-    def _paper_paths(self):
-        references = self._get_pdf_paths(self._ref_sel.path)
+    @classmethod
+    def _find_papers(cls, folder, ref_folder):
+        references = cls._get_pdf_paths(ref_folder)
         excluded = {os.path.normcase(os.path.realpath(path)) for path in references}
-        lab = [path for path in self._get_pdf_paths(self._folder_sel.path)
+        lab = [path for path in cls._get_pdf_paths(folder)
                if os.path.normcase(os.path.realpath(path)) not in excluded]
-        if not lab:
+        return lab, references
+
+    def _paper_paths(self, warn=True):
+        self._cancel_count()
+        lab, references = self._find_papers(self._folder_sel.path, self._ref_sel.path)
+        self._counts = (len(lab), len(references))
+        self._refresh_estimate()
+        if not lab and warn:
             messagebox.showwarning('PDF', self._t('외부 추천 논문을 제외한 연구실 논문 PDF가 없습니다.',
                                                  'No lab PDFs remain after excluding external papers.'))
         return lab, references
@@ -287,6 +344,7 @@ class HypothesisMakerApp:
     def _reset_projects(self, *_):
         self._stage0_result = None
         self._stage0_sources = ()
+        self._scan_model = None
         self._refresh_projects()
 
     def _refresh_projects(self):
@@ -302,7 +360,11 @@ class HypothesisMakerApp:
         if not paths:
             return
         client = self._make_api_client()
-        if client is None or not messagebox.askyesno('API', self._cost_notice()):
+        model = self._selected_model()
+        prompt = cost_notice(self._t, model, *self._counts, model)
+        prompt += '\n\n' + self._t('지금은 프로젝트만 탐색합니다. 계속할까요?',
+                                  'This step only finds projects. Continue?')
+        if client is None or not messagebox.askyesno('API', prompt):
             return
         self._reset_projects()
         sources = self._sources(paths)
@@ -323,6 +385,8 @@ class HypothesisMakerApp:
                 return
             self._stage0_result = {'projects': projects}
             self._stage0_sources = sources
+            self._scan_model = model
+            self._refresh_estimate()
             self._refresh_projects()
             for warning in warnings:
                 self._progress.update(self._warning_text(warning), 90)
@@ -361,6 +425,7 @@ class HypothesisMakerApp:
         same_input = (previous and previous['sources'] == sources and
                       all(previous['options'].get(k) == v for k, v in options.items() if k != 'review'))
         job = {'lab': lab, 'refs': refs, 'sources': sources, 'options': options,
+               'scan_model': self._scan_model if options['stage0_result'] else None,
                'cache': previous['cache'] if same_input else {}}
         self._launch_build(job, self._needs_api() if same_input else True)
 
@@ -404,8 +469,7 @@ class HypothesisMakerApp:
             if client is None:
                 return
             lab, refs = len(job['lab']), len(job['refs'])
-            prompt = tr(f'연구실 논문 {lab}편 · 외부 논문 {refs}편', f'{lab} lab papers · {refs} external papers')
-            prompt += '\n\n' + self._cost_notice()
+            prompt = cost_notice(tr, self._selected_model(), lab, refs, job['scan_model'])
             if job['cache']:
                 prompt += '\n' + tr('저장된 분석은 재사용하고 실패한 항목만 다시 요청합니다.',
                                     'Only failed requests will be retried. Existing analysis is reused.')

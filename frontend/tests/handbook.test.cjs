@@ -7,6 +7,32 @@ const shared = compiled + "/tools/hypothesis-maker";
 const { default: StarterKit, matchesTool, TOOL_CONFIG } = require(shared + "/_HypothesisMaker.js");
 const { default: Files, downloadParams, retryPlan } = require(shared + "/HandbookFiles.js");
 const { default: Pricing } = require(shared + "/PriceGuide.js");
+const { estimateReport, formatEstimate } = require(shared + "/reportCost.js");
+
+test("cost per report includes paper analysis and tool-specific stages", () => {
+  const cost = (tool, lab, refs = 0) => estimateReport("claude-sonnet-5-5", tool, lab, refs);
+  assert.deepEqual(cost("handbook", 5), { low: 0.06665, high: 0.48909 });
+  assert.deepEqual(cost("hypotheses", 5), { low: 0.05043, high: 0.22389 });
+  for (const tool of ["handbook", "hypotheses"]) {
+    assert.ok(cost(tool, 1).low < cost(tool, 1, 4).low);
+    assert.ok(cost(tool, 1, 4).high < cost(tool, 5).high);
+    assert.ok(cost(tool, 20, 20).low > cost(tool, 10).low);
+    assert.equal(cost(tool, 0), null);
+  }
+  assert.equal(estimateReport("unknown", "handbook", 2, 0), null);
+  assert.equal(formatEstimate(cost("handbook", 5), "ko"), "93원 ~ 685원");
+  assert.equal(formatEstimate(cost("hypotheses", 5), "en"), "$0.05 – $0.22");
+  assert.match(formatEstimate(estimateReport("gpt-6-luna", "handbook", 1, 0), "en"), /^\$0\.00[1-9]/);
+});
+
+test("scheduled Flash pricing applies to complete reports", () => {
+  for (const model of ["gemini-3.8-flash", "gemini-3.6-flash"]) {
+    const old = estimateReport(model, "handbook", 2, 1, "2026-12-31");
+    const next = estimateReport(model, "handbook", 2, 1, "2027-01-01");
+    assert.equal(next.low, 2 * old.low);
+    assert.equal(next.high, 2 * old.high);
+  }
+});
 const { WarningList, httpError } = require(shared + "/FailureNotice.js");
 const { models } = require("../app/tools/hypothesis-maker/models.json");
 
@@ -34,7 +60,7 @@ for (const locale of ["ko", "en"]) {
     assert.match(kit, />Research Starter Kit<\/h1>/);
     assert.match(hypotheses, />Hypothesis Maker<\/h1>/);
     assert.ok(hypotheses.includes(ko ? "가설 7개" : "seven hypotheses"));
-    assert.ok(hypotheses.includes(ko ? "API 가격표" : "API pricing"));
+    assert.ok(hypotheses.includes(ko ? "보고서 1회 예상 비용" : "Estimated cost per report"));
     assert.ok(hypotheses.includes(ko ? 'href="/en/tools/hypotheses"' : 'href="/tools/hypotheses"'));
     assert.doesNotMatch(hypotheses, /사용설명서|Lab Handbook|Chapter 00/);
   });
@@ -62,10 +88,22 @@ for (const locale of ["ko", "en"]) {
     assert.ok(setup.includes(ko ? "Word 문서 한 권" : "one Word document"));
     assert.doesNotMatch(setup, /3개월|가설|hypotheses|roadmap|90 days|zip/i);
     for (const [provider, catalog] of Object.entries(models)) {
-      const ids = Object.keys(catalog);
-      const prices = render(Pricing, { provider, locale, model: ids[0] });
-      assert.ok(ids.every(id => prices.includes(id)));
-      assert.equal((prices.match(/\$\d+\.\d{2}<\/td>/g) ?? []).length, ids.length * 2);
+      for (const model of Object.keys(catalog)) {
+        const props = { provider, locale, model, tool: "handbook" };
+        const prices = render(Pricing, props);
+        const chosen = render(Pricing, { ...props, lab: 2, refs: 3 });
+        assert.ok(prices.includes(model));
+        assert.doesNotMatch(prices, /100만 토큰|per million|산정 불가|Estimate unavailable/i);
+        assert.ok(chosen.includes(ko ? "연구실 2편 + 외부 3편" : "2 lab + 3 external"));
+        if (provider === "openrouter") {
+          assert.ok(prices.includes(ko ? "0원" : "$0.00"));
+          assert.ok(prices.includes(ko ? "API 키" : "OpenRouter key"));
+        } else {
+          assert.ok(prices.includes(ko ? "10편" : "10 papers"));
+          assert.ok(estimateReport(model, "handbook", 2, 3).low > 0);
+        }
+        assert.ok(chosen.includes(formatEstimate(estimateReport(model, "handbook", 2, 3), locale)));
+      }
     }
   });
 
@@ -151,4 +189,49 @@ test("expired or inaccessible sessions use safe error messages", async () => {
   assert.equal((await httpError(missing(), "job_missing")).message, "job_missing");
   assert.equal((await httpError(missing(), "report_missing")).message, "report_missing");
   assert.equal((await httpError(Response.json({ detail: "session_expired" }, { status: 404 }))).message, "session_expired");
+});
+
+test("legacy reviews belong to Hypothesis Maker and only published names appear on their own page", () => {
+  const { reviewsForTool } = require(shared + "/Reviews.js");
+  const { default: ReviewSky } = require(shared + "/ReviewSky.js");
+  const reviews = [
+    { name: "Legacy", stars: 4 },
+    { name: "Old", tool: "", stars: 5 },
+    { name: "Anonymous", tool: null, stars: 3 },
+    { name: "Reader", tool: "handbook", stars: 2 },
+    { name: "Guest", tool: "handbook", stars: 0 },
+    { name: "Researcher", tool: "hypotheses", stars: 4 },
+    { name: "Unrelated", tool: "other", stars: 1 },
+  ];
+  const names = tool => reviewsForTool(reviews, tool).map(row => row.name);
+  assert.deepEqual(names("hypotheses"), ["Legacy", "Old", "Anonymous", "Researcher"]);
+  assert.deepEqual(names("handbook"), ["Reader", "Guest"]);
+  for (const locale of ["ko", "en"]) {
+    const sky = tool => render(ReviewSky, { names: names(tool), tool, locale });
+    const starter = sky("handbook");
+    assert.match(starter, />Reader</);
+    assert.doesNotMatch(starter, /Legacy|Guest|Researcher|kseo_nkook|★/);
+    const maker = sky("hypotheses");
+    assert.ok(["Legacy", "Old", "Researcher", "kseo_nkook"].every(name => maker.includes(name)));
+    assert.doesNotMatch(maker, /Reader|Anonymous|Unrelated|★/);
+    assert.equal(render(ReviewSky, { names: [], tool: "handbook", locale }), "");
+  }
+});
+
+test("homepage rating follows the tool slug, excludes unrated feedback and hides zero counts", () => {
+  const { AverageRating } = require(shared + "/Reviews.js");
+  const reviews = [{ stars: 5 }, { stars: 4, tool: "hypotheses" }, { stars: 0, tool: "handbook" }];
+  for (const locale of ["ko", "en"]) {
+    const rating = (slug, rows = reviews) => render(AverageRating, { slug, reviews: rows, locale });
+    assert.equal(rating("hypothesis-maker"), "");
+    assert.equal(rating("hypotheses", []), "");
+    assert.equal(rating("surgery-trainer"), "");
+    const updated = [...reviews, { tool: "handbook", stars: 2 }];
+    const starter = rating("hypothesis-maker", updated);
+    assert.match(starter, />2</);
+    assert.ok(starter.includes(locale === "ko" ? "평가 1건" : "1 rating"));
+    assert.equal(rating("hypotheses"), rating("hypotheses", updated));
+    assert.match(rating("hypotheses"), />4\.5</);
+    assert.ok(rating("hypotheses").includes(locale === "ko" ? "평가 2건" : "2 ratings"));
+  }
 });

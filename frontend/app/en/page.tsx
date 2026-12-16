@@ -3,40 +3,9 @@
 import Link from "next/link";
 import BrainInSquares from "../BrainInSquares";
 import { useEffect, useState } from "react";
+import { AverageRating, useReviews } from "../tools/hypothesis-maker/Reviews";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
-
-function AvgRating() {
-  const [avg, setAvg] = useState<number | null>(null);
-  const [count, setCount] = useState(0);
-
-  useEffect(() => {
-    fetch(`${API_URL}/api/reviews`)
-      .then((r) => r.json())
-      .then((d) => {
-        const reviews = d.reviews ?? [];
-        const withStars = reviews.filter((r: { stars: number }) => r.stars > 0);
-        if (withStars.length > 0) {
-          const sum = withStars.reduce((s: number, r: { stars: number }) => s + r.stars, 0);
-          setAvg(Math.round((sum / withStars.length) * 10) / 10);
-          setCount(withStars.length);
-        }
-      })
-      .catch(() => {});
-  }, []);
-
-  if (avg === null) return null;
-
-  return (
-    <div className="flex items-center gap-1.5 mt-3">
-      <span className="text-amber-400 text-sm">
-        {"★".repeat(Math.round(avg))}{"☆".repeat(5 - Math.round(avg))}
-      </span>
-      <span className="text-zinc-400 text-sm font-medium">{avg}</span>
-      <span className="text-zinc-500 text-xs">({count} {count === 1 ? "rating" : "ratings"} across both tools)</span>
-    </div>
-  );
-}
 
 function UsageCount() {
   const [count, setCount] = useState<number | null>(null);
@@ -244,6 +213,7 @@ function StairWidget() {
 }
 
 export default function HomeEN() {
+  const { reviews } = useReviews();
   return (
     <main className="max-w-4xl mx-auto px-6 py-6">
       {/* Hero */}
@@ -335,7 +305,7 @@ export default function HomeEN() {
                       </span>
                     ))}
                   </div>
-                  {tool.slug === "hypothesis-maker" && <AvgRating />}
+                  <AverageRating reviews={reviews} slug={tool.slug} locale="en" />
                 </div>
                 {tool.slug === "hypothesis-maker" && <UsageCount />}
               </Link>

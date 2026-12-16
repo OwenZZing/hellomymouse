@@ -10,7 +10,8 @@ _SPREADSHEET_ID = "16CnsaRjxfECbpE4mnoPdpGMydpbtSDEb5NltslfBO5s"
 
 _gc: gspread.Client | None = None
 
-_REVIEW_HEADERS = ["name", "field", "position", "stars", "comment", "provider", "model", "created"]
+_REVIEW_FIELDS = ["name", "field", "position", "stars", "comment", "provider", "model", "created"]
+_REVIEW_HEADERS = [*_REVIEW_FIELDS, "tool"]
 _WIDGET_HEADERS = ["date", "stairs", "button_count", "usage_count", "view_count"]
 _FAILURE_HEADERS = [
     "created", "provider", "model", "paper_count", "stage",
@@ -53,10 +54,20 @@ def _sheet(tab: str) -> gspread.Worksheet:
 # ── Reviews ──────────────────────────────────────────────────
 
 
+def review_tool(value: object) -> str:
+    return "handbook" if value == "handbook" else "hypotheses"
+
+
 def append_review(review: dict):
     ws = _sheet("Reviews")
-    row = [review.get(h, "") for h in _REVIEW_HEADERS]
-    ws.append_row(row)
+    headers = list(ws.row_values(1))
+    if "tool" not in headers:
+        headers.append("tool")
+        if len(headers) > ws.col_count:
+            ws.add_cols(len(headers) - ws.col_count)
+        ws.update_cell(1, len(headers), "tool")
+    values = {**review, "tool": review_tool(review.get("tool"))}
+    ws.append_row([values.get(key, "") for key in headers])
 
 
 def get_reviews() -> list[dict]:
@@ -64,11 +75,12 @@ def get_reviews() -> list[dict]:
     text_columns = [i for i, key in enumerate(_REVIEW_HEADERS, 1) if key not in ("stars", "created")]
     reviews = []
     for row in ws.get_all_records(numericise_ignore=text_columns):
-        review = {key: row.get(key, "") for key in _REVIEW_HEADERS}
+        review = {key: row.get(key, "") for key in _REVIEW_FIELDS}
         if not any(review.values()):
             continue
         if review["stars"] not in range(6):
             review["stars"] = 0
+        review["tool"] = review_tool(row.get("tool"))
         reviews.append(review)
     return reviews
 

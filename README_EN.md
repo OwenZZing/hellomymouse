@@ -25,7 +25,7 @@ Use the contents at the front to jump to a chapter. Chapters 01–04 also have t
 ## Getting started
 
 1. On the web, use the existing `/en/tools/hypothesis-maker` or `/tools/hypothesis-maker` route. For the Windows app, see the installation instructions below.
-2. Choose your language, API provider and model. Enter your own key. Select **?** beside the model to see input and output rates and links to the official pricing pages.
+2. Choose your language, API provider and model. Enter your own key. Select **?** beside the model to estimate the cost of one report for 1, 5 or 10 lab papers. Once you select files, the estimate uses the counts of lab and external papers.
 3. Choose at least one lab PDF with readable text. Put external recommendations in the separate reference group. Web uploads allow up to 20 files per group, 50 MB per file and 500 MB in total. The desktop app searches subfolders and treats papers in both selections as external.
 4. On the web, select **Identify Projects** and choose your document language. On desktop, you can use **Find projects** and **Choose from list**. Select a topic or type an assigned project to see it first, alongside the broader research.
 5. Beginners start with plain explanations and prerequisites. Students with some background start with papers and data. Experienced readers start with comparisons to familiar methods. You may leave lab name, major, experience, known skills, goal, project and supervisor’s instructions blank. The lab name appears only if you provide it.
@@ -54,7 +54,11 @@ Each tool runs its own analysis and makes separate model calls. Retries within a
 
 ## API costs and key storage
 
-Project discovery uses a separate request. You may skip it on desktop. All five chapters share one analysis of each paper. Longer inputs and detailed explanations may cost more than the previous report. Even a small set of papers can exceed a per-minute token or request limit, a daily allowance or your credit balance. Wait before retrying a rate limit. Check the daily reset time or the provider’s billing settings if your quota or credits are exhausted.
+Web estimates include one key check and one project scan. Desktop estimates include a scan only when selected. Each paper is analyzed once. Starter Kit explains concepts and methods in separate batches of up to four items each, drawn from lab papers. Hypothesis Maker requests all seven hypotheses together. Word export is free.
+
+The two examples assume roughly 6,000 or 24,000 characters per English paper. For Starter Kit they assume one or four new concepts and as many new methods per lab paper. Korean estimates use an illustrative exchange rate of KRW 1,400 per USD. Actual charges can fall outside this range depending on the text, output, reasoning, retries, account tier and exchange rate.
+
+Even a small set of papers can exceed a per-minute token or request limit, a daily allowance or your credit balance. Wait before retrying a rate limit. Check the daily reset time or the provider’s billing settings if your quota or credits are exhausted.
 
 | Provider | Default model | API keys | Pricing |
 |---|---|---|---|
@@ -113,7 +117,9 @@ rtk npm --prefix frontend run build
 
 Look in `build/handbook/single` for `en` (one mathematics paper), `ko` (five imaging papers and one external paper) and `long` (twenty lab papers and one external paper). Web recovery requires session files to remain on the same server. Enter your API key again when switching to a new Windows computer.
 
-## User Reviews
+## Hypothesis Maker reviews
+
+The website shows each tool’s own reviews, average rating and public reviewer names. Reviews that predate Starter Kit appear under Hypothesis Maker.
 
 > "연구실에서 나간 논문들을 한눈에 볼 수 있고 어떤 실험을 하는 곳인지 이해하는데 도움이 될 것 같아요"
 > — @김진영

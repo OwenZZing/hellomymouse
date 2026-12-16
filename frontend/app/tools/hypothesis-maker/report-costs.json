@@ -1,0 +1,54 @@
+{
+  "asOf": "2026-12-15",
+  "krwPerUsd": 1400,
+  "rates": {
+    "claude-sonnet-5-5": [2, 10],
+    "claude-opus-5-5": [4, 20],
+    "claude-haiku-5-5": [0.10, 0.50],
+    "claude-opus-4-7": [5, 25],
+    "claude-sonnet-4-6": [3, 15],
+    "claude-haiku-4-5-20251001": [1, 5],
+    "gpt-6.1-terra": [1, 5],
+    "gpt-6-luna": [0.10, 0.50],
+    "gpt-6.2-sol": [2, 10],
+    "gpt-6.3-astra": [8, 40],
+    "gpt-5.2": [1.75, 14],
+    "gpt-4o": [2.50, 10],
+    "gemini-4-hydrogen": [1.50, 7.50],
+    "gemini-4-neon": [3, 15],
+    "gemini-4-carbon": [4, 20],
+    "gemini-3.8-flash": [0.75, 3.75],
+    "gemini-3.6-flash": [0.75, 3.75],
+    "gemini-3.5-flash-lite": [0.30, 2.50],
+    "gemini-3.1-pro-preview": [2, 12],
+    "openrouter/free": [0, 0],
+    "nvidia/nemotron-3.5-super-vl:free": [0, 0],
+    "nvidia/nemotron-3.5-lightning:free": [0, 0],
+    "google/gemma-4-31b-it:free": [0, 0],
+    "google/gemma-4-26b-a4b-it:free": [0, 0]
+  },
+  "changes": [
+    {
+      "from": "2027-01-01",
+      "rates": {
+        "gemini-3.8-flash": [1.50, 7.50],
+        "gemini-3.6-flash": [1.50, 7.50]
+      }
+    }
+  ],
+  "tokens": {
+    "preflight": [25, 3, 50, 10],
+    "scan": [300, 100, 520, 240],
+    "scanLab": [120, 45, 360, 85],
+    "handbook": {
+      "fixed": [900, 300, 3500, 2100],
+      "paper": [2250, 310, 9250, 2000],
+      "lab": [180, 280, 2550, 4300],
+      "batch": [315, 10, 680, 30]
+    },
+    "hypotheses": {
+      "fixed": [650, 1750, 1200, 6100],
+      "paper": [1900, 150, 9900, 1000]
+    }
+  }
+}

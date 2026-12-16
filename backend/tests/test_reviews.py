@@ -1,11 +1,13 @@
 import asyncio
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 import gspread
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -14,6 +16,16 @@ import sheets
 
 
 class ReviewTests(unittest.TestCase):
+    def review_sheet(self, rows, width=9):
+        ws = Mock(col_count=width)
+        ws.row_values.side_effect = lambda index: rows[index - 1]
+        ws.get.return_value = rows
+        ws.get_all_records.side_effect = lambda **kw: gspread.Worksheet.get_all_records(ws, **kw)
+        ws.append_row.side_effect = lambda row: rows.append(list(map(str, row)))
+        ws.update_cell.side_effect = lambda r, c, value: rows[r - 1].insert(c - 1, value)
+        self.enterContext(patch.object(sheets, "_sheet", return_value=ws))
+        return ws
+
     def test_saved_review_appears_with_existing_reviews_and_preserves_display_name(self):
         rows = [
             sheets._REVIEW_HEADERS,
@@ -22,16 +34,12 @@ class ReviewTests(unittest.TestCase):
             ["", "", "", "3", "anonymous review", "", "", "2"],
             ["second", "", "", "invalid", "", "", "", "3"],
         ]
-        ws = Mock()
-        ws.get.return_value = rows
-        ws.get_all_records.side_effect = lambda **kw: gspread.Worksheet.get_all_records(ws, **kw)
-        ws.append_row.side_effect = lambda row: rows.append(list(map(str, row)))
-        job = {"session_id": "owner", "api_provider": "gemini", "model": "test-model"}
+        ws = self.review_sheet(rows)
+        job = {"session_id": "owner", "api_provider": "gemini", "model": "test-model", "tool": "handbook"}
         body = main.ReviewBody(review_name=" 0007 ", review_stars=4)
         with (
             patch.dict(main.jobs, {"job": job}),
             patch.object(main, "_touch_job"),
-            patch.object(sheets, "_sheet", return_value=ws),
         ):
             saved = asyncio.run(main.submit_review("job", body, "owner"))
             reviews = asyncio.run(main.get_reviews())["reviews"]
@@ -41,6 +49,62 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(reviews[-1]["model"], "test-model")
         self.assertEqual([r["name"] for r in reviews], ["first", "", "second", "0007"])
         self.assertEqual([r["stars"] for r in reviews], [5, 3, 0, 4])
+        self.assertEqual([r["tool"] for r in reviews], ["hypotheses"] * 3 + ["handbook"])
+        ws.update_cell.assert_not_called()
+
+    def test_tool_column_is_added_only_on_first_write_and_keeps_original_rows(self):
+        original = [[f"old-{i}", "", "", "5", "old", "", "", f"2026-0{i}-01"] for i in range(4, 9)]
+        rows = [list(sheets._REVIEW_FIELDS), *(row.copy() for row in original)]
+        ws = self.review_sheet(rows, width=8)
+        client = self.enterContext(TestClient(main.app))
+        old = client.get("/api/reviews").json()["reviews"]
+        self.assertEqual([r["tool"] for r in old], ["hypotheses"] * 5)
+        self.assertEqual([r["created"] for r in old], [row[7] for row in original])
+        ws.add_cols.assert_not_called()
+        ws.update_cell.assert_not_called()
+        ws.append_row.assert_not_called()
+        with patch.dict(main.jobs, clear=True), patch.object(main, "_touch_job"):
+            for tool, spoofed in (("handbook", "hypotheses"), ("hypotheses", "handbook")):
+                main.jobs["job"] = {"session_id": "owner", "tool": tool}
+                response = client.post("/api/review/job?session=owner", json={
+                    "review_name": "new", "review_stars": 4, "tool": spoofed, "review_tool": spoofed,
+                })
+                self.assertEqual(response.json()["review"]["tool"], tool)
+        ws.add_cols.assert_called_once_with(1)
+        ws.update_cell.assert_called_once_with(1, 9, "tool")
+        self.assertEqual(rows[0], sheets._REVIEW_HEADERS)
+        self.assertEqual(rows[1:6], original)
+        self.assertEqual([row[8] for row in rows[6:]], ["handbook", "hypotheses"])
+        self.assertEqual(client.get("/api/reviews").json()["reviews"][:5], old)
+
+    def test_existing_custom_columns_are_not_reused_for_the_tool(self):
+        rows = [[*sheets._REVIEW_FIELDS, "moderation"], ["old", "", "", 4, "", "", "", "t", "keep"]]
+        ws = self.review_sheet(rows, width=26)
+        sheets.append_review({"name": "new", "tool": "handbook"})
+        ws.add_cols.assert_not_called()
+        ws.update_cell.assert_called_once_with(1, 10, "tool")
+        self.assertEqual(rows[0][-2:], ["moderation", "tool"])
+        self.assertEqual(rows[1][-1], "keep")
+        self.assertEqual(rows[2][-2:], ["", "handbook"])
+
+    def test_restored_jobs_and_legacy_direct_reviews_use_server_defaults(self):
+        body = main.ReviewBody(review_name="name", tool="handbook")
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(main, "_JOB_STATE_DIR", Path(tmp)),
+            patch.dict(main.jobs, clear=True),
+            patch.object(sheets, "append_review") as save,
+        ):
+            for job_id, metadata, expected in (
+                ("older", {}, "handbook"),
+                ("new", {"tool": "hypotheses"}, "hypotheses"),
+            ):
+                main._persist_job_state(job_id, {"session_id": "owner", "options": {}, **metadata})
+                result = asyncio.run(main.submit_review(job_id, body, "owner"))
+                self.assertEqual(result["review"]["tool"], expected)
+                self.assertEqual(save.call_args.args[0]["tool"], expected)
+            result = asyncio.run(main.submit_review_direct(body))
+            self.assertEqual(result["review"]["tool"], "hypotheses")
 
     def test_storage_errors_never_report_success_or_expose_internal_details(self):
         body = main.ReviewBody(review_name="sample")

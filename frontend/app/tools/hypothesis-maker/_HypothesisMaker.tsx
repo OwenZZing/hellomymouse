@@ -4,11 +4,10 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import catalog from "./models.json";
 import ReviewSky from "./ReviewSky";
+import { reviewsForTool, useReviews } from "./Reviews";
 import { FailureNotice, WarningList, httpError, reasonCode, type JobStatus, type AnalysisWarning } from "./FailureNotice";
 import HandbookFiles, { downloadParams, retryPlan, type DownloadTarget } from "./HandbookFiles";
 import PriceGuide from "./PriceGuide";
-
-const originalReviewers = ["kseo_nkook", "infp_horong", "eunsuniverse", "금붕어탐사대", "김진영", "체강삼라"];
 
 function readSaved<T extends { createdAt: number }>(key: string): T | null {
   try {
@@ -204,7 +203,7 @@ const COPY = {
     instrLabel: "지도교수 지시사항",
     instrPlaceholder: "먼저 읽을 논문이나 중점적으로 볼 개념이 있다면 적어 주세요.",
     costTitle: "API 비용 안내",
-    costDesc: "논문마다 한 번씩 분석한 뒤 주제, 용어, 도구 등을 정리할 때 모델을 추가로 호출해요. 내용과 재시도 횟수에 따라 기존 방식보다 비용이 늘 수 있어요. 분석 결과를 Word 문서로 만드는 데는 모델을 호출하지 않습니다.",
+    costDesc: "설명서 전체를 한 번 만드는 비용입니다. 개념과 도구가 많으면 비용이 늘 수 있어요. Word만 다시 만들 때는 무료입니다.",
     analyzeBtn: "사용설명서 만들기 →",
     analyzingTitle: "우리 연구실 사용설명서 제작 중",
     analyzeWait: "00부터 04까지 한 권에 담아요. Word 문서가 준비되면 여기서 받을 수 있어요.",
@@ -215,7 +214,7 @@ const COPY = {
     langSwitch: "English",
     langSwitchHref: "/en/tools/hypothesis-maker",
     reviewLabel: "리뷰 남기기 (선택)",
-    reviewDesc: "리뷰는 공개됩니다. 이름이나 별명을 적으면 화면 배경에도 표시됩니다. 익명으로 남기려면 이름을 비워 두세요.",
+    reviewDesc: "리뷰는 이 도구의 페이지에 공개됩니다. 이름이나 별명을 적으면 이 페이지 배경에도 표시됩니다. 익명으로 남기려면 이름을 비워 두세요.",
     reviewNameLabel: "공개 이름 또는 별명 (선택)",
     reviewNamePlaceholder: "예: 김철수",
     reviewFieldLabel: "연구 분야",
@@ -227,7 +226,7 @@ const COPY = {
     reviewCommentPlaceholder: "연구실에 처음 배정됐을 때 막막했는데 큰 도움이 됐어요!",
     reviewSubmitBtn: "리뷰 남기기",
     reviewSubmitted: "리뷰가 등록되었습니다!",
-    reviewsTitle: "Research Starter Kit · Hypothesis Maker 공통 리뷰",
+    reviewsTitle: "사용자 리뷰",
     reviewNoReviews: "아직 리뷰가 없습니다.",
     reviewModelLabel: "분석 모델",
     failureTitle: "문제 보고하기",
@@ -279,7 +278,7 @@ const COPY = {
     instrLabel: "Advisor’s instructions",
     instrPlaceholder: "Mention any papers or topics your advisor asked you to focus on.",
     costTitle: "API charges",
-    costDesc: "Each paper is analyzed once. Organizing topics, terms and tools takes additional calls. Depending on the content and retries, this may cost more than the previous version. Assembling the Word document takes no model calls.",
+    costDesc: "This covers one complete handbook. More concepts and methods can increase the cost. Rebuilding the Word file alone is free.",
     analyzeBtn: "Create my handbook →",
     analyzingTitle: "Preparing Your Lab Handbook",
     analyzeWait: "Chapters 00 through 04 go into one Word document. Download it here when it’s ready.",
@@ -290,7 +289,7 @@ const COPY = {
     langSwitch: "한국어",
     langSwitchHref: "/tools/hypothesis-maker",
     reviewLabel: "Leave a review — optional",
-    reviewDesc: "Reviews are public. Your name or nickname will also appear in the background. Leave it blank to stay anonymous.",
+    reviewDesc: "Reviews are public on this tool’s page. Your name or nickname also appears in its background. Leave it blank to stay anonymous.",
     reviewNameLabel: "Public name or nickname (optional)",
     reviewNamePlaceholder: "e.g. Jane Smith",
     reviewFieldLabel: "Research field",
@@ -302,7 +301,7 @@ const COPY = {
     reviewCommentPlaceholder: "e.g. Saved me so much time getting oriented in the lab!",
     reviewSubmitBtn: "Submit review",
     reviewSubmitted: "Review submitted!",
-    reviewsTitle: "Reviews for Research Starter Kit and Hypothesis Maker",
+    reviewsTitle: "User reviews",
     reviewNoReviews: "No reviews yet.",
     reviewModelLabel: "Model used",
     failureTitle: "Report a problem",
@@ -330,7 +329,7 @@ const HYPOTHESIS_COPY = {
     profileNote: "비워 둬도 가설 보고서를 만들 수 있어요. 개인 정보나 비공개 내용은 적지 마세요.",
     profileLabels: { lab_name: "연구실 이름", major: "전공", experience: "연구 경험", known_skills: "이미 아는 기술", goal: "연구 목표" },
     instrPlaceholder: "예를 들어 논문마다 다른 결과가 나온 이유에 초점을 맞춰 주세요.",
-    costDesc: "논문을 분석하고 가설과 근거를 정리할 때 모델을 호출합니다. 비용은 모델과 논문 분량, 재시도 횟수에 따라 달라져요. 저장된 결과로 Word 문서만 다시 만들 때는 API 비용이 들지 않습니다.",
+    costDesc: "가설 7개를 담은 보고서 한 권 기준입니다. Word만 다시 만들 때는 무료입니다.",
     analyzeBtn: "가설 보고서 만들기 →",
     analyzingTitle: "가설 보고서 제작 중",
     analyzeWait: "가설별 근거와 임팩트 등급은 완성된 Word 보고서에서 확인할 수 있어요.",
@@ -351,7 +350,7 @@ const HYPOTHESIS_COPY = {
     profileNote: "Leave these fields blank for a general report. Omit personal and confidential information.",
     profileLabels: { lab_name: "Lab name", major: "Major", experience: "Research experience", known_skills: "Familiar techniques", goal: "Research goals" },
     instrPlaceholder: "For example, focus on why different papers reached different conclusions.",
-    costDesc: "Analyzing the papers and proposing hypotheses uses model calls. Costs depend on the model, paper length and retries. Rebuilding the Word report from saved results requires no API calls.",
+    costDesc: "This covers one report with all seven hypotheses. Rebuilding the Word file alone is free.",
     analyzeBtn: "Create hypothesis report →",
     analyzingTitle: "Preparing the hypothesis report",
     analyzeWait: "The completed Word report includes the evidence and impact rating for each hypothesis.",
@@ -534,13 +533,11 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
   const [reviewStars, setReviewStars] = useState(0);
   const [reviewPosition, setReviewPosition] = useState("");
   const [reviewComment, setReviewComment] = useState("");
-  const [existingReviews, setExistingReviews] = useState<
-    { name: string; field: string; position: string; stars: number; comment: string; provider: string; model: string }[]
-  >([]);
+  const { reviews, addReview } = useReviews();
+  const existingReviews = reviewsForTool(reviews, tool);
   const [reviewSubmitted, setReviewSubmitted] = useState(false);
   const [reviewSaving, setReviewSaving] = useState(false);
   const [reviewError, setReviewError] = useState(false);
-  const reviewRequest = useRef(0);
   const [warnings, setWarnings] = useState<AnalysisWarning[]>([]);
   const [scanWarnings, setScanWarnings] = useState<AnalysisWarning[]>([]);
   const [returnStep, setReturnStep] = useState<"scan" | "configure" | null>(null);
@@ -555,22 +552,6 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
   const canRetry = !!plan && !loading && !waiting && !["cache_missing", "job_missing", "session_expired"].includes(error);
   const paperCount = labFileCount || labFiles.length;
   const referenceCount = refFileCount || refFiles.length;
-
-  const fetchReviews = useCallback(async () => {
-    const seq = ++reviewRequest.current;
-    try {
-      const res = await fetch(`${API_URL}/api/reviews`, { cache: "no-store" });
-      if (!res.ok) return;
-      const data = await res.json();
-      if (seq === reviewRequest.current && Array.isArray(data.reviews)) setExistingReviews(data.reviews);
-    } catch {}
-  }, []);
-
-  useEffect(() => {
-    void fetchReviews();
-    window.addEventListener("focus", fetchReviews);
-    return () => window.removeEventListener("focus", fetchReviews);
-  }, [fetchReviews]);
 
   useEffect(() => {
     if (error || downloadError) document.querySelector('main section[role="alert"]')?.scrollIntoView({ block: "center" });
@@ -1014,12 +995,7 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
         review_comment: reviewComment.trim(),
       });
       if (!data.ok) throw new Error();
-      if (data.review) {
-        reviewRequest.current++;
-        setExistingReviews((reviews) => [...reviews, data.review]);
-      } else {
-        await fetchReviews();
-      }
+      await addReview(data.review);
       setReviewSubmitted(true);
     } catch {
       setReviewError(true);
@@ -1116,7 +1092,7 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
 
   return (
     <>
-      <ReviewSky names={[...originalReviewers, ...existingReviews.map((r) => r.name)]} locale={locale} />
+      <ReviewSky names={existingReviews.map(r => r.name)} locale={locale} tool={tool} />
       <main className="max-w-2xl mx-auto px-6 py-16 relative">
         {/* Top nav */}
         <div className="flex items-center justify-between mb-10">
@@ -1279,7 +1255,7 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
               >
                 {MODELS[provider].map(m => <option key={m} value={m}>{m}</option>)}
               </select>
-              <PriceGuide provider={provider} model={model} locale={locale} />
+              <PriceGuide provider={provider} model={model} locale={locale} tool={tool} lab={returnStep ? paperCount : labFiles.length} refs={returnStep ? referenceCount : refFiles.length} />
             </div>
 
             <button
@@ -1350,6 +1326,7 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
           <div className="space-y-6">
             <DropZone label={c.labFilesLabel} files={labFiles} otherFiles={refFiles} onChange={setLabFiles} locale={locale} />
             <DropZone label={c.refFilesLabel} files={refFiles} otherFiles={labFiles} onChange={setRefFiles} locale={locale} />
+            {labFiles.length > 0 && <PriceGuide provider={provider} model={model} locale={locale} tool={tool} lab={labFiles.length} refs={refFiles.length} />}
             <p className="text-xs text-zinc-400">{locale === "ko" ? "파일당 50MB, 전체 500MB까지 올릴 수 있어요." : "Up to 50 MB per PDF and 500 MB total."}</p>
             <div className="flex gap-3">
               <button
@@ -1380,7 +1357,7 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
             <div className="p-5 rounded-xl bg-violet-500/5 border border-violet-500/20">
               <p className="text-sm text-violet-300 font-medium mb-1">{c.scanStageLabel}</p>
               <p className="text-zinc-400 text-sm">{c.scanStageDesc}</p>
-              <PriceGuide provider={provider} model={model} locale={locale} />
+              <PriceGuide provider={provider} model={model} locale={locale} tool={tool} lab={paperCount} refs={referenceCount} />
             </div>
             <div className="flex gap-3">
               <button
@@ -1511,7 +1488,7 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
             <div className="p-4 rounded-lg bg-amber-500/5 border border-amber-500/20">
               <p className="text-xs text-amber-300 font-medium mb-1">{c.costTitle}</p>
               <p className="text-xs leading-relaxed text-zinc-300">{c.costDesc}</p>
-              <PriceGuide provider={provider} model={model} locale={locale} />
+              <PriceGuide provider={provider} model={model} locale={locale} tool={tool} lab={paperCount} refs={referenceCount} />
             </div>
 
             <div className="flex gap-3">

@@ -863,6 +863,7 @@ async def _save_review(body: ReviewBody, job: dict):
         "provider": job.get("api_provider", ""),
         "model":    job.get("model", ""),
         "created":  time.time(),
+        "tool":     sheets.review_tool(job.get("tool", "handbook" if "options" in job else "hypotheses")),
     }
     if not 0 <= review["stars"] <= 5:
         raise HTTPException(400, "별점은 0~5 사이로 입력해 주세요.")
