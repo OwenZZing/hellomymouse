@@ -1,0 +1,101 @@
+@media (max-width: 1004px), (max-height: 620px) {
+  body { min-width: 0; }
+  .game {
+    padding: 6px;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+  .game-frame {
+    width: min(100%, 1000px);
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    padding: 5px;
+    aspect-ratio: auto;
+  }
+  .play-screen, .bench, .task-card {
+    min-width: 0;
+    height: auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .task-card { grid-template-rows: auto auto auto auto; }
+  .task-head { gap: 6px; }
+  .work-area {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(378px, auto);
+    margin-top: 0;
+    touch-action: pan-y;
+  }
+  .intro-panel, .prep-room-panel { height: 368px; }
+  .title-screen { inset-inline: 8%; }
+  .title-menu { max-width: 100%; }
+  .game-title strong { font-size: clamp(24px, 5.7vw, 48px); }
+  .game-title span, .game-title em { font-size: clamp(18px, 4vw, 28px); }
+  .game-logo { width: min(150px, 100%); }
+  .disclaimer { font-size: .72rem; line-height: 1.4; }
+  .prep-room-page-note { top: 52px; right: 10px; }
+  .prep-tool-tray { top: 90px; left: 1%; right: 1%; }
+  .prep-room-tabs { right: 10px; left: auto; transform: none; }
+  .prep-tool-tray.lab { touch-action: pan-x pan-y; }
+  .animal-board { min-width: 0; max-width: 100%; height: auto; }
+  .tool-grid, .item-tray { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .recovery-panel { min-width: 0; }
+  .bottom-bar { grid-template-columns: minmax(0, 1fr) auto; }
+}
+
+@media (max-width: 780px) {
+  .top { grid-template-columns: minmax(0, 1fr) auto; gap: 7px; padding: 8px; }
+  .top > div:first-child { grid-column: 1 / -1; }
+  .top h1 { font-size: clamp(16px, 5.6vw, 26px); }
+  .top-actions button { min-height: 40px; padding: 3px; font-size: .82rem; }
+  .top-actions .button-gem { display: none; }
+  .score { gap: 2px 5px; padding: 4px; }
+  .score strong { font-size: 1.1rem; }
+  .score em { font-size: .65rem; }
+  .title-screen { grid-template-columns: 30% minmax(0, 1fr); gap: 12px; }
+  .intro-professor { left: 1%; }
+  .intro-staff { right: 1%; }
+  .pi-bubble { margin: 3px; grid-template-columns: 36px minmax(0, 1fr); }
+  .pi-bubble img, .pi-bubble img.speaker-user { width: 36px; height: 40px; }
+  .pi-bubble p { line-height: 1.4; }
+  .prep-room-tabs button { min-width: 0; padding-inline: 8px; }
+  .prep-room-count { left: 6px; padding: 6px 4px; font-size: .8rem; }
+  .prep-tool-tray.animal, .prep-tool-tray.lab {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-rows: minmax(94px, 1fr);
+    grid-template-rows: none;
+    overflow-y: auto;
+    overflow-x: hidden;
+    gap: 6px;
+    padding: 5px;
+  }
+  .prep-room-tool { min-height: 92px; }
+  .stage-tools { inset: auto 0 100%; display: flex; justify-content: center; gap: 6px; }
+  .stage-tools .stage-tool { position: static; transform: none; }
+  .animal-board { margin-top: 85px; }
+  .protocol-panel, .prep-panel { grid-template-columns: minmax(0, 1fr); padding: 10px; }
+  .prep-workbench, .prep-staff, .pi-portrait { display: none; }
+  .tool-grid, .item-tray { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .result-panel { grid-template-columns: minmax(0, 1fr); padding-block: 6px; }
+  .final-score strong { font-size: 2rem; }
+  .bottom-bar button { min-height: 40px; }
+}
+
+@media (max-width: 540px) {
+  .title-screen { inset: 4% 6%; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; justify-items: center; align-content: center; gap: 10px; }
+  .game-logo { grid-row: auto; justify-self: center; width: 84px; }
+  .game-title { text-align: center; line-height: 1.05; }
+  .game-title strong { font-size: clamp(24px, 8vw, 34px); }
+  .title-menu { width: min(192px, 85%); gap: 6px; }
+  .title-menu button { min-height: 40px; }
+  .intro-professor, .intro-staff { width: 16%; }
+  .rank-board { top: 5%; right: 50%; transform: translateX(50%); max-width: 95%; }
+  .task-head h2 { font-size: 1rem; }
+  .task-head select { min-width: 66px; }
+  .score { max-width: 94px; }
+  .alignment-rig { inset-inline: 2%; gap: 3px; grid-template-columns: 40px minmax(0, 1fr) 40px; }
+  .angle-meter { grid-template-columns: minmax(0, 1fr); }
+  .recovery-actions { grid-template-columns: minmax(0, 1fr); }
+  .bottom-bar { gap: 4px; padding: 4px; }
+  .bottom-bar button { padding-inline: 6px; }
+}

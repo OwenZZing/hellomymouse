@@ -1,8 +1,8 @@
 export default function BrainInSquares({ locale }: { locale: "ko" | "en" }) {
   const ko = locale === "ko";
   return (
-    <section className="mt-6">
-      <h2 className="mb-3 font-mono text-xs tracking-widest text-zinc-500">
+    <section className="mt-9">
+      <h2 className="mb-3 text-lg font-semibold text-zinc-100">
         {ko ? "Life in Squares 시리즈" : "Life in Squares Series"}
       </h2>
       <div className="grid grid-cols-2 gap-3 sm:gap-4">

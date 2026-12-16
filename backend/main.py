@@ -1,6 +1,8 @@
 """FastAPI backend for Research Starter Kit."""
 from __future__ import annotations
 import asyncio
+import hmac
+import ipaddress
 import json
 import logging
 import os
@@ -12,14 +14,14 @@ import threading
 import time
 import uuid
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 import uvicorn
-from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 sys.path.insert(0, str(Path(__file__).parent))
 
@@ -41,22 +43,23 @@ def _private_access_log(record: logging.LogRecord):
 
 logging.getLogger("uvicorn.access").addFilter(_private_access_log)
 
-# CORS: production domains + localhost for dev
-_ALLOWED_ORIGINS = [
-    "https://hellomymouse.com",
-    "https://www.hellomymouse.com",
-    "https://hellomymouse.vercel.app",
-    "http://localhost:3000",
-    "http://127.0.0.1:3000",
-]
+
+def _allowed_origins() -> list[str]:
+    origins = ["https://hellomymouse.com", "https://www.hellomymouse.com"]
+    if not (os.getenv("RAILWAY_PROJECT_ID") or os.getenv("RAILWAY_ENVIRONMENT")):
+        origins.extend(["http://localhost:3000", "http://127.0.0.1:3000"])
+    for raw in os.getenv("CORS_EXTRA_ORIGINS", "").split(","):
+        origin = raw.strip().rstrip("/")
+        if re.fullmatch(r"https://[a-zA-Z0-9.-]+(?::[0-9]+)?", origin):
+            origins.append(origin)
+    return origins
+
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=_ALLOWED_ORIGINS,
-    allow_origin_regex=r"https://.*\.vercel\.app",
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=_allowed_origins(),
+    allow_methods=["GET", "POST", "DELETE"],
+    allow_headers=["Content-Type", "Authorization", "Last-Event-ID"],
 )
 
 # In-memory stores (with creation timestamps for cleanup)
@@ -111,10 +114,14 @@ def _write_state(path: Path, payload: dict):
             _delete_state(tmp)
 
 
-def _read_state(path: Path) -> dict | None:
+def _read_state(path: Path, *, strict: bool = False) -> dict | None:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as exc:
+        if strict:
+            raise OSError("state_unavailable") from exc
         return None
 
 
@@ -150,15 +157,6 @@ def _safe_rmtree(path: str | Path | None):
         shutil.rmtree(target, ignore_errors=True)
 
 
-def _safe_unlink(path: str | Path | None):
-    if not path:
-        return
-    try:
-        Path(path).unlink(missing_ok=True)
-    except OSError:
-        pass
-
-
 def _persist_session_state(session_id: str, session: dict):
     payload = {
         "session_id": session_id,
@@ -166,6 +164,7 @@ def _persist_session_state(session_id: str, session: dict):
         "ref_paths": list(session.get("ref_paths", [])),
         "tmpdir": session.get("tmpdir", ""),
         "stage0_result": session.get("stage0_result", {}),
+        "scan_warnings": session.get("scan_warnings", []),
         "last_job_id": session.get("last_job_id", ""),
         "last_hypotheses_job_id": session.get("last_hypotheses_job_id", ""),
         "_created": session.get("_created", time.time()),
@@ -195,6 +194,7 @@ def _load_session_state(session_id: str) -> dict | None:
         "ref_paths": ref_paths,
         "tmpdir": tmpdir,
         "stage0_result": payload.get("stage0_result", {}),
+        "scan_warnings": payload.get("scan_warnings", []),
         "last_job_id": payload.get("last_job_id", ""),
         "last_hypotheses_job_id": payload.get("last_hypotheses_job_id", ""),
         "_created": created or time.time(),
@@ -243,17 +243,24 @@ def _cache_path(job_id: str) -> Path:
 
 
 def _expire_job(job_id: str, job: dict):
+    directory = _RESULT_ROOT_DIR / job_id
+    if directory.is_dir():
+        shutil.rmtree(directory)
+    if job.get("result_path"):
+        Path(job["result_path"]).unlink(missing_ok=True)
+    _cache_path(job_id).unlink(missing_ok=True)
+    _job_state_path(job_id).with_suffix(".tmp").unlink(missing_ok=True)
+    _job_state_path(job_id).unlink(missing_ok=True)
     jobs.pop(job_id, None)
-    _safe_unlink(job.get("result_path"))
-    _safe_rmtree(_RESULT_ROOT_DIR / job_id)
-    _delete_state(_cache_path(job_id))
-    _delete_state(_job_state_path(job_id))
 
 
-def _expire_session(session_id: str, session: dict):
+def _expire_session(session_id: str, _session: dict):
+    directory = _session_upload_dir(session_id)
+    if directory.is_dir():
+        shutil.rmtree(directory)
+    _session_state_path(session_id).with_suffix(".tmp").unlink(missing_ok=True)
+    _session_state_path(session_id).unlink(missing_ok=True)
     sessions.pop(session_id, None)
-    _safe_rmtree(session.get("tmpdir"))
-    _delete_state(_session_state_path(session_id))
 
 
 def _output_file(job_id: str, item: dict, suffix: str) -> Path | None:
@@ -345,7 +352,7 @@ def _get_session(session_id: str) -> dict | None:
         session = sessions.get(session_id) or _load_session_state(session_id)
         if session is not None:
             now = time.time()
-            if (now - session.get("_created", now) > _SESSION_TTL_SECONDS
+            if (not session.get("_scanning") and now - session.get("_created", now) > _SESSION_TTL_SECONDS
                     and not _has_live_job_for_session(session_id, now)
                     and not _has_persisted_live_job_for_session(session_id, now)):
                 _expire_session(session_id, session)
@@ -360,7 +367,7 @@ def _get_job(job_id: str) -> dict | None:
     with _state_lock:
         job = jobs.get(job_id) or _load_job_state(job_id)
         now = time.time()
-        if job and now - job.get("_created", now) > _JOB_TTL_SECONDS:
+        if job and not job.get("running") and now - job.get("_created", now) > _JOB_TTL_SECONDS:
             _expire_job(job_id, job)
             return None
         return job
@@ -374,7 +381,7 @@ def _has_live_job_for_session(session_id: str, now: float) -> bool:
     for job in jobs.values():
         if job.get("session_id") != session_id:
             continue
-        if now - job.get("_created", now) <= _JOB_TTL_SECONDS:
+        if job.get("running") or now - job.get("_created", now) <= _JOB_TTL_SECONDS:
             return True
     return False
 
@@ -396,7 +403,12 @@ def _cleanup_expired():
                 if store is sessions and (_has_live_job_for_session(key, now)
                                           or _has_persisted_live_job_for_session(key, now)):
                     continue
-                expire(key, state)
+                if state.get("_scanning") or (store is jobs and key in jobs and state.get("running")):
+                    continue
+                try:
+                    expire(key, state)
+                except OSError as e:
+                    print(f"[cleanup] {type(e).__name__}")
 
     # Drop rate-limit buckets that have no recent entries (prevents unbounded growth).
     cutoff = now - 120.0
@@ -417,9 +429,6 @@ _rate_lock = threading.Lock()
 
 
 def _client_ip(request: Request) -> str:
-    xff = request.headers.get("x-forwarded-for", "")
-    if xff:
-        return xff.split(",")[0].strip()
     return request.client.host if request.client else "unknown"
 
 
@@ -438,20 +447,44 @@ def _rate_check(key: str, max_per_min: int) -> bool:
 
 def rate_limit(scope: str, max_per_min: int):
     """FastAPI dependency that enforces a per-IP per-minute limit on a scope."""
-    def dep(request: Request):
+    async def dep(request: Request):
         ip = _client_ip(request)
-        if not _rate_check(f"{scope}:{ip}", max_per_min):
-            raise HTTPException(429, "요청이 너무 많습니다. 잠시 후 다시 시도해주세요.")
+        try:
+            address = ipaddress.ip_address(ip)
+            shared = address.is_private and not address.is_loopback
+        except ValueError:
+            shared = False
+        limited = HTTPException(429, "요청이 너무 많습니다. 잠시 후 다시 시도해주세요.", headers={"Retry-After": "60"})
+        if not _rate_check(f"{scope}:{ip}", max_per_min * (5 if shared else 1)):
+            raise limited
+        if shared:
+            owner = request.path_params.get("job_id") or request.path_params.get("session_id")
+            if scope in {"analyze", "hypotheses", "stage0", "session_delete", "session_restore"}:
+                try:
+                    body = await request.json()
+                except ValueError:
+                    return
+                owner = body.get("session_id") if isinstance(body, dict) else None
+            if isinstance(owner, str) and _STATE_ID.fullmatch(owner):
+                if not _rate_check(f"{scope}:session:{owner}", max_per_min):
+                    raise limited
     return dep
 
 
 def _cleanup_loop():
+    next_contacts = 0.0
     while True:
         time.sleep(300)  # every 5 minutes
         try:
             _cleanup_expired()
         except Exception:
             pass
+        if os.getenv("GOOGLE_CREDENTIALS") and time.monotonic() >= next_contacts:
+            try:
+                sheets.clear_expired_contacts(time.time())
+                next_contacts = time.monotonic() + 3600
+            except Exception as e:
+                print(f"[sheets] contact cleanup failed: {type(e).__name__}")
 
 
 threading.Thread(target=_cleanup_loop, daemon=True).start()
@@ -586,31 +619,78 @@ async def preflight(body: PreflightBody, _rl=Depends(rate_limit("preflight", 30)
 
 @app.post("/api/stage0")
 async def run_stage0(body: Stage0Body, _rl=Depends(rate_limit("stage0", 20))):
-    session = _get_session(body.session_id)
-    if session is None:
-        raise HTTPException(404, "세션을 찾을 수 없습니다.")
     from analyzer.api_client import APIClient
     from analyzer.processor import AnalysisPipeline
 
+    with _state_lock:
+        session = _get_session(body.session_id)
+        if session is None:
+            raise HTTPException(404, "세션을 찾을 수 없습니다.")
+        if session.get("_scanning"):
+            raise HTTPException(409, "already_running")
+        session["_scanning"] = True
     try:
         client = APIClient(body.api_provider, body.api_key, body.model)
         pipeline = AnalysisPipeline(client)
         pipeline.language = body.language
         result = await asyncio.to_thread(pipeline.run_stage0, session["lab_paths"])
+        with _state_lock:
+            session["stage0_result"] = {"projects": result.get("projects", [])}
+            session["scan_warnings"] = pipeline.warnings
+            _touch_session(body.session_id, session)
+            return {**session["stage0_result"], "warnings": pipeline.warnings}
     except Exception as e:
         raise HTTPException(400 if isinstance(e, (RuntimeError, ValueError)) else 500, failure_reason(e)) from e
-
-    session["stage0_result"] = {"projects": result.get("projects", [])}
-    _touch_session(body.session_id, session)
-    return {
-        "projects": session["stage0_result"]["projects"],
-        "warnings": pipeline.warnings,
-    }
+    finally:
+        with _state_lock:
+            session.pop("_scanning", None)
 
 
-@app.get("/api/session/{session_id}/status")
+class SessionBody(BaseModel):
+    session_id: str = Field(pattern=f"^{_STATE_ID.pattern}$")
+
+
+@app.get("/api/session/{session_id}/status", dependencies=[Depends(rate_limit("session_status", 60))])
 async def session_status(session_id: str):
     return {"exists": _get_session(session_id) is not None}
+
+
+@app.post("/api/session/restore", dependencies=[Depends(rate_limit("session_restore", 30))])
+def restore_session(body: SessionBody, response: Response):
+    response.headers["Cache-Control"] = "private, no-store"
+    session = _get_session(body.session_id)
+    if not session:
+        return {"exists": False}
+    scan = session.get("stage0_result") or {}
+    return {"exists": True, "projects": scan.get("projects", []), "warnings": session.get("scan_warnings", [])}
+
+
+@app.post("/api/session/delete", dependencies=[Depends(rate_limit("session_delete", 10))])
+def delete_session(body: SessionBody):
+    sid = body.session_id
+    with _state_lock:
+        try:
+            session = sessions.get(sid) or _read_state(_session_state_path(sid), strict=True)
+            if session and session.get("session_id", sid) != sid:
+                raise HTTPException(404, "session_expired")
+            owned = {key: job for key, job in jobs.items() if job.get("session_id") == sid}
+            if (session and session.get("_scanning")) or any(job.get("running") for job in owned.values()):
+                raise HTTPException(409, "already_running")
+            linked = {session.get(key) for key in ("last_job_id", "last_hypotheses_job_id")} if session else set()
+            for path in _JOB_STATE_DIR.glob("*.json"):
+                job_id = path.stem
+                if job_id in jobs or not _STATE_ID.fullmatch(job_id):
+                    continue
+                item = _read_state(path, strict=job_id in linked)
+                if item and item.get("session_id") == sid and item.get("job_id", job_id) == job_id:
+                    owned[job_id] = item
+            for job_id, job in owned.items():
+                _expire_job(job_id, job)
+            if session:
+                _expire_session(sid, session)
+        except OSError as e:
+            raise HTTPException(503, "session_delete_failed") from e
+    return {"ok": True}
 
 
 class AnalyzeBody(Stage0Body):
@@ -783,19 +863,19 @@ async def start_hypotheses(body: AnalyzeBody, _rl=Depends(rate_limit("hypotheses
 
 
 def _start_report(body: AnalyzeBody, tool: Literal["handbook", "hypotheses"]):
-    session = _get_session(body.session_id)
-    if session is None:
-        raise HTTPException(404, "session_expired")
     if not body.api_key.strip():
         raise HTTPException(400, "api_key_required")
     options = body.model_dump(include={
         "assigned_project", "professor_instructions", "lab_name", "major", "experience",
         "known_skills", "goal", "student_level", "language",
     })
-    options.update(stage0_result=session.get("stage0_result", {}), web=True)
     model = resolve_model(body.api_provider.lower(), body.model)
     last_id = "last_hypotheses_job_id" if tool == "hypotheses" else "last_job_id"
     with _state_lock:
+        session = _get_session(body.session_id)
+        if session is None:
+            raise HTTPException(404, "session_expired")
+        options.update(stage0_result=session.get("stage0_result", {}), web=True)
         previous_id = session.get(last_id, "")
         existing = _get_job(previous_id)
         if existing and existing.get("session_id") == body.session_id and existing.get("tool", "handbook") == tool:
@@ -845,12 +925,46 @@ async def retry_analysis(job_id: str, body: RetryBody, _rl=Depends(rate_limit("r
 
 # ── Reviews ──────────────────────────────────────────────────
 
+_reviews_lock = threading.Lock()
+_reviews_cache: tuple[float, list[dict]] | None = None
+
+
+def _cached_reviews() -> list[dict]:
+    global _reviews_cache
+    with _reviews_lock:
+        if _reviews_cache is None or time.monotonic() >= _reviews_cache[0]:
+            rows = [_public_review(row) for row in sheets.get_reviews()]
+            _reviews_cache = time.monotonic() + 45, rows
+        return _reviews_cache[1]
+
+
+def _write_review(operation, value):
+    global _reviews_cache
+    with _reviews_lock:
+        operation(value)
+        _reviews_cache = None
+
+
 class ReviewBody(BaseModel):
-    review_name: str = ""
-    review_field: str = ""
-    review_position: str = ""
+    review_name: str = Field("", max_length=60)
+    review_field: str = Field("", max_length=200)
+    review_position: str = Field("", max_length=100)
     review_stars: int = 0
-    review_comment: str = ""
+    review_comment: str = Field("", max_length=2000)
+
+
+def _public_review(review: dict) -> dict:
+    return {key: review.get(key, "") for key in (
+        "name", "field", "position", "stars", "comment", "provider", "model", "tool"
+    )}
+
+
+def _require_review_admin(authorization: str | None):
+    token = os.environ.get("REVIEW_ADMIN_TOKEN", "").strip()
+    if not token:
+        raise HTTPException(503, "review_admin_unavailable")
+    if not authorization or not hmac.compare_digest(authorization.encode(), f"Bearer {token}".encode()):
+        raise HTTPException(403, "forbidden")
 
 
 async def _save_review(body: ReviewBody, job: dict):
@@ -870,38 +984,45 @@ async def _save_review(body: ReviewBody, job: dict):
     if not any(review[key] for key in ("name", "field", "position", "stars", "comment")):
         raise HTTPException(400, "리뷰 내용을 입력해 주세요.")
     try:
-        await asyncio.to_thread(sheets.append_review, review)
+        await asyncio.to_thread(_write_review, sheets.append_review, review)
     except Exception as e:
         print(f"[sheets] append_review failed: {type(e).__name__}")
         raise HTTPException(503, "리뷰 저장을 확인할 수 없습니다. 잠시 후 다시 시도해 주세요.") from e
-    return {"ok": True, "review": review}
+    return {"ok": True, "review": _public_review(review)}
 
 
-@app.post("/api/review/{job_id}")
+@app.post("/api/review/{job_id}", dependencies=[Depends(rate_limit("review", 10))])
 async def submit_review(job_id: str, body: ReviewBody, session: str | None = None):
     return await _save_review(body, _verify_job_owner(job_id, session))
 
 
-@app.post("/api/review-direct")
-async def submit_review_direct(body: ReviewBody):
+@app.post("/api/review-direct", dependencies=[Depends(rate_limit("review_admin", 10))])
+async def submit_review_direct(body: ReviewBody, authorization: Annotated[str | None, Header()] = None):
     """job_id 없이 리뷰 직접 등록 (수동 추가용)."""
+    _require_review_admin(authorization)
     return await _save_review(body, {})
 
 
-@app.delete("/api/review/{row_index}")
-async def delete_review(row_index: int):
+@app.delete("/api/review/{row_index}", dependencies=[Depends(rate_limit("review_admin", 10))])
+async def delete_review(row_index: int, authorization: Annotated[str | None, Header()] = None):
     """Sheets 행 번호로 리뷰 삭제 (header=1, 첫 데이터=2)."""
+    _require_review_admin(authorization)
+    if row_index < 2:
+        raise HTTPException(400, "invalid_review")
     try:
-        sheets.delete_review(row_index)
+        await asyncio.to_thread(_write_review, sheets.delete_review, row_index)
     except Exception as e:
         raise HTTPException(503, "reviews_unavailable") from e
     return {"ok": True}
 
 
-@app.get("/api/reviews")
-async def get_reviews():
+@app.get("/api/reviews", dependencies=[Depends(rate_limit("reviews", 60))])
+async def get_reviews(summary: bool = False):
     try:
-        return {"reviews": await asyncio.to_thread(sheets.get_reviews)}
+        reviews = await asyncio.to_thread(_cached_reviews)
+        if summary:
+            reviews = [{"tool": review["tool"], "stars": review["stars"]} for review in reviews]
+        return {"reviews": reviews}
     except Exception as e:
         print(f"[sheets] get_reviews failed: {type(e).__name__}")
         raise HTTPException(503, "리뷰를 불러올 수 없습니다. 잠시 후 다시 시도해 주세요.") from e
@@ -910,14 +1031,14 @@ async def get_reviews():
 # ── Failure feedback ─────────────────────────────────────────
 
 class FailureFeedbackBody(BaseModel):
-    job_id: str = ""
-    provider: str = ""
-    model: str = ""
+    job_id: str = Field("", max_length=100)
+    provider: str = Field("", max_length=100)
+    model: str = Field("", max_length=200)
     paper_count: int = 0
-    stage: str = ""
-    error: str = ""
-    user_comment: str = ""
-    contact: str = ""
+    stage: str = Field("", max_length=500)
+    error: str = Field("", max_length=4000)
+    user_comment: str = Field("", max_length=2000)
+    contact: str = Field("", max_length=200)
 
 
 _FAILURE_STAGE_RULES: list[tuple[str, tuple[str, ...]]] = [
@@ -952,12 +1073,15 @@ def _canonicalize_failure_stage(stage: str, error: str = "", user_comment: str =
     return sanitized[:50] or "unknown"
 
 
+_PRIVATE_VALUE = re.compile(
+    r"(?i)\b(?:api[_ -]?key|session(?:_id)?|authorization|key)\s*[=:]\s*(?:bearer\s+)?[^\s&]+"
+    r"|\b(?:sk-|AIza)[\w-]{12,}"
+)
+
+
 def _redact_diagnostics(text: str) -> str:
-    return re.sub(
-        r"(?i)(?:\b(?:api[_ -]?key|session(?:_id)?|authorization|key)\s*[=:]\s*(?:bearer\s+)?[^\s&]+"
-        r"|\b(?:sk-|AIza)[\w-]{12,}|[\w.+-]+@[\w.-]+\.\w+)",
-        "[redacted]", text,
-    )
+    text = _PRIVATE_VALUE.sub("[redacted]", text)
+    return re.sub(r"[\w.+-]+@[\w.-]+\.\w+", "[redacted]", text)
 
 
 def _annotate_failure_error(error: str) -> str:
@@ -973,7 +1097,7 @@ def _annotate_failure_error(error: str) -> str:
     return raw[:2000]
 
 
-@app.post("/api/failure-feedback")
+@app.post("/api/failure-feedback", dependencies=[Depends(rate_limit("failure", 30))])
 async def submit_failure_feedback(body: FailureFeedbackBody):
     """Record a failed-run feedback so we can learn what's actually breaking.
     Accepts either a live job_id (auto-fills provider/model/error) or a raw
@@ -998,10 +1122,10 @@ async def submit_failure_feedback(body: FailureFeedbackBody):
         "stage":        _canonicalize_failure_stage(body.stage, error, body.user_comment),
         "error":        _annotate_failure_error(error),
         "user_comment": _redact_diagnostics(body.user_comment.strip())[:2000],
-        "contact":      body.contact.strip()[:200],
+        "contact":      "" if _PRIVATE_VALUE.search(body.contact) else body.contact.strip()[:200],
     }
     try:
-        sheets.append_failure(entry)
+        await asyncio.to_thread(sheets.append_failure, entry)
     except Exception as e:
         print(f"[sheets] append_failure failed: {type(e).__name__}")
         raise HTTPException(503, "feedback_unavailable") from e
@@ -1019,7 +1143,7 @@ def _verify_job_owner(job_id: str, session_id: str | None) -> dict:
         return job
 
 
-@app.get("/api/progress/{job_id}")
+@app.get("/api/progress/{job_id}", dependencies=[Depends(rate_limit("progress", 60))])
 async def progress_stream(job_id: str, session: str | None = None):
     job = _verify_job_owner(job_id, session)
     queue = job["queue"]
@@ -1046,7 +1170,7 @@ async def progress_stream(job_id: str, session: str | None = None):
     )
 
 
-@app.get("/api/job/{job_id}/status")
+@app.get("/api/job/{job_id}/status", dependencies=[Depends(rate_limit("job_status", 180))])
 async def job_status(job_id: str, session: str | None = None):
     job = _verify_job_owner(job_id, session)
     with _state_lock:
@@ -1058,7 +1182,7 @@ async def job_status(job_id: str, session: str | None = None):
         return {"status": "done" if _terminal(job) else "running", **_job_details(job)}
 
 
-@app.get("/api/download/{job_id}")
+@app.get("/api/download/{job_id}", dependencies=[Depends(rate_limit("download", 60))])
 async def download(job_id: str, session: str | None = None, file: str | None = None):
     job = _verify_job_owner(job_id, session)
     media_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -1133,7 +1257,7 @@ def _widget_state(*, report_tool: str | None = None, stairs: int | None = None,
         return {**state, "usage_counts": counts, "usage_count": sum(counts.values())}
 
 
-@app.get("/api/widget")
+@app.get("/api/widget", dependencies=[Depends(rate_limit("widget", 90))])
 def get_widget():
     return _widget_state()
 
@@ -1143,24 +1267,24 @@ class StairsBody(BaseModel):
     secret: str = ""
 
 
-@app.post("/api/widget/stairs")
+@app.post("/api/widget/stairs", dependencies=[Depends(rate_limit("stairs", 10))])
 def update_stairs(body: StairsBody):
     expected = os.environ.get("WIDGET_SECRET")
     if not expected:
         # Never allow a default — if the server hasn't set WIDGET_SECRET,
         # reject the write instead of falling back to a guessable string.
         raise HTTPException(503, "위젯 설정이 초기화되지 않았습니다.")
-    if body.secret != expected:
+    if not hmac.compare_digest(body.secret.encode(), expected.encode()):
         raise HTTPException(403, "비밀번호가 틀렸습니다.")
     return _widget_state(stairs=body.count)
 
 
-@app.post("/api/widget/button")
+@app.post("/api/widget/button", dependencies=[Depends(rate_limit("button", 20))])
 def press_button():
     return {"button_count": _widget_state(increment="button_count")["button_count"]}
 
 
-@app.post("/api/widget/view")
+@app.post("/api/widget/view", dependencies=[Depends(rate_limit("view", 40))])
 def record_view():
     return _widget_state(increment="view_count")
 

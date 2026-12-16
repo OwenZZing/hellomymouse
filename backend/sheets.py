@@ -1,7 +1,9 @@
 """Google Sheets helper for persistent reviews & widget data."""
 from __future__ import annotations
+import hashlib
 import json
 import os
+import re
 import gspread
 from google.oauth2.service_account import Credentials
 
@@ -131,13 +133,52 @@ def _report_counts(rows: list[list[str]]) -> dict[str, int]:
 # ── Failures (analyzer failure feedback) ─────────────────────
 
 
+_CONTACT_TTL = 30 * 86400
+
+
+def _expiring_contact(contact: str, expires: int) -> str:
+    digest = hashlib.sha256(f"{expires}:{contact}".encode()).hexdigest()[:16]
+    return f"{contact} [hmm-exp:{expires}:{digest}]"
+
+
 def append_failure(entry: dict):
     """Append a failure feedback entry. Auto-creates header row if missing."""
     ws = _sheet("Failures")
-    if not ws.row_values(1):
-        ws.append_row(_FAILURE_HEADERS)
-    row = [entry.get(h, "") for h in _FAILURE_HEADERS]
-    ws.append_row(row)
+    headers = ws.row_values(1)
+    if entry.get("contact"):
+        if headers.count("contact") != 1:
+            raise ValueError("invalid_contact_column")
+        contact = " ".join(entry["contact"].split())
+        entry = {**entry, "contact": _expiring_contact(contact, int(entry["created"]) + _CONTACT_TTL)}
+    if not all(h in headers for h in _FAILURE_HEADERS):
+        if entry.get("contact") and headers.index("contact") != _FAILURE_HEADERS.index("contact"):
+            raise ValueError("invalid_contact_column")
+        headers = _FAILURE_HEADERS
+    ws.append_row([entry.get(h, "") for h in headers])
+
+
+def clear_expired_contacts(now: float):
+    ws = _sheet("Failures")
+    headers = ws.row_values(1)
+    if headers.count("contact") != 1:
+        return
+    column = headers.index("contact")
+    requests = []
+    for index, cell in enumerate(ws.col_values(column + 1)[1:], 1):
+        match = re.fullmatch(r"(.+) \[hmm-exp:([0-9]{10}):[0-9a-f]{16}\]", str(cell))
+        if not match:
+            continue
+        expires = int(match[2])
+        if expires > now or _expiring_contact(match[1], expires) != cell:
+            continue
+        requests.append({"findReplace": {
+            "range": {"sheetId": ws.id, "startRowIndex": index, "endRowIndex": index + 1,
+                      "startColumnIndex": column, "endColumnIndex": column + 1},
+            "find": cell, "replacement": "", "matchEntireCell": True,
+            "matchCase": True, "includeFormulas": False, "searchByRegex": False,
+        }})
+    if requests and ws.row_values(1) == headers:
+        ws.spreadsheet.batch_update({"requests": requests})
 
 
 def get_widget() -> dict:

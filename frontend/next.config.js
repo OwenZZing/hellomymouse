@@ -1,3 +1,5 @@
+const { contentSecurityPolicy } = require("./security.cjs");
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   turbopack: { root: __dirname },
@@ -28,11 +30,16 @@ const nextConfig = {
       {
         source: "/:path*",
         headers: [
+          { key: "Content-Security-Policy", value: contentSecurityPolicy() },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-Frame-Options", value: "SAMEORIGIN" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "Permissions-Policy", value: "geolocation=(), microphone=(), camera=()" },
         ],
+      },
+      {
+        source: "/(surgery-trainer|tools/figurelab)/:path*",
+        headers: [{ key: "Content-Security-Policy", value: contentSecurityPolicy("", true) }],
       },
     ];
   },

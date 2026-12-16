@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import catalog from "./models.json";
 import ReviewSky from "./ReviewSky";
 import { reviewsForTool, useReviews } from "./Reviews";
@@ -9,33 +9,8 @@ import { FailureNotice, WarningList, httpError, reasonCode, type JobStatus, type
 import HandbookFiles, { downloadParams, retryPlan, type DownloadTarget } from "./HandbookFiles";
 import PriceGuide from "./PriceGuide";
 import { starterKitIntro } from "./starterKitIntro";
-
-function readSaved<T extends { createdAt: number }>(key: string): T | null {
-  try {
-    const raw = localStorage.getItem(key);
-    if (raw) {
-      const { studyJobId, independent, ...saved } = JSON.parse(raw);
-      if (!Number.isFinite(saved.createdAt) || Date.now() - saved.createdAt >= 24 * 3600 * 1000) {
-        localStorage.removeItem(key);
-        return null;
-      }
-      const unfinished = saved.step === "study" || (studyJobId && studyJobId === saved.jobId);
-      if (unfinished) {
-        if (key === TOOL_CONFIG.handbook.pendingKey) {
-          localStorage.removeItem(key);
-          return null;
-        }
-        saved.step = "configure";
-        saved.jobId = "";
-      }
-      if (unfinished || studyJobId !== undefined || independent !== undefined) {
-        localStorage.setItem(key, JSON.stringify(saved));
-      }
-      return saved as T;
-    }
-  } catch {}
-  return null;
-}
+import { ChoiceGroup, GettingStarted, PrivacyLink, ReviewRating, UploadPrivacy } from "./ToolGuide";
+import { deleteSession, readRecovery, recoveryEnabled, removeRecovery, saveRecovery, setRecoveryEnabled } from "./toolSession";
 
 // ── Types ─────────────────────────────────────────────────────
 
@@ -61,6 +36,27 @@ type Tool = keyof typeof TOOL_CONFIG;
 export function matchesTool(tool: Tool, status: JobStatus) {
   if (status.tool && status.tool !== tool) return false;
   return !status.files?.some(file => (file.id === "hypotheses") !== (tool === "hypotheses"));
+}
+
+export function navigationGuard(remember: boolean, hasWork: boolean, locale: Locale) {
+  if (remember || !hasWork) return;
+  let confirmed = false;
+  return {
+    onNavigate(event: { preventDefault: () => void }) {
+      confirmed = window.confirm(locale === "ko"
+        ? "복구 정보 저장이 꺼져 있어요. 이 페이지를 떠나면 선택한 파일이나 진행 중인 작업을 이어갈 수 없습니다. 이동할까요?"
+        : "Recovery is off. If you leave this page, you’ll lose access to your selected files or current work. Leave anyway?");
+      if (!confirmed) event.preventDefault();
+    },
+    beforeUnload(event: BeforeUnloadEvent) {
+      if (confirmed) {
+        confirmed = false;
+        return;
+      }
+      event.preventDefault();
+      event.returnValue = true;
+    },
+  };
 }
 
 interface Project {
@@ -157,6 +153,23 @@ const PROVIDER_GUIDES: Record<Provider, { url: string; ko: string; en: string }>
 };
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
+
+export async function submitIssue(report: {
+  job_id: string; provider: Provider; model: string; paper_count: number;
+  stage: string; error: string; user_comment: string; contact: string;
+}) {
+  try {
+    const response = await fetch(`${API_URL}/api/failure-feedback`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(report),
+      signal: AbortSignal.timeout?.(15000),
+    });
+    if (response.ok && (await response.json()).ok === true) return "sent";
+  } catch {}
+  return "failed";
+}
+
 const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50 MB per file
 const MAX_TOTAL_SIZE = 500 * 1024 * 1024; // 500 MB total
 const MAX_FILE_COUNT = 20;
@@ -172,10 +185,10 @@ const COPY = {
     steps: ["API 설정", "PDF 업로드", "프로젝트 파악", "분석 설정", "분석 중", "완료"],
     geminiWarning: "논문마다 API를 호출합니다. 여러 편을 분석할 때는 Google AI Studio에서 분당·일일 요청 한도를 먼저 확인하세요.",
     apiKeyLabel: "API 키",
-    apiKeyNote: "API 키는 서버에 저장되지 않습니다.",
+    apiKeyNote: "확인과 분석을 위해 서버가 선택한 AI 제공사에 키를 전달합니다. 키는 저장하지 않으며 실패 시 모델·단계·오류 유형 등을 자동 기록합니다.",
     modelLabel: "모델",
     providerLabel: "AI 제공자",
-    nextBtn: "다음 →",
+    nextBtn: "API 키 확인 후 계속 →",
     labFilesLabel: "연구실 논문 PDF (필수, 1~20편)",
     refFilesLabel: "외부 추천 논문 PDF (선택, 최대 20편) · 교수님이 추천한 외부 논문은 연구실 장비와 기술 집계에서 제외합니다.",
     dropHint: "PDF 파일을 여기로 끌어오거나 클릭해서 선택하세요.",
@@ -211,11 +224,12 @@ const COPY = {
     resumeWait: "이전 분석의 진행 상황을 확인하고 있습니다.",
     downloadBtn: "이전 Word 문서 받기",
     restartBtn: "처음부터 다시",
+    restartNote: "다시 시작하면 이 작업을 다시 열 수 없습니다. 서버 자료도 바로 지우려면 아래의 ‘내 자료와 API 키 지우기’를 먼저 선택하세요.",
     disclaimer: "업로드한 논문을 이해하기 위한 AI 참고 자료입니다. 중요한 내용은 원문에서 확인하세요.",
     langSwitch: "English",
     langSwitchHref: "/en/tools/hypothesis-maker",
     reviewLabel: "리뷰 남기기 (선택)",
-    reviewDesc: "리뷰는 이 도구의 페이지에 공개됩니다. 이름이나 별명을 적으면 이 페이지 배경에도 표시됩니다. 익명으로 남기려면 이름을 비워 두세요.",
+    reviewDesc: "남긴 내용과 평점, 사용한 AI 제공사와 모델은 공개됩니다. 이름을 적으면 이 페이지 배경에도 표시돼요. 익명으로 남기려면 이름을 비우고 본인을 알아볼 수 있는 정보는 적지 마세요.",
     reviewNameLabel: "공개 이름 또는 별명 (선택)",
     reviewNamePlaceholder: "예: 김철수",
     reviewFieldLabel: "연구 분야",
@@ -231,12 +245,15 @@ const COPY = {
     reviewNoReviews: "아직 리뷰가 없습니다.",
     reviewModelLabel: "분석 모델",
     failureTitle: "문제 보고하기",
-    failureDesc: "어떤 상황에서 멈췄는지 알려 주세요. API 키나 논문 내용은 적지 마세요.",
+    failureDesc: "API 키와 논문 내용은 적지 마세요. 선택 입력한 답변용 연락처는 30일 후 삭제합니다.",
     failureCommentLabel: "무슨 일이 있었나요?",
     failureCommentPlaceholder: "Claude Opus로 논문 12편을 분석했는데 두 번 연속 JSON 오류가 났어요.",
     failureContactLabel: "답변을 받을 연락처 (선택)",
     failureContactPlaceholder: "이메일 주소 또는 Threads 아이디",
     failureSubmitBtn: "문제 보고하기",
+    failureSending: "보내는 중…",
+    failureRetry: "신고 다시 보내기",
+    failureError: "신고 접수를 확인하지 못했습니다. 입력한 내용은 그대로 있으니 연결을 확인한 뒤 다시 보내세요.",
     failureSubmitted: "감사합니다! 접수되었습니다.",
   },
   en: {
@@ -247,10 +264,10 @@ const COPY = {
     steps: ["API Setup", "Upload PDFs", "Scan Projects", "Configure", "Analyzing", "Done"],
     geminiWarning: "Analysis makes a separate API call for each paper. Check your per-minute and daily request limits in Google AI Studio before starting a large batch.",
     apiKeyLabel: "API Key",
-    apiKeyNote: "Your API key is never stored on the server.",
+    apiKeyNote: "Our server forwards your key to your AI provider for verification and analysis. We don’t save your key. We log failures automatically, including the model, step and error type.",
     modelLabel: "Model",
     providerLabel: "AI Provider",
-    nextBtn: "Next →",
+    nextBtn: "Verify API key and continue →",
     labFilesLabel: "Lab papers (required, 1–20 PDFs)",
     refFilesLabel: "External reading (optional, up to 20 PDFs) · Outside papers recommended by your advisor are excluded from the lab’s equipment and technique counts.",
     dropHint: "Drag & drop PDF files here or click to select",
@@ -286,11 +303,12 @@ const COPY = {
     resumeWait: "Checking the status of your previous analysis.",
     downloadBtn: "Download previous Word file",
     restartBtn: "Start over",
+    restartNote: "Starting over removes access to this session. To delete the server files right away, choose “Delete my data and clear API key” below first.",
     disclaimer: "This AI-generated reading aid is based on the uploaded papers. Check important points against the source.",
     langSwitch: "한국어",
     langSwitchHref: "/tools/hypothesis-maker",
     reviewLabel: "Leave a review — optional",
-    reviewDesc: "Reviews are public on this tool’s page. Your name or nickname also appears in its background. Leave it blank to stay anonymous.",
+    reviewDesc: "Your review, rating, provider and model will be public. Names also appear in this page’s background. For anonymity, leave the name blank and omit identifying details.",
     reviewNameLabel: "Public name or nickname (optional)",
     reviewNamePlaceholder: "e.g. Jane Smith",
     reviewFieldLabel: "Research field",
@@ -306,12 +324,15 @@ const COPY = {
     reviewNoReviews: "No reviews yet.",
     reviewModelLabel: "Model used",
     failureTitle: "Report a problem",
-    failureDesc: "Tell us what happened. Please leave out API keys and paper contents.",
+    failureDesc: "Omit API keys and paper content. Optional contact details for a reply are deleted after 30 days.",
     failureCommentLabel: "What happened?",
     failureCommentPlaceholder: "I analyzed 12 papers with Claude Opus and got a JSON error twice in a row.",
     failureContactLabel: "Contact (optional) — in case I need to follow up",
     failureContactPlaceholder: "Email or Threads handle (leave blank if you prefer)",
     failureSubmitBtn: "Report issue",
+    failureSending: "Sending…",
+    failureRetry: "Resend report",
+    failureError: "We couldn’t confirm receipt. Your message is still here. Check your connection and try again.",
     failureSubmitted: "Thanks! Report received.",
   },
 };
@@ -376,13 +397,13 @@ function StepBar({ current, locale }: { current: Step; locale: Locale }) {
               i < idx
                 ? "bg-violet-500/20 text-violet-300"
                 : i === idx
-                ? "bg-violet-500 text-white"
-                : "bg-zinc-800 text-zinc-500"
+                ? "bg-violet-700 text-white"
+                : "bg-zinc-800 text-zinc-400"
             }`}
           >
             <span
               className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] ${
-                i < idx ? "bg-violet-400 text-white" : i === idx ? "bg-white/20" : "bg-zinc-700"
+                i < idx ? "bg-violet-300 text-zinc-950" : i === idx ? "bg-white/20" : "bg-zinc-700"
               }`}
             >
               {i < idx ? "✓" : i + 1}
@@ -444,23 +465,15 @@ function DropZone({
     <div>
       <p className="text-sm text-zinc-400 mb-2">{label}</p>
       <div
-        className={`border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-all ${
+        className={`border-2 border-dashed rounded-xl relative p-6 text-center focus-within:border-violet-400 transition-all ${
           dragging ? "border-violet-400 bg-violet-500/5" : "border-zinc-700 hover:border-zinc-500"
         }`}
         onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
         onDragLeave={() => setDragging(false)}
         onDrop={handleDrop}
-        tabIndex={0}
-        role="button"
-        aria-label={label}
-        onKeyDown={e => {
-          if (e.currentTarget === e.target && (e.key === "Enter" || e.key === " ")) {
-            e.preventDefault();
-            inputRef.current?.click();
-          }
-        }}
-        onClick={() => inputRef.current?.click()}
       >
+        <button type="button" aria-label={label} onClick={() => inputRef.current?.click()}
+          className="absolute inset-0 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-violet-300" />
         <input
           ref={inputRef}
           type="file"
@@ -475,18 +488,18 @@ function DropZone({
         />
         {files.length === 0 ? (
           <div>
-            <p className="text-zinc-500 text-sm">{c.dropHint}</p>
-            <p className="text-zinc-600 text-xs mt-1">{c.dropMulti}</p>
+            <p className="text-zinc-400 text-sm">{c.dropHint}</p>
+            <p className="text-zinc-400 text-xs mt-1">{c.dropMulti}</p>
           </div>
         ) : (
           <div className="text-left space-y-1">
             {files.map((f, i) => (
               <div key={i} className="flex items-center justify-between text-sm">
-                <span className="text-zinc-300 truncate max-w-xs">{f.name}</span>
+                <span className="min-w-0 truncate text-zinc-300">{f.name}</span>
                 <button
                   aria-label={(locale === "ko" ? "제거 " : "Remove ") + f.name}
-                  className="text-zinc-400 hover:text-red-400 ml-2 transition-colors"
-                  onClick={(e) => { e.stopPropagation(); onChange(files.filter((_, j) => j !== i)); }}
+                  className="relative ml-2 size-8 shrink-0 rounded text-zinc-300 transition-colors hover:text-red-400"
+                  onClick={() => onChange(files.filter((_, j) => j !== i))}
                 >
                   ✕
                 </button>
@@ -544,8 +557,13 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
   const [returnStep, setReturnStep] = useState<"scan" | "configure" | null>(null);
   const [failureComment, setFailureComment] = useState("");
   const [failureContact, setFailureContact] = useState("");
-  const [failureSubmitted, setFailureSubmitted] = useState(false);
+  const [feedback, setFeedback] = useState<"idle" | "sending" | "failed" | "sent">("idle");
+  const sendingFeedback = feedback === "sending";
   const stopWatching = useRef<(() => void) | null>(null);
+  const [remember, setRemember] = useState(true);
+  const [storageWarning, setStorageWarning] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deletion, setDeletion] = useState<"deleted" | "local" | "busy" | "failed" | null>(null);
   const waiting = error === "still_running" || error === "status_unknown";
   const plan = retryPlan(result);
   const needsKey = plan?.needsKey;
@@ -553,6 +571,14 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
   const canRetry = !!plan && !loading && !waiting && !["cache_missing", "job_missing", "session_expired"].includes(error);
   const paperCount = labFileCount || labFiles.length;
   const referenceCount = refFileCount || refFiles.length;
+  const hasWork = Boolean(sessionId || labFiles.length || refFiles.length);
+  const guard = useMemo(() => navigationGuard(remember, hasWork, locale), [remember, hasWork, locale]);
+
+  useEffect(() => {
+    if (!guard) return;
+    window.addEventListener("beforeunload", guard.beforeUnload);
+    return () => window.removeEventListener("beforeunload", guard.beforeUnload);
+  }, [guard]);
 
   useEffect(() => {
     if (error || downloadError) document.querySelector('main section[role="alert"]')?.scrollIntoView({ block: "center" });
@@ -561,24 +587,15 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
   const formatFetchError = (e: unknown) =>
     e instanceof TypeError ? "connection_lost" : reasonCode(e instanceof Error ? e.message : e);
 
-  const reportFailure = async (stage: string, errorText: string, id = jobId, job?: PendingJob) => {
+  const reportFailure = (stage: string, errorText: string, id = jobId, job?: PendingJob) => {
     setFailureStage(stage);
-    try {
-      await fetch(`${API_URL}/api/failure-feedback`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          job_id: id,
-          provider: job?.provider ?? provider,
-          model: job?.model ?? model,
-          paper_count: job?.paperCount ?? paperCount,
-          stage,
-          error: errorText,
-          user_comment: "[auto]",
-          contact: "",
-        }),
-      });
-    } catch {}
+    return submitIssue({
+      job_id: id,
+      provider: job?.provider ?? provider,
+      model: job?.model ?? model,
+      paper_count: job?.paperCount ?? paperCount,
+      stage, error: errorText, user_comment: "[auto]", contact: "",
+    });
   };
 
   const post = async (path: string, body: unknown) => {
@@ -662,14 +679,13 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
   };
 
   const savePendingJob = (job: PendingJob) => {
-    try { localStorage.setItem(PENDING_JOB_KEY, JSON.stringify(job)); } catch {}
+    if (remember && !saveRecovery(PENDING_JOB_KEY, job, FLOW_STATE_KEY)) setStorageWarning(true);
   };
 
-  const clearPendingJob = () => {
-    try { localStorage.removeItem(PENDING_JOB_KEY); } catch {}
-  };
+  const clearPendingJob = () => removeRecovery(PENDING_JOB_KEY, sessionId);
 
-  const saveFlowState = (next: Partial<SavedFlowState> = {}) => {
+  const saveFlowState = (next: Partial<SavedFlowState> = {}, enabled = remember) => {
+    if (!enabled) return;
     const flow: SavedFlowState = {
       step,
       sessionId,
@@ -689,11 +705,15 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
       createdAt: Date.now(),
       ...next,
     };
-    try { localStorage.setItem(FLOW_STATE_KEY, JSON.stringify(flow)); } catch {}
+    if (!saveRecovery(FLOW_STATE_KEY, flow)) setStorageWarning(true);
   };
 
-  const clearFlowState = () => {
-    try { localStorage.removeItem(FLOW_STATE_KEY); } catch {}
+  const clearFlowState = () => removeRecovery(FLOW_STATE_KEY, sessionId);
+
+  const changeRemember = (checked: boolean) => {
+    setRemember(checked);
+    setStorageWarning(!setRecoveryEnabled(FLOW_STATE_KEY, PENDING_JOB_KEY, checked));
+    if (checked && returnStep) saveFlowState({ step: returnStep }, true);
   };
 
   const expireSavedSession = () => {
@@ -717,11 +737,8 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
     setError("session_expired");
   };
 
-  const checkSessionAlive = async (id: string) => {
-    const res = await fetch(`${API_URL}/api/session/${encodeURIComponent(id)}/status`);
-    if (!res.ok) throw new Error(`${res.status}`);
-    const data = await res.json();
-    return Boolean(data.exists);
+  const restoreSession = async (id: string): Promise<{exists: boolean; projects?: Project[]; warnings?: AnalysisWarning[]}> => {
+    return post("/api/session/restore", { session_id: id });
   };
 
   const handleDownload = async (file?: DownloadTarget) => {
@@ -779,7 +796,7 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
       stopWatching.current?.();
       update(status);
       setLoading(false);
-      const pending = readSaved<PendingJob>(PENDING_JOB_KEY)?.jobId === id;
+      const pending = remember && readRecovery<PendingJob>(PENDING_JOB_KEY, true)?.jobId === id;
       if (pending) clearPendingJob();
       if (status.status === "error") {
         const reason = reasonCode(status.error);
@@ -797,7 +814,7 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
       setError("");
       const issue = retryPlan(status)?.issue;
       if (issue && (!resume || pending)) void reportFailure(issue.stage, issue.reason, id, job);
-      const saved = readSaved<SavedFlowState>(FLOW_STATE_KEY);
+      const saved = readRecovery<SavedFlowState>(FLOW_STATE_KEY);
       saveFlowState({
         ...(saved?.jobId === id ? saved : {}), step: "done", jobId: id, sessionId: owner,
         provider: job.provider, model: job.model, labFileCount: job.paperCount, createdAt: Date.now(),
@@ -890,8 +907,16 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
 
   useEffect(() => {
     let active = true;
-    const pending = readSaved<PendingJob>(PENDING_JOB_KEY);
-    const saved = readSaved<SavedFlowState>(FLOW_STATE_KEY);
+    try {
+      if (!recoveryEnabled(FLOW_STATE_KEY)) {
+        setRemember(false);
+        return;
+      }
+    } catch {
+      setStorageWarning(true);
+    }
+    const pending = readRecovery<PendingJob>(PENDING_JOB_KEY, true);
+    const saved = readRecovery<SavedFlowState>(FLOW_STATE_KEY);
     const job = pending || (saved?.jobId && (saved.step === "analyze" || saved.step === "done")
       ? { ...saved, paperCount: saved.labFileCount } : null);
     if (saved && (!job || saved.sessionId === job.sessionId)) {
@@ -917,10 +942,14 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
       watchJob(job, true);
     } else if (saved?.sessionId) {
       setLoading(true);
-      void checkSessionAlive(saved.sessionId).then((alive) => {
+      void restoreSession(saved.sessionId).then((restored) => {
         if (!active) return;
-        if (!alive) expireSavedSession();
-        else setReturnStep(saved.step === "scan" ? "scan" : "configure");
+        if (!restored.exists) expireSavedSession();
+        else {
+          if (restored.projects) setProjects(restored.projects);
+          if (restored.warnings) setScanWarnings(restored.warnings);
+          setReturnStep(saved.step === "scan" ? "scan" : "configure");
+        }
       }).catch(() => {
         if (!active) return;
         setFailureStage("session");
@@ -940,7 +969,7 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
     setDownloadError("");
     setResult({});
     setLoading(true);
-    setFailureSubmitted(false);
+    setFeedback("idle");
     try {
       const data = await post(config.endpoint, {
         session_id: sessionId,
@@ -1010,7 +1039,7 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
     setLoading(true);
     setError("");
     setDownloadError("");
-    setFailureSubmitted(false);
+    setFeedback("idle");
     const job = { jobId, sessionId, provider, model, paperCount, locale, createdAt: Date.now() };
     try {
       await post(`/api/job/${encodeURIComponent(jobId)}/retry`, {
@@ -1042,7 +1071,7 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
     setResult({});
     setDownloadError("");
     setJobId("");
-    setFailureSubmitted(false);
+    setFeedback("idle");
     const next = step === "scan" ? "scan" : "configure";
     saveFlowState({ step: next, jobId: "" });
     setReturnStep(next);
@@ -1050,36 +1079,28 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
   };
 
   const handleSubmitFailure = async () => {
-    try {
-      const response = await fetch(`${API_URL}/api/failure-feedback`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          job_id: jobId,
-          provider,
-          model,
-          paper_count: paperCount,
-          stage: error ? failureStage : partialFailure?.stage || "download",
-          error: error || partialFailure?.reason || downloadError,
-          user_comment: failureComment,
-          contact: failureContact,
-        }),
-      });
-      setFailureSubmitted(response.ok);
-    } catch {
-      // Silent fail — feedback is best-effort. User can retry if needed.
-    }
+    if (!failureComment.trim() || sendingFeedback) return;
+    setFeedback("sending");
+    setFeedback(await submitIssue({
+      job_id: jobId, provider, model, paper_count: paperCount,
+      stage: error ? failureStage : partialFailure?.stage || "download",
+      error: error || partialFailure?.reason || downloadError,
+      user_comment: failureComment, contact: failureContact,
+    }));
   };
 
   const handleReset = () => {
     stopWatching.current?.();
-    clearPendingJob();
+    setApiKey("");
+    setDeletion(null);
+    const pendingCleared = clearPendingJob();
+    const flowCleared = clearFlowState();
+    setStorageWarning(!pendingCleared || !flowCleared);
     setWarnings([]);
     setScanWarnings([]);
     setReturnStep(null);
     setReviewError(false);
     setLoading(false);
-    clearFlowState();
     setStep("setup");
     setLabFiles([]); setRefFiles([]); setSessionId(""); setProjects([]);
     setLabFileCount(0); setRefFileCount(0);
@@ -1088,24 +1109,52 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
     setResult({}); setDownloadError(""); setProgressMsg(""); setError("");
     setFailureStage("analyze");
     setReviewName(""); setReviewField(""); setReviewPosition(""); setReviewStars(0); setReviewComment(""); setReviewSubmitted(false);
-    setFailureComment(""); setFailureContact(""); setFailureSubmitted(false);
+    setFailureComment(""); setFailureContact(""); setFeedback("idle");
+  };
+
+  const hasData = Boolean(apiKey || hasWork);
+  const restart = (
+    <div className="space-y-2">
+      {sessionId && <p id="restart-note" className="text-xs leading-relaxed text-zinc-400">{c.restartNote}</p>}
+      <button onClick={handleReset} disabled={loading || reviewSaving || sendingFeedback}
+        aria-describedby={sessionId ? "restart-note" : undefined}
+        className="w-full rounded-xl border border-zinc-700 py-3 text-sm text-zinc-300 hover:border-zinc-400">
+        {c.restartBtn}
+      </button>
+    </div>
+  );
+  const erase = async (localOnly = false) => {
+    const ko = locale === "ko";
+    const prompt = localOnly
+      ? (ko ? "서버 자료는 남고 이 기기에서 작업을 복구할 수 없게 됩니다. 기기에서만 지울까요?"
+        : "The server copy will remain, and you won’t be able to resume this work. Clear this device only?")
+      : (ko ? `${config.title}의 현재 작업을 지울까요? 서버의 PDF·분석 결과, 이 기기의 복구 기록과 현재 탭의 API 키를 지웁니다. 다운로드한 파일, 제출한 리뷰·신고, 제공사에서 발급한 키는 그대로 남습니다.`
+        : `Delete this ${config.title} session? This removes PDFs and results from our server, recovery data on this device and the API key from this tab. Downloads, submitted reviews and issue reports remain. Your provider key won’t be revoked.`);
+    if (!window.confirm(prompt)) return;
+    setDeleting(true);
+    const outcome = localOnly ? "local" : await deleteSession(API_URL, sessionId);
+    if (outcome === "local" || outcome === "deleted") handleReset();
+    setDeletion(outcome);
+    setDeleting(false);
   };
 
   return (
     <>
       <ReviewSky names={existingReviews.map(r => r.name)} locale={locale} tool={tool} />
-      <main className="max-w-2xl mx-auto px-6 py-16 relative">
+      <main className="max-w-2xl mx-auto px-6 py-16 relative" inert={deleting}>
         {/* Top nav */}
         <div className="flex items-center justify-between mb-10">
           <Link
             href={locale === "ko" ? "/" : "/en"}
-            className="inline-flex items-center gap-2 text-zinc-500 hover:text-zinc-300 text-sm transition-colors"
+            onNavigate={guard?.onNavigate}
+            className="inline-flex items-center gap-2 text-zinc-400 hover:text-zinc-300 text-sm transition-colors"
           >
             {c.backHome}
           </Link>
           <Link
             href={c.langSwitchHref}
-            className="text-xs font-mono text-zinc-600 hover:text-violet-400 transition-colors border border-zinc-800 hover:border-violet-500/40 px-2 py-1 rounded"
+            onNavigate={guard?.onNavigate}
+            className="text-xs font-mono text-zinc-400 hover:text-violet-400 transition-colors border border-zinc-800 hover:border-violet-500/40 px-2 py-1 rounded"
           >
             {c.langSwitch}
           </Link>
@@ -1122,11 +1171,12 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
                 </p>
               )}
               <p className="mt-3 break-keep text-sm leading-relaxed text-zinc-400">{c.kitIntro}</p>
+              <GettingStarted locale={locale} tool={tool} />
             </>
           )}
         </div>
 
-        <StepBar current={step} locale={locale} />
+        {step !== "setup" && <StepBar current={step} locale={locale} />}
 
         {error && (
           <FailureNotice stage={failureStage} reason={error} locale={locale} model={model} />
@@ -1145,7 +1195,7 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
             updating={step === "analyze" && loading} locale={locale} onDownload={handleDownload} />
         )}
         {step === "done" && !result.files && (
-          <button onClick={() => handleDownload()} className="mb-6 w-full rounded-xl bg-violet-600 py-4 font-semibold text-white hover:bg-violet-500">
+          <button onClick={() => handleDownload()} className="mb-6 w-full rounded-xl bg-violet-700 py-4 font-semibold text-white hover:bg-violet-600">
             {c.downloadBtn}
           </button>
         )}
@@ -1163,7 +1213,7 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
                 className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-100" />
             </label>}
             <button onClick={retry} disabled={loading || (!!needsKey && !apiKey.trim())}
-              className="w-full rounded-lg bg-violet-600 py-3 text-sm font-medium text-white hover:bg-violet-500 disabled:opacity-40">
+              className="w-full rounded-lg bg-violet-700 py-3 text-sm font-medium text-white hover:bg-violet-600 disabled:opacity-40">
               {locale === "ko" ? "실패한 항목만 다시 시도" : "Retry failed steps only"}
             </button>
           </div>
@@ -1183,31 +1233,15 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
         {/* ── Step: setup ── */}
         {step === "setup" && (
           <div className="space-y-6">
-            <div>
-              <label className="block text-sm text-zinc-400 mb-3">{c.providerLabel}</label>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {(["claude", "openai", "gemini", "openrouter"] as Provider[]).map((p) => (
-                  <button
-                    key={p}
-                    disabled={loading}
-                    onClick={() => {
-                      if (provider === p) return;
-                      setApiKey("");
-                      setError("");
-                      setProvider(p);
-                      setModel(MODELS[p][0]);
-                    }}
-                    className={`py-2.5 px-3 rounded-lg border text-sm font-medium transition-all ${
-                      provider === p
-                        ? "border-violet-500 bg-violet-500/10 text-violet-300"
-                        : "border-zinc-700 text-zinc-500 hover:border-zinc-500"
-                    }`}
-                  >
-                    {PROVIDER_LABELS[locale][p]}
-                  </button>
-                ))}
-              </div>
-            </div>
+            <ChoiceGroup title={c.providerLabel} name="provider" disabled={loading}
+              choices={["claude", "openai", "gemini", "openrouter"] as const}
+              label={p => PROVIDER_LABELS[locale][p]} selected={provider}
+              onChange={p => {
+                setApiKey("");
+                setError("");
+                setProvider(p);
+                setModel(MODELS[p][0]);
+              }} />
 
             {provider === "gemini" && (
               <div className="p-3 rounded-lg bg-amber-500/5 border border-amber-500/20">
@@ -1234,6 +1268,7 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
               <label htmlFor="api-key" className="block text-sm text-zinc-400 mb-2">{c.apiKeyLabel}</label>
               <input
                 id="api-key"
+                aria-describedby="api-key-note"
                 type="password"
                 autoComplete="off"
                 disabled={loading}
@@ -1245,9 +1280,11 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
                   : provider === "openrouter" ? "sk-or-v1-..."
                   : "AIza..."
                 }
-                className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-4 py-3 text-sm text-zinc-100 placeholder-zinc-600 focus:outline-none focus:border-violet-500 transition-colors font-mono"
+                className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-4 py-3 text-sm text-zinc-100 placeholder-zinc-400 focus:outline-none focus:border-violet-500 transition-colors font-mono"
               />
-              <p className="text-xs text-zinc-600 mt-1">{c.apiKeyNote}</p>
+              <p id="api-key-note" className="mt-2 text-xs leading-relaxed text-zinc-400">{c.apiKeyNote}{" "}
+                <PrivacyLink locale={locale} />
+              </p>
             </div>
 
             <div>
@@ -1262,6 +1299,20 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
               </select>
               <PriceGuide provider={provider} model={model} locale={locale} tool={tool} lab={returnStep ? paperCount : labFiles.length} refs={returnStep ? referenceCount : refFiles.length} />
             </div>
+
+            <label className="flex items-start gap-2 text-sm text-zinc-200">
+              <input type="checkbox" checked={remember} disabled={loading}
+                onChange={e => changeRemember(e.target.checked)}
+                className="mt-0.5 size-4 shrink-0 accent-violet-400" />
+              <span>
+                {locale === "ko" ? "이 기기에 복구 정보 저장" : "Save recovery information on this device"}
+                <span className="mt-1 block text-xs leading-relaxed text-zinc-400">
+                  {locale === "ko"
+                    ? "기기에 세션 ID와 진행 정보를 최대 24시간 저장하고, 입력 초안은 이 탭에만 둡니다. 서버는 마지막 사용 후 분석 전 자료는 6시간, 보고서 작업과 결과는 24시간 동안 보관합니다. 공용 PC에서는 해제하세요. 해제하면 복구 기록이 지워집니다."
+                    : "This device saves session IDs and progress for up to 24 hours. Drafts stay in this tab. Server sessions expire after 6 hours of inactivity before analysis, or 24 hours for report jobs and results. Turn this off on shared computers to clear recovery data."}
+                </span>
+              </span>
+            </label>
 
             <button
               disabled={!apiKey.trim() || loading}
@@ -1280,7 +1331,7 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
                   setLoading(false);
                 }
               }}
-              className="w-full py-3 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-30 disabled:cursor-not-allowed text-white font-medium transition-colors"
+              className="w-full py-3 rounded-lg bg-violet-700 hover:bg-violet-600 disabled:opacity-30 disabled:cursor-not-allowed text-white font-medium transition-colors"
             >
               {loading ? (locale === "ko" ? "API 키 점검 중..." : "Checking API key...") : c.nextBtn}
             </button>
@@ -1293,29 +1344,30 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
                   <div key={i} className="p-3 rounded-lg border border-zinc-800 bg-zinc-900/50">
                     <div className="flex items-center gap-2 mb-1">
                       {r.stars > 0 && (
-                        <span className={`text-sm ${r.stars >= 4 ? "text-amber-400" : "text-zinc-500"}`}>
+                        <span role="img" aria-label={locale === "ko" ? `5점 만점에 ${r.stars}점` : `${r.stars} out of 5 stars`}
+                          className={`text-sm ${r.stars >= 4 ? "text-amber-400" : "text-zinc-400"}`}>
                           {"★".repeat(Math.min(5, r.stars))}{"☆".repeat(Math.max(0, 5 - r.stars))}
                         </span>
                       )}
                       {r.name && (
                         <span className={`text-xs font-medium break-all ${
                           r.position === "박사" || r.position === "Ph.D." ? "text-amber-400"
-                          : r.position === "박사과정" || r.position === "Ph.D. student" ? "text-zinc-300"
-                          : r.position === "석사과정" || r.position === "Master's" ? "text-gray-400"
-                          : "text-gray-600"
+                          : r.position === "박사과정" || r.position === "Ph.D. student" ? "text-zinc-200"
+                          : r.position === "석사과정" || r.position === "Master's" ? "text-gray-300"
+                          : "text-zinc-400"
                         }`}>
                           @{String(r.name).replace(/^@/, "")}
                         </span>
                       )}
                       {(r.position || r.field) && (
-                        <span className="text-xs text-zinc-500">
+                        <span className="text-xs text-zinc-400">
                           {[r.position, r.field].filter(Boolean).join("  ·  ")}
                         </span>
                       )}
                     </div>
                     {r.comment && <p className="text-sm text-zinc-300 break-words">{r.comment}</p>}
                     {(r.provider || r.model) && (
-                      <p className="text-xs text-zinc-600 mt-1">
+                      <p className="text-xs text-zinc-400 mt-1">
                         {c.reviewModelLabel}: {[r.provider, r.model].filter(Boolean).join(" · ")}
                       </p>
                     )}
@@ -1329,6 +1381,7 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
         {/* ── Step: upload ── */}
         {step === "upload" && (
           <div className="space-y-6">
+            <UploadPrivacy locale={locale} />
             <DropZone label={c.labFilesLabel} files={labFiles} otherFiles={refFiles} onChange={setLabFiles} locale={locale} />
             <DropZone label={c.refFilesLabel} files={refFiles} otherFiles={labFiles} onChange={setRefFiles} locale={locale} />
             {labFiles.length > 0 && <PriceGuide provider={provider} model={model} locale={locale} tool={tool} lab={labFiles.length} refs={refFiles.length} />}
@@ -1344,7 +1397,7 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
               <button
                 disabled={labFiles.length === 0 || loading}
                 onClick={handleUpload}
-                className="flex-1 py-3 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-30 disabled:cursor-not-allowed text-white font-medium transition-colors"
+                className="flex-1 py-3 rounded-lg bg-violet-700 hover:bg-violet-600 disabled:opacity-30 disabled:cursor-not-allowed text-white font-medium transition-colors"
               >
                 {loading ? c.uploadingBtn : c.uploadBtn(labFiles.length + refFiles.length)}
               </button>
@@ -1375,7 +1428,7 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
               <button
                 disabled={loading}
                 onClick={handleScan}
-                className="flex-1 py-3 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-30 text-white font-medium transition-colors"
+                className="flex-1 py-3 rounded-lg bg-violet-700 hover:bg-violet-600 disabled:opacity-30 text-white font-medium transition-colors"
               >
                 {loading ? c.scanningBtn : c.scanBtn}
               </button>
@@ -1395,8 +1448,8 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
               </select>
             </label>
             {projects.length > 0 && (
-              <div>
-                <label className="block text-sm text-zinc-400 mb-3">{c.projectsLabel}</label>
+              <fieldset>
+                <legend className="block text-sm text-zinc-300 mb-3">{c.projectsLabel}</legend>
                 <div className="space-y-2">
                   <label className="flex items-start gap-3 p-3 rounded-lg border border-zinc-700 cursor-pointer hover:border-zinc-500 transition-colors">
                     <input
@@ -1410,7 +1463,7 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
                     />
                     <div>
                       <p className="text-sm text-zinc-300 font-medium">{c.noProjectOption}</p>
-                      <p className="text-xs text-zinc-600">{c.noProjectDesc}</p>
+                      <p className="text-xs text-zinc-400">{c.noProjectDesc}</p>
                     </div>
                   </label>
                   {projects.map((p) => (
@@ -1433,12 +1486,12 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
                       />
                       <div>
                         <p className="text-sm text-zinc-200 font-medium">{p.name}</p>
-                        <p className="text-xs text-zinc-500 mt-0.5">{p.description}</p>
+                        <p className="text-xs text-zinc-400 mt-0.5">{p.description}</p>
                       </div>
                     </label>
                   ))}
                 </div>
-              </div>
+              </fieldset>
             )}
             <label className="block text-sm text-zinc-300">
               {c.ownProject}
@@ -1446,26 +1499,9 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
                 onChange={e => setAssignedProject(e.target.value)}
                 className="mt-2 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-3 text-sm text-zinc-100 focus:border-violet-500 focus:outline-none" />
             </label>
-            <div>
-              <label className="block text-sm text-zinc-400 mb-2">{c.bgLevelLabel}</label>
-              <div className="grid gap-2 sm:grid-cols-3">
-                {(["beginner", "intermediate", "advanced"] as const).map((lvl, i) => (
-                  <button
-                    key={lvl}
-                    onClick={() => setBgLevel(lvl)}
-                    aria-pressed={bgLevel === lvl}
-                    disabled={loading}
-                    className={`py-2.5 px-2 rounded-lg border text-xs font-medium transition-all ${
-                      bgLevel === lvl
-                        ? "border-violet-500 bg-violet-500/10 text-violet-300"
-                        : "border-zinc-700 text-zinc-500 hover:border-zinc-500"
-                    }`}
-                  >
-                    {c.bgLevelOptions[i]}
-                  </button>
-                ))}
-              </div>
-            </div>
+            <ChoiceGroup title={c.bgLevelLabel} name="level" disabled={loading}
+              choices={["beginner", "intermediate", "advanced"] as const}
+              label={(_, i) => c.bgLevelOptions[i]} selected={bgLevel} onChange={setBgLevel} />
             <details className="rounded-xl border border-zinc-700 p-4">
               <summary className="cursor-pointer text-sm font-medium text-zinc-200">{c.profileTitle}</summary>
               <p className="my-3 text-xs leading-relaxed text-zinc-400">{c.profileNote}</p>
@@ -1486,7 +1522,7 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
                   disabled={loading}
                   maxLength={500}
                   rows={3}
-                  className="mt-2 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-3 text-sm text-zinc-100 placeholder-zinc-500 focus:border-violet-500 focus:outline-none"
+                  className="mt-2 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-3 text-sm text-zinc-100 placeholder-zinc-400 focus:border-violet-500 focus:outline-none"
                 />
               </label>
             </details>
@@ -1507,7 +1543,7 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
               <button
                 disabled={loading}
                 onClick={handleAnalyze}
-                className="flex-1 py-3 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-white font-medium transition-colors"
+                className="flex-1 py-3 rounded-lg bg-violet-700 hover:bg-violet-600 disabled:opacity-40 text-white font-medium transition-colors"
               >
                 {c.analyzeBtn}
               </button>
@@ -1520,18 +1556,16 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
             {waiting ? (
               <button
                 onClick={() => watchJob({ jobId, sessionId, provider, model, paperCount, locale, createdAt: Date.now() }, true)}
-                className="w-full py-3 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-sm"
+                className="w-full py-3 rounded-lg bg-violet-700 hover:bg-violet-700 text-white text-sm"
               >
                 {locale === "ko" ? "기존 작업 상태 확인" : "Check this job again"}
               </button>
             ) : !["job_missing", "report_missing", "session_expired", "cache_missing", "pdf_unreadable"].includes(error) && (
-              <button onClick={returnToSettings} className="w-full py-3 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-sm">
+              <button onClick={returnToSettings} className="w-full py-3 rounded-lg bg-violet-700 hover:bg-violet-700 text-white text-sm">
                 {locale === "ko" ? "API와 분석 설정 다시 확인" : "Review API and analysis settings"}
               </button>
             )}
-            <button onClick={handleReset} className="w-full rounded-lg border border-zinc-700 py-2.5 text-sm text-zinc-300 hover:border-zinc-400">
-              {c.restartBtn}
-            </button>
+            {restart}
           </div>
         )}
 
@@ -1539,36 +1573,39 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
           <details open={step === "analyze"} className="mb-6 space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
             <summary className="cursor-pointer text-sm font-medium text-amber-300">{c.failureTitle}</summary>
             <p className="text-xs leading-relaxed text-zinc-400">{c.failureDesc}</p>
-            {failureSubmitted ? (
-              <p className="text-sm text-emerald-400 text-center py-2">{c.failureSubmitted}</p>
+            {feedback === "sent" ? (
+              <p role="status" className="text-sm text-emerald-400 text-center py-2">{c.failureSubmitted}</p>
             ) : (
               <>
                 <div>
-                  <label className="block text-xs text-zinc-500 mb-1">{c.failureCommentLabel}</label>
+                  <label htmlFor="failure-comment" className="block text-xs text-zinc-400 mb-1">{c.failureCommentLabel}</label>
                   <textarea
+                    id="failure-comment" maxLength={2000} disabled={sendingFeedback}
                     value={failureComment}
                     onChange={(e) => setFailureComment(e.target.value)}
                     placeholder={c.failureCommentPlaceholder}
                     rows={2}
-                    className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-600 focus:outline-none focus:border-amber-500 transition-colors resize-none"
+                    className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-400 focus:outline-none focus:border-amber-500 transition-colors resize-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-zinc-500 mb-1">{c.failureContactLabel}</label>
+                  <label htmlFor="failure-contact" className="block text-xs text-zinc-400 mb-1">{c.failureContactLabel}</label>
                   <input
+                    id="failure-contact" maxLength={200} disabled={sendingFeedback}
                     type="text"
                     value={failureContact}
                     onChange={(e) => setFailureContact(e.target.value)}
                     placeholder={c.failureContactPlaceholder}
-                    className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-600 focus:outline-none focus:border-amber-500 transition-colors"
+                    className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-400 focus:outline-none focus:border-amber-500 transition-colors"
                   />
                 </div>
+                {feedback === "failed" && <p role="alert" className="text-sm text-rose-300">{c.failureError}</p>}
                 <button
                   onClick={handleSubmitFailure}
-                  disabled={!failureComment.trim()}
-                  className="w-full py-2 rounded-lg bg-amber-600/80 hover:bg-amber-500 disabled:opacity-30 disabled:cursor-not-allowed text-white text-sm font-medium transition-colors"
+                  disabled={sendingFeedback || !failureComment.trim()}
+                  className="w-full py-2 rounded-lg bg-amber-800 hover:bg-amber-700 disabled:opacity-30 disabled:cursor-not-allowed text-white text-sm font-medium transition-colors"
                 >
-                  {c.failureSubmitBtn}
+                  {sendingFeedback ? c.failureSending : feedback === "failed" ? c.failureRetry : c.failureSubmitBtn}
                 </button>
               </>
             )}
@@ -1586,70 +1623,58 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-zinc-500 mb-1">{c.reviewNameLabel}</label>
+                  <label htmlFor="review-name" className="block text-xs text-zinc-400 mb-1">{c.reviewNameLabel}</label>
                   <input
+                    id="review-name"
                     type="text"
                     maxLength={60}
                     value={reviewName}
                     onChange={(e) => setReviewName(e.target.value)}
                     placeholder={c.reviewNamePlaceholder}
-                    className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-600 focus:outline-none focus:border-violet-500 transition-colors"
+                    className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-400 focus:outline-none focus:border-violet-500 transition-colors"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-zinc-500 mb-1">{c.reviewFieldLabel}</label>
+                  <label htmlFor="review-field" className="block text-xs text-zinc-400 mb-1">{c.reviewFieldLabel}</label>
                   <input
+                    id="review-field" maxLength={200}
                     type="text"
                     value={reviewField}
                     onChange={(e) => setReviewField(e.target.value)}
                     placeholder={c.reviewFieldPlaceholder}
-                    className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-600 focus:outline-none focus:border-violet-500 transition-colors"
+                    className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-400 focus:outline-none focus:border-violet-500 transition-colors"
                   />
                 </div>
               </div>
-              <div>
-                <label className="block text-xs text-zinc-500 mb-2">{c.reviewPositionLabel}</label>
+              <fieldset>
+                <legend className="block text-xs text-zinc-300 mb-2">{c.reviewPositionLabel}</legend>
                 <div className="flex flex-wrap gap-2">
                   {c.reviewPositionOptions.map((opt) => (
                     <button
                       key={opt}
+                      aria-pressed={reviewPosition === opt}
                       onClick={() => setReviewPosition(reviewPosition === opt ? "" : opt)}
                       className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-all ${
                         reviewPosition === opt
-                          ? "border-violet-500 bg-violet-500/10 text-violet-300"
-                          : "border-zinc-700 text-zinc-500 hover:border-zinc-500"
+                          ? "border-violet-400 bg-violet-500/10 text-violet-200"
+                          : "border-zinc-600 text-zinc-300 hover:border-zinc-400"
                       }`}
                     >
                       {opt}
                     </button>
                   ))}
                 </div>
-              </div>
+              </fieldset>
+              <ReviewRating locale={locale} title={c.reviewStarsLabel} value={reviewStars} onChange={setReviewStars} />
               <div>
-                <label className="block text-xs text-zinc-500 mb-2">{c.reviewStarsLabel}</label>
-                <div className="flex gap-2">
-                  {[1, 2, 3, 4, 5].map((n) => (
-                    <button
-                      key={n}
-                      onClick={() => setReviewStars(reviewStars === n ? 0 : n)}
-                      className={`text-2xl transition-colors ${n <= reviewStars ? "text-amber-400" : "text-zinc-700 hover:text-zinc-500"}`}
-                    >
-                      ★
-                    </button>
-                  ))}
-                  {reviewStars > 0 && (
-                    <span className="text-xs text-zinc-600 self-center ml-1">{reviewStars}/5</span>
-                  )}
-                </div>
-              </div>
-              <div>
-                <label className="block text-xs text-zinc-500 mb-1">{c.reviewCommentLabel}</label>
+                <label htmlFor="review-comment" className="block text-xs text-zinc-400 mb-1">{c.reviewCommentLabel}</label>
                 <textarea
+                  id="review-comment" maxLength={2000}
                   value={reviewComment}
                   onChange={(e) => setReviewComment(e.target.value)}
                   placeholder={c.reviewCommentPlaceholder}
                   rows={2}
-                  className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-600 focus:outline-none focus:border-violet-500 transition-colors resize-none"
+                  className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-400 focus:outline-none focus:border-violet-500 transition-colors resize-none"
                 />
               </div>
               {reviewError && (
@@ -1670,16 +1695,48 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
               )}
             </div>
 
-            <button
-              onClick={handleReset}
-              disabled={loading}
-              className="w-full py-3 rounded-xl border border-zinc-700 text-zinc-400 hover:border-zinc-500 hover:text-zinc-300 text-sm transition-all"
-            >
-              {c.restartBtn}
-            </button>
-            <p className="text-xs text-zinc-600 text-center">{c.disclaimer}</p>
+            {restart}
+            <p className="text-xs text-zinc-400 text-center">{c.disclaimer}</p>
           </div>
         )}
+        <div className="mt-7 space-y-2 border-t border-zinc-800 pt-4 text-xs leading-relaxed">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <PrivacyLink locale={locale} />
+            {hasData && (
+              <button type="button" disabled={loading || reviewSaving || sendingFeedback || deleting}
+                onClick={() => erase()} className="min-h-9 rounded px-1 text-zinc-300 underline underline-offset-4 hover:text-rose-300 disabled:text-zinc-400">
+                {deleting
+                  ? (locale === "ko" ? "지우는 중…" : "Deleting…")
+                  : (locale === "ko" ? "내 자료와 API 키 지우기" : "Delete my data and clear API key")}
+              </button>
+            )}
+          </div>
+          {hasData && loading && <p className="text-zinc-400">
+            {locale === "ko" ? "진행 중인 요청이 끝나면 현재 작업을 지울 수 있습니다." : "You can delete this session when the current request finishes."}
+          </p>}
+          {hasData && (deletion === "busy" || deletion === "failed") && (
+            <div role="alert" className="text-amber-200">
+              <p>{deletion === "busy"
+                ? (locale === "ko" ? "서버에서 분석 중입니다. 끝난 뒤 삭제를 다시 시도하세요." : "Analysis is still running. Try deleting again once it finishes.")
+                : (locale === "ko" ? "서버 삭제를 확인하지 못했어요. 연결을 확인하고 다시 시도하세요." : "Could not confirm server deletion. Check your connection and retry.")}</p>
+              <button type="button" onClick={() => erase(true)} className="mt-1 min-h-9 underline">
+                {locale === "ko" ? "이 기기에서만 지우기" : "Clear this device only"}
+              </button>
+            </div>
+          )}
+          {storageWarning ? (
+            <p role="alert" className="text-amber-200">
+              {locale === "ko" ? "브라우저 저장소를 확인할 수 없어요. 공용 기기에서는 브라우저 설정에서 이 사이트 데이터를 지워 주세요."
+                : "Could not verify browser storage. On a shared device, clear this site’s data in your browser settings."}
+            </p>
+          ) : !hasData && (deletion === "local" || deletion === "deleted") && (
+            <p role="status" className="text-emerald-300">
+              {deletion === "local"
+                ? (locale === "ko" ? "현재 탭의 API 키와 복구 기록만 지웠어요. 서버 자료는 자동 정리 대상입니다." : "Cleared this tab’s API key and recovery data only. Server files follow the retention period.")
+                : (locale === "ko" ? "현재 작업과 이 탭의 API 키를 지웠어요." : "This session and the API key in this tab have been cleared.")}
+            </p>
+          )}
+        </div>
       </main>
     </>
   );

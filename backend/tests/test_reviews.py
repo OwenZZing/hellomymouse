@@ -1,4 +1,5 @@
 import asyncio
+import os
 import sys
 import tempfile
 import unittest
@@ -16,6 +17,11 @@ import sheets
 
 
 class ReviewTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.dict(os.environ, REVIEW_ADMIN_TOKEN="test-admin"))
+        self.enterContext(patch.dict(main._rate_buckets, clear=True))
+        self.enterContext(patch.object(main, "_reviews_cache", None))
+
     def review_sheet(self, rows, width=9):
         ws = Mock(col_count=width)
         ws.row_values.side_effect = lambda index: rows[index - 1]
@@ -59,7 +65,8 @@ class ReviewTests(unittest.TestCase):
         client = self.enterContext(TestClient(main.app))
         old = client.get("/api/reviews").json()["reviews"]
         self.assertEqual([r["tool"] for r in old], ["hypotheses"] * 5)
-        self.assertEqual([r["created"] for r in old], [row[7] for row in original])
+        self.assertTrue(all("created" not in r for r in old))
+        self.assertEqual([r["created"] for r in sheets.get_reviews()], [row[7] for row in original])
         ws.add_cols.assert_not_called()
         ws.update_cell.assert_not_called()
         ws.append_row.assert_not_called()
@@ -87,6 +94,24 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(rows[1][-1], "keep")
         self.assertEqual(rows[2][-2:], ["", "handbook"])
 
+    def test_summary_only_exposes_ratings_and_invalidates_when_reviews_change(self):
+        client = self.enterContext(TestClient(main.app))
+        rows = [sheets._REVIEW_HEADERS, ["name", "", "", 4, "comment", "model", "id", "now", "handbook"]]
+        ws = self.review_sheet(rows)
+        ws.delete_rows.side_effect = lambda row: rows.pop(row - 1)
+        headers = {"Authorization": "Bearer test-admin"}
+        summary = "/api/reviews?summary=true"
+        original = [{"tool": "handbook", "stars": 4}]
+        self.assertEqual(client.get(summary).json()["reviews"], original)
+        self.assertEqual(client.get("/api/reviews").json()["reviews"][0]["name"], "name")
+        self.assertEqual(ws.get_all_records.call_count, 1)
+        saved = client.post("/api/review-direct", headers=headers, json={"review_stars": 3})
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual(client.get(summary).json()["reviews"], [*original, {"tool": "hypotheses", "stars": 3}])
+        self.assertEqual(client.delete("/api/review/3", headers=headers).status_code, 200)
+        self.assertEqual(client.get(summary).json()["reviews"], original)
+        self.assertEqual(ws.get_all_records.call_count, 3)
+
     def test_restored_jobs_and_legacy_direct_reviews_use_server_defaults(self):
         body = main.ReviewBody(review_name="name", tool="handbook")
         with (
@@ -103,8 +128,31 @@ class ReviewTests(unittest.TestCase):
                 result = asyncio.run(main.submit_review(job_id, body, "owner"))
                 self.assertEqual(result["review"]["tool"], expected)
                 self.assertEqual(save.call_args.args[0]["tool"], expected)
-            result = asyncio.run(main.submit_review_direct(body))
+            result = asyncio.run(main.submit_review_direct(body, "Bearer test-admin"))
             self.assertEqual(result["review"]["tool"], "hypotheses")
+
+    def test_admin_actions_require_their_own_bearer_token(self):
+        client = self.enterContext(TestClient(main.app))
+        append = self.enterContext(patch.object(sheets, "append_review"))
+        remove = self.enterContext(patch.object(sheets, "delete_review"))
+        valid = {"Authorization": "Bearer test-admin"}
+        for token, headers, expected in (
+            ("", valid, 503), ("test-admin", {}, 403),
+            ("test-admin", {"Authorization": "Bearer wrong"}, 403),
+        ):
+            with patch.dict(os.environ, REVIEW_ADMIN_TOKEN=token):
+                self.assertEqual(client.post("/api/review-direct", json={"review_name": "A"},
+                                             headers=headers).status_code, expected)
+                self.assertEqual(client.delete("/api/review/2", headers=headers).status_code, expected)
+        self.assertEqual(client.delete("/api/review/1", headers=valid).status_code, 400)
+        append.assert_not_called()
+        remove.assert_not_called()
+        response = client.post("/api/review-direct", json={"review_name": "A"}, headers=valid)
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("created", response.json()["review"])
+        self.assertEqual(client.delete("/api/review/2", headers=valid).status_code, 200)
+        append.assert_called_once()
+        remove.assert_called_once_with(2)
 
     def test_storage_errors_never_report_success_or_expose_internal_details(self):
         body = main.ReviewBody(review_name="sample")
@@ -115,7 +163,8 @@ class ReviewTests(unittest.TestCase):
             patch.object(sheets, "append_review", side_effect=error),
             patch.object(sheets, "get_reviews", side_effect=error),
         ):
-            for call in (main.submit_review("job", body, "owner"), main.submit_review_direct(body), main.get_reviews()):
+            for call in (main.submit_review("job", body, "owner"),
+                         main.submit_review_direct(body, "Bearer test-admin"), main.get_reviews()):
                 with self.assertRaises(HTTPException) as caught:
                     asyncio.run(call)
                 self.assertEqual(caught.exception.status_code, 503)
@@ -133,6 +182,6 @@ class ReviewTests(unittest.TestCase):
             self.assertEqual(caught.exception.status_code, 404)
             for invalid in (main.ReviewBody(review_name="  "), main.ReviewBody(review_stars=6)):
                 with self.assertRaises(HTTPException) as caught:
-                    asyncio.run(main.submit_review_direct(invalid))
+                    asyncio.run(main.submit_review_direct(invalid, "Bearer test-admin"))
                 self.assertEqual(caught.exception.status_code, 400)
             append.assert_not_called()

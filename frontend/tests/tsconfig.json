@@ -10,11 +10,8 @@
     "moduleResolution": "Node16"
   },
   "include": [
-    "../app/page.tsx",
-    "../app/en/page.tsx",
-    "../app/tools/hypothesis-maker/*.tsx",
-    "../app/tools/hypotheses/page.tsx",
-    "../app/en/tools/hypothesis-maker/page.tsx",
-    "../app/en/tools/hypotheses/page.tsx"
+    "../app/(ko)/**/*.tsx",
+    "../app/en/**/*.tsx",
+    "../app/tools/hypothesis-maker/*.tsx"
   ]
 }

@@ -16,22 +16,26 @@ type Review = {
   model: string;
 };
 
-export function reviewsForTool(reviews: Review[], tool: ReviewTool) {
+type Rating = Pick<Review, "tool" | "stars">;
+
+export function reviewsForTool<T extends Rating>(reviews: T[], tool: ReviewTool) {
   return reviews.filter(review => (review.tool || "hypotheses") === tool);
 }
 
-export function useReviews() {
+export function useReviews(summary: true): { reviews: Rating[] };
+export function useReviews(): { reviews: Review[]; addReview: (review?: Review) => void };
+export function useReviews(summary = false) {
   const [reviews, setReviews] = useState<Review[]>([]);
   const request = useRef(0);
   const refresh = useCallback(async () => {
     const seq = ++request.current;
     try {
-      const res = await fetch(`${API_URL}/api/reviews`, { cache: "no-store" });
+      const res = await fetch(`${API_URL}/api/reviews${summary ? "?summary=true" : ""}`, { cache: "no-store" });
       if (!res.ok) return;
       const data = await res.json();
       if (seq === request.current && Array.isArray(data.reviews)) setReviews(data.reviews);
     } catch {}
-  }, []);
+  }, [summary]);
 
   useEffect(() => {
     void refresh();
@@ -51,7 +55,7 @@ export function useReviews() {
 }
 
 export function AverageRating({ reviews, slug, locale }: {
-  reviews: Review[];
+  reviews: Rating[];
   slug: string;
   locale: "ko" | "en";
 }) {
@@ -67,7 +71,7 @@ export function AverageRating({ reviews, slug, locale }: {
         {"★".repeat(Math.round(average))}{"☆".repeat(5 - Math.round(average))}
       </span>
       <span className="text-zinc-400 text-sm font-medium">{average}</span>
-      <span className="text-zinc-500 text-xs">
+      <span className="text-zinc-400 text-xs">
         {locale === "ko" ? `(평가 ${count}건)` : `(${count} ${count === 1 ? "rating" : "ratings"})`}
       </span>
     </div>

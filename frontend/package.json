@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test:handbook": "tsc -p tests/tsconfig.json && node --test tests/handbook.test.cjs"
+    "test:handbook": "tsc -p tests/tsconfig.json && node --test \"tests/*.test.cjs\""
   },
   "dependencies": {
     "next": "16.5.1",

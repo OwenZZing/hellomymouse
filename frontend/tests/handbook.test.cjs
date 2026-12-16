@@ -54,11 +54,12 @@ for (const locale of ["ko", "en"]) {
 
   test(locale + " home links the two tools in order and each route keeps its own language switch", () => {
     const prefix = ko ? "" : "/en";
-    const home = render(require(compiled + prefix + "/page.js").default);
+    const routeRoot = compiled + (ko ? "/(ko)" : "");
+    const home = render(require(routeRoot + prefix + "/page.js").default);
     const paths = Array.from(home.matchAll(/href="([^"]*\/tools\/[^"]*)"/g), match => match[1]);
     assert.deepEqual(paths.slice(0, 3), ["hypothesis-maker", "hypotheses", "surgery-trainer"].map(slug => prefix + "/tools/" + slug));
-    const kit = render(require(compiled + paths[0] + "/page.js").default);
-    const hypotheses = render(require(compiled + paths[1] + "/page.js").default);
+    const kit = render(require(routeRoot + paths[0] + "/page.js").default);
+    const hypotheses = render(require(routeRoot + paths[1] + "/page.js").default);
     assert.match(kit, />Research Starter Kit<\/h1>/);
     assert.doesNotMatch(home + kit, /00에서|00부터|내 말로|자기 말로|Chapter 00|your own words/i);
     const intro = ko
@@ -261,7 +262,7 @@ test("both homepages show separate report totals and share the stair widget resp
   for (const locale of ["ko", "en"]) {
     const ko = locale === "ko";
     const prefix = ko ? "" : "/en";
-    const home = render(require(compiled + prefix + "/page.js").default);
+    const home = render(require(compiled + (ko ? "/(ko)" : prefix) + "/page.js").default);
     const plain = html => html.replace(/<[^>]*>/g, "").replace(/\s+/g, " ");
     const cards = new Map([...home.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>(.*?)<\/a>/gs)]
       .map(match => [match[1], plain(match[2])]));

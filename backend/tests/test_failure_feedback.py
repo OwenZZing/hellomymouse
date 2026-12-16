@@ -4,15 +4,58 @@ import time
 import tempfile
 from pathlib import Path
 import sys
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import main
+import sheets
 from main import _annotate_failure_error, _canonicalize_failure_stage
 
 
 class FailureFeedbackNormalizationTests(unittest.TestCase):
+    def test_response_contact_keeps_email_but_discards_accidental_keys(self):
+        with patch.object(main.sheets, "append_failure") as append:
+            for contact, expected in (("reply@example.test", "reply@example.test"), ("api_key=sample", "")):
+                body = main.FailureFeedbackBody(contact=contact, user_comment="reply@example.test")
+                asyncio.run(main.submit_failure_feedback(body))
+                entry = append.call_args.args[0]
+                self.assertEqual(entry["contact"], expected)
+                self.assertEqual(entry["user_comment"], "[redacted]")
+
+    def test_only_expired_new_unedited_contact_cells_are_removed(self):
+        headers = ["custom", *sheets._FAILURE_HEADERS]
+        ws = Mock(id=42)
+        ws.row_values.return_value = headers
+        now = 1_900_000_000
+        with patch.object(sheets, "_sheet", return_value=ws):
+            sheets.append_failure({"created": now, "contact": "reply@example.test", "error": "connection_lost"})
+            row = ws.append_row.call_args.args[0]
+            self.assertEqual(row[headers.index("error")], "connection_lost")
+            marked = row[headers.index("contact")]
+            self.assertIn("reply@example.test", marked)
+            ws.col_values.return_value = ["contact", "legacy", marked, marked.replace("reply", "edited")]
+            sheets.clear_expired_contacts(now + 30 * 86400 - 1)
+            ws.spreadsheet.batch_update.assert_not_called()
+            sheets.clear_expired_contacts(now + 30 * 86400)
+            ws.col_values.assert_called_with(9)
+            operations = ws.spreadsheet.batch_update.call_args.args[0]["requests"]
+            self.assertEqual(len(operations), 1)
+            change = operations[0]["findReplace"]
+            self.assertEqual(change["range"], {"sheetId": 42, "startRowIndex": 2, "endRowIndex": 3,
+                                              "startColumnIndex": 8, "endColumnIndex": 9})
+            self.assertEqual(change["find"], marked)
+            self.assertTrue(change["matchEntireCell"])
+            self.assertEqual(change["replacement"], "")
+            ws.spreadsheet.batch_update.reset_mock()
+            ws.row_values.side_effect = [headers, headers[::-1]]
+            sheets.clear_expired_contacts(now + 30 * 86400)
+            ws.spreadsheet.batch_update.assert_not_called()
+            ws.row_values.side_effect = None
+            ws.row_values.return_value = [*headers, "contact"]
+            sheets.clear_expired_contacts(now + 30 * 86400)
+            ws.spreadsheet.batch_update.assert_not_called()
+
     def test_manual_progress_message_maps_to_analyze(self):
         stage = _canonicalize_failure_stage(
             "Stage 2: 가설 및 리포트 생성 중... (1-3분 소요)",

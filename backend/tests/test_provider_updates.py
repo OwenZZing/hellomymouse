@@ -53,10 +53,10 @@ class ModelTests(unittest.TestCase):
             patch.object(main, "_get_session", return_value={"lab_paths": []}),
             patch.object(main, "_touch_session"),
             patch.object(main, "_persist_job_state"),
-            patch.object(main.threading.Thread, "start"),
             patch.object(main.sheets, "append_failure") as append,
         ):
-            job_id = asyncio.run(main.start_analysis(body))["job_id"]
+            with patch.object(main.threading.Thread, "start"):
+                job_id = asyncio.run(main.start_analysis(body))["job_id"]
             feedback = main.FailureFeedbackBody(job_id=job_id, model=body.model, stage="analyze")
             asyncio.run(main.submit_failure_feedback(feedback))
             self.assertEqual(append.call_args.args[0]["model"], "gpt-6.1-terra")

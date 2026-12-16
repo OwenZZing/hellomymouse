@@ -71,6 +71,18 @@ The desktop app uses `keyring` to save each provider’s API key in your operati
 
 Analysis requires an internet connection and an API key. Use only papers and details you can share with the selected provider. Enter credentials only in the API key field.
 
+## Web samples and privacy
+
+Download a [sample handbook](https://hellomymouse.com/samples/handbook-en.docx) or [sample hypothesis report](https://hellomymouse.com/samples/hypotheses-en.docx) based on fictional papers. Neither requires an API key.
+
+Turn off recovery on shared computers. Browser recovery expires after 24 hours. The server periodically removes inactive sessions after 6 hours and inactive jobs after 24 hours. A linked job can keep the PDF longer. Once a job finishes, use **Delete my data and clear API key** to remove the current tool’s server files and browser records. Scheduled cleanup clears the separate reply contact on new error reports after 30 days. See [Privacy and data use](https://hellomymouse.com/en/privacy) for exceptions and scope.
+
+### Server configuration
+
+- Users post reviews from completed jobs. Direct review creation and deletion require a Bearer token matching the server’s `REVIEW_ADMIN_TOKEN`. Both administrative actions are disabled when unset. Keep this value out of the frontend.
+- On Railway, the site domain and its www variant are allowed by default. Use `CORS_EXTRA_ORIGINS` for additional comma-separated HTTPS origins. Set Uvicorn’s `FORWARDED_ALLOW_IPS` only to trusted proxy addresses. Rate limits apply per process.
+- Both analysis tools use a fresh CSP nonce per request. After deployment, check the cost table and model selection on all four localized pages.
+
 ## Windows installation
 
 **Executable** — Double-click `Research Starter Kit.exe`. Python is not required. To open DOCX files, use Word or another compatible application.

@@ -143,6 +143,9 @@ class StarterKitTests(ReportApiCase):
         self.assertEqual(scan["projects"], [project])
         self.assertNotIn("lab_name_guess", scan)
         main.sessions.clear()
+        restored = self.client.post("/api/session/restore", json={"session_id": self.owner})
+        self.assertEqual(restored.headers["cache-control"], "private, no-store")
+        self.assertEqual(restored.json(), {"exists": True, "projects": [project], "warnings": []})
         fields = {"assigned_project": "Mechanics", "major": "Physics", "experience": "Thesis",
                   "known_skills": "R", "goal": "Graphs", "professor_instructions": "Read P01",
                   "student_level": "advanced", "lab_name": "Lab A"}
@@ -360,6 +363,8 @@ class StarterKitTests(ReportApiCase):
         self.assertTrue(self.pause.wait(5))
         status = self.client.get(f"/api/job/{self.job}/status?session={self.owner}").json()
         self.assertEqual(status["status"], "running")
+        response = self.client.post("/api/session/delete", json={"session_id": self.owner})
+        self.assertEqual(response.status_code, 409)
         self.assertEqual(status["files"][0]["status"], "pending")
         self.assertEqual(status["chapters"][0]["status"], "ready")
         self.assertEqual(self.download("handbook").status_code, 404)
@@ -368,6 +373,54 @@ class StarterKitTests(ReportApiCase):
         self.resume.set()
         self.assertEqual(self.wait_job(self.job)["status"], "done")
         self.api.assert_called_once()
+
+    def test_session_delete_covers_all_owned_reports_and_survives_restart(self):
+        self.start(self.upload())
+        sid, first = self.owner, self.job
+        self.start(self.upload())
+        other = self.owner
+        main._persist_job_state("old-report", {"session_id": sid, "options": {}, "running": True})
+        main._write_state(main._cache_path("old-report"), {"private": "cached"})
+        main.sessions.clear()
+        main.jobs.clear()
+        self.assertEqual(self.client.post("/api/session/delete", json={"session_id": "../bad"}).status_code, 422)
+        self.assertTrue(main._cache_path(first).exists())
+        for _ in range(2):
+            self.assertEqual(self.client.post("/api/session/delete", json={"session_id": sid}).json(), {"ok": True})
+        self.assertFalse(main._session_upload_dir(sid).exists())
+        self.assertFalse(main._session_state_path(sid).exists())
+        for job in (first, "old-report"):
+            self.assertFalse(main._cache_path(job).exists())
+            self.assertFalse(main._job_state_path(job).exists())
+            self.assertFalse((main._RESULT_ROOT_DIR / job).exists())
+            self.assertEqual(self.client.get(f"/api/download/{job}?session={sid}").status_code, 404)
+        self.assertEqual(self.client.post("/api/session/restore", json={"session_id": sid}).json(), {"exists": False})
+        self.assertTrue(main._session_upload_dir(other).exists())
+        self.assertEqual(self.download("handbook").status_code, 200)
+
+    def test_delete_during_scan_or_disk_error_can_be_retried(self):
+        self.upload()
+        sid = self.owner
+        body = {"session_id": sid}
+        main.sessions[sid]["_scanning"] = True
+        self.assertEqual(self.client.post("/api/session/delete", json=body).status_code, 409)
+        del main.sessions[sid]["_scanning"]
+        with patch.object(main.shutil, "rmtree", side_effect=OSError("private")):
+            response = self.client.post("/api/session/delete", json=body)
+        self.assertEqual(response.status_code, 503)
+        self.assertNotIn("private", response.text)
+        self.assertTrue(main._session_state_path(sid).exists())
+        self.assertEqual(self.client.post("/api/session/delete", json=body).json(), {"ok": True})
+        self.assertNotIn(sid, main.sessions)
+        self.assertFalse(main._session_upload_dir(sid).exists())
+
+    def test_unreadable_session_is_not_reported_as_deleted(self):
+        self.upload()
+        main.sessions.clear()
+        main._session_state_path(self.owner).write_text("{", encoding="utf-8")
+        response = self.client.post("/api/session/delete", json={"session_id": self.owner})
+        self.assertEqual(response.status_code, 503)
+        self.assertTrue(main._session_upload_dir(self.owner).is_dir())
 
     def test_owner_and_expiry_protect_all_artifacts_and_cache(self):
         self.failures.add("03")
