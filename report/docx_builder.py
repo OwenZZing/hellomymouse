@@ -238,28 +238,28 @@ def _build_cover(doc, lab_name, field, review: dict | None = None):
 
 def _build_about_page(doc):
     p = doc.add_paragraph()
-    run = p.add_run('이 리포트에 대하여')
+    run = p.add_run('Research Starter Kit 활용법')
     sf(run, bold=True, size=18, color=COLOR_PRIMARY)
     p.paragraph_format.space_after = Pt(12)
 
     p = doc.add_paragraph()
-    run = p.add_run('만든 이유')
+    run = p.add_run('첫 랩 미팅을 준비할 때')
     sf(run, bold=True, size=12, color=COLOR_PRIMARY)
     p.paragraph_format.space_before = Pt(10)
     p.paragraph_format.space_after = Pt(4)
-    body(doc, '대학원에 처음 들어가면 교수님 면담 전 무엇을 공부해야 하는지, 어떤 연구를 제안해야 하는지 막막합니다. "연구실 논문을 읽어봐라"는 말은 들었지만 논문 수십 편을 며칠 안에 소화하고 아이디어까지 내기는 쉽지 않습니다. 이 프로그램은 그 첫 번째 벽을 낮추기 위해 만들었습니다.')
+    body(doc, '먼저 연구실 프로젝트 목록에서 관심 있는 주제를 하나 고르세요. 관련 논문 요약을 읽고, 궁금한 부분은 인용문 옆의 PDF 쪽수를 따라 원문에서 확인하세요. 낯선 용어는 배경지식 가이드에서 찾아볼 수 있습니다.')
 
     p = doc.add_paragraph()
-    run = p.add_run('목표')
+    run = p.add_run('이 가이드에서 확인할 내용')
     sf(run, bold=True, size=12, color=COLOR_PRIMARY)
     p.paragraph_format.space_before = Pt(10)
     p.paragraph_format.space_after = Pt(4)
-    bullet(doc, '연구실 논문을 자동 분석하여 "지금 이 연구실이 무엇을 하는가"를 빠르게 파악')
-    bullet(doc, '기존 연구의 빈틈(Gap)에서 실현 가능한 가설 후보 도출')
-    bullet(doc, '입학 첫 면담, 랩 미팅 발표, 연구 방향 결정에 바로 활용할 수 있는 초안 제공')
+    bullet(doc, '연구실이 다루는 질문과 논문에서 사용한 기법, 장비, 소프트웨어')
+    bullet(doc, '논문별 주요 결과와 후속 연구를 위한 가설 후보')
+    bullet(doc, '지도교수님과 상의할 내용과 첫 3개월 동안 공부할 주제')
 
     p = doc.add_paragraph()
-    run = p.add_run('누구를 위한 리포트인가')
+    run = p.add_run('이런 분께 추천합니다')
     sf(run, bold=True, size=12, color=COLOR_PRIMARY)
     p.paragraph_format.space_before = Pt(10)
     p.paragraph_format.space_after = Pt(4)
@@ -268,16 +268,16 @@ def _build_about_page(doc):
     bullet(doc, '지도교수님 면담 전 연구 방향을 잡고 싶은 대학원생 누구나')
 
     p = doc.add_paragraph()
-    run = p.add_run('사용 방법')
+    run = p.add_run('첫 3개월 계획 세우기')
     sf(run, bold=True, size=12, color=COLOR_PRIMARY)
     p.paragraph_format.space_before = Pt(10)
     p.paragraph_format.space_after = Pt(4)
     for step, text in [
-        ('Step 1', '연구실의 최근 5년 논문 PDF를 최대한 모아 지정 폴더에 넣는다'),
-        ('Step 2', 'AI가 논문을 훑어보며 프로젝트 목록을 자동 파악한다 (Stage 0)'),
-        ('Step 3', '관심 있는 프로젝트를 선택하거나 전체 분석을 진행한다'),
-        ('Step 4', '심층 분석이 완료되면 이 리포트가 자동으로 생성된다'),
-        ('Step 5', '목차 순서대로 읽으며 교수님 면담 및 첫 랩미팅을 준비한다'),
+        ('Step 1', '관심 있는 프로젝트에서 가장 먼저 읽을 논문 한 편을 고르세요.'),
+        ('Step 2', '논문의 핵심 결과를 한 문장으로 적고, 더 알고 싶은 점을 메모하세요.'),
+        ('Step 3', '연구에 쓰인 기법과 장비 중 처음 배워야 할 것을 표시하세요.'),
+        ('Step 4', '가설 후보와 확인 목록을 참고해 지도교수님께 드릴 질문을 고르세요.'),
+        ('Step 5', '면담에서 정한 우선순위에 맞춰 마지막 장의 월별 계획을 조정하세요.'),
     ]:
         _p = doc.add_paragraph()
         _r1 = _p.add_run(f'{step}   ')

@@ -196,7 +196,7 @@ class AnalysisPipeline:
     # Stage 2: Synthesis + report generation
     # ──────────────────────────────────────────────
     def run_stage2(self, paper_analyses: list[dict], assigned_project: str,
-                   professor_instructions: str, *, require_seven: bool = False) -> dict:
+                   professor_instructions: str) -> dict:
         """Synthesize all analyses into final report data."""
         self._progress('Stage 2: 가설 및 리포트 생성 중... (1-3분 소요)', 70)
 
@@ -237,8 +237,6 @@ class AnalysisPipeline:
                 result = _parse_json_response(response)
                 if not isinstance(result, dict) or not isinstance(result.get('hypotheses'), list):
                     raise ValueError('Invalid JSON hypotheses')
-                if require_seven:
-                    starter_kit.validate_seven(result)
                 break
             except ValueError:
                 if attempt == 0:
@@ -295,28 +293,8 @@ class AnalysisPipeline:
     def run_full_analysis(self, lab_pdf_paths: list[str], ref_pdf_paths: list[str],
                           assigned_project: str = '',
                           professor_instructions: str = '') -> dict:
-        papers = self._read_papers(lab_pdf_paths, ref_pdf_paths, assigned_project)
-        return self.run_stage2(papers, assigned_project, professor_instructions)
-
-    def _read_papers(self, lab_paths, ref_paths, project):
-        analyses = self.run_stage1(lab_paths, ref_paths, project)
+        analyses = self.run_stage1(lab_pdf_paths, ref_pdf_paths, assigned_project)
         papers = [p for p in analyses if 'error' not in p]
         if not any(not p.get('is_reference') for p in papers):
             raise RuntimeError('연구실 논문을 분석할 수 없습니다. PDF의 텍스트와 API 상태를 확인하세요.')
-        return papers
-
-    def run_independent(self, lab_paths, ref_paths, assigned_project='', professor_instructions=''):
-        papers = self._read_papers(lab_paths, ref_paths, assigned_project)
-        self._progress('연구실 소개와 배경지식을 정리하고 있습니다.', 75)
-        study = starter_kit.prepare_study(self.api, papers, assigned_project)
-        return {'study': study, 'papers': papers, 'assigned_project': assigned_project,
-                'professor_instructions': professor_instructions}
-
-    def give_feedback(self, context, limitations, hypothesis):
-        return starter_kit.give_feedback(self.api, context, limitations, hypothesis)
-
-    def reveal_hypotheses(self, context):
-        if not context['study'].get('feedback'):
-            raise ValueError('먼저 한계점 세 가지와 자신의 가설을 제출해 피드백을 받으세요.')
-        return self.run_stage2(context['papers'], context['assigned_project'],
-                               context['professor_instructions'], require_seven=True)
+        return self.run_stage2(papers, assigned_project, professor_instructions)

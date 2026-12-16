@@ -16,7 +16,7 @@ import uvicorn
 from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 sys.path.insert(0, str(Path(__file__).parent))
 
@@ -183,9 +183,6 @@ def _persist_job_state(job_id: str, job: dict):
         "warnings": job.get("warnings", []),
         "_created": job.get("_created", time.time()),
     }
-    for key in ("study_context", "reveal_job_id"):
-        if job.get(key):
-            payload[key] = job[key]
     _write_state(_job_state_path(job_id), payload)
 
 
@@ -218,7 +215,7 @@ def _load_job_state(job_id: str) -> dict | None:
     if result_path and not os.path.isfile(result_path):
         result_path = ""
         error = "report_missing"
-    elif not result_path and not error and not payload.get("study_context"):
+    elif not result_path and not error:
         error = "job_interrupted"
     job = {
         "queue": asyncio.Queue(),
@@ -233,9 +230,6 @@ def _load_job_state(job_id: str) -> dict | None:
         "model": payload.get("model", ""),
         "session_id": payload.get("session_id", ""),
     }
-    for key in ("study_context", "reveal_job_id"):
-        if payload.get(key):
-            job[key] = payload[key]
     jobs[job_id] = job
     return job
 
@@ -514,29 +508,29 @@ class AnalyzeBody(BaseModel):
     professor_instructions: str = ""
     student_level: str = "beginner"
     language: str = "ko"
-    independent_mode: bool = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def reject_retired_mode(cls, values):
+        if isinstance(values, dict) and values.get("independent_mode"):
+            message = ("Please refresh the page before starting a new analysis."
+                       if values.get("language") == "en" else "페이지를 새로 고친 뒤 분석을 다시 시작해 주세요.")
+            raise HTTPException(409, message)
+        return values
 
 
 def _job_details(job: dict) -> dict:
-    details = {key: job[key] for key in ("stage", "percent", "warnings") if job.get(key)}
-    if job.get("study_context"):
-        details["study"] = job["study_context"]["study"]
-    return details
+    return {key: job[key] for key in ("stage", "percent", "warnings") if job.get(key)}
 
 
 def _job_event(job: dict) -> dict:
     if job.get("error"):
         return {"message": "", "percent": 0, "done": True, "error": job["error"], **_job_details(job)}
-    message = "입문 가이드 준비 완료" if job.get("study_context") else "리포트 생성 완료!"
-    return {"message": message, "done": True, **_job_details(job), "percent": 100}
+    return {"message": "리포트 생성 완료!", "done": True, **_job_details(job), "percent": 100}
 
 
 @app.post("/api/analyze")
 async def start_analysis(body: AnalyzeBody, _rl=Depends(rate_limit("analyze", 10))):
-    return _start_job(body)
-
-
-def _start_job(body: AnalyzeBody, context: dict | None = None):
     session = _get_session(body.session_id)
     if session is None:
         raise HTTPException(404, "세션을 찾을 수 없습니다.")
@@ -573,58 +567,42 @@ def _start_job(body: AnalyzeBody, context: dict | None = None):
             pipeline.language = body.language
             job["warnings"] = pipeline.warnings
 
-            if context:
-                paper_analyses = context["papers"]
-                pipeline.warnings.extend(context.get("warnings", []))
-            else:
-                analyses = pipeline.run_stage1(
-                    session["lab_paths"],
-                    session.get("ref_paths", []),
-                    body.assigned_project,
-                )
+            analyses = pipeline.run_stage1(
+                session["lab_paths"],
+                session.get("ref_paths", []),
+                body.assigned_project,
+            )
 
-                paper_analyses = []
-                for number, paper in enumerate(analyses, 1):
-                    if "error" in paper:
-                        reason = paper.get("reason") or failure_reason(paper["error"])
-                        pipeline.warnings.append({"stage": "stage1", "paper": number, "reason": reason})
-                    else:
-                        paper_analyses.append(paper)
-                if not any(not paper.get("is_reference") for paper in paper_analyses):
-                    raise RuntimeError(pipeline.warnings[0]["reason"] if pipeline.warnings else "pdf_unreadable")
-                if len(paper_analyses) > 5:
-                    _write_markdown_cache(session, paper_analyses, 5, cb)
+            paper_analyses = []
+            for number, paper in enumerate(analyses, 1):
+                if "error" in paper:
+                    reason = paper.get("reason") or failure_reason(paper["error"])
+                    pipeline.warnings.append({"stage": "stage1", "paper": number, "reason": reason})
+                else:
+                    paper_analyses.append(paper)
+            if not any(not paper.get("is_reference") for paper in paper_analyses):
+                raise RuntimeError(pipeline.warnings[0]["reason"] if pipeline.warnings else "pdf_unreadable")
+            if len(paper_analyses) > 5:
+                _write_markdown_cache(session, paper_analyses, 5, cb)
 
-            if body.independent_mode:
-                pipeline.stage = "study"
-                cb("연구실 소개와 배경지식을 정리하고 있습니다.", 75)
-                study = starter_kit.prepare_study(client, paper_analyses, body.assigned_project,
-                                                  body.language, body.student_level)
-                job.update(percent=100, study_context={
-                    "study": study, "papers": paper_analyses, "warnings": pipeline.warnings,
-                    "assigned_project": body.assigned_project, "professor_name": body.professor_name,
-                    "professor_instructions": body.professor_instructions, "language": body.language,
-                    "student_level": body.student_level,
-                })
-            else:
-                pipeline.stage = "reveal" if context else "analyze"
-                result = pipeline.run_stage2(
-                    paper_analyses, body.assigned_project, body.professor_instructions,
-                    body.language, body.student_level, require_seven=context is not None,
-                )
-                pipeline.stage = "report"
-                cb("Word 리포트 생성 중...", 97)
-                if len(paper_analyses) > 5:
-                    result["batch_pipeline"] = {
-                        "paper_count": len(paper_analyses), "batch_count": (len(paper_analyses) + 4) // 5,
-                        "batch_size": 5,
-                    }
-                prof = re.sub(r'[^\w\s가-힣\-]', '', body.professor_name.strip())[:50]
-                filename = f"Research_Starter_Kit_{prof}.docx" if prof else "Research_Starter_Kit.docx"
-                output_path = str(_RESULT_ROOT_DIR / f"{job_id}_{filename}")
-                build_report(result, output_path)
+            pipeline.stage = "analyze"
+            result = pipeline.run_stage2(
+                paper_analyses, body.assigned_project, body.professor_instructions,
+                body.language, body.student_level,
+            )
+            pipeline.stage = "report"
+            cb("Word 리포트 생성 중...", 97)
+            if len(paper_analyses) > 5:
+                result["batch_pipeline"] = {
+                    "paper_count": len(paper_analyses), "batch_count": (len(paper_analyses) + 4) // 5,
+                    "batch_size": 5,
+                }
+            prof = re.sub(r'[^\w\s가-힣\-]', '', body.professor_name.strip())[:50]
+            filename = f"Research_Starter_Kit_{prof}.docx" if prof else "Research_Starter_Kit.docx"
+            output_path = str(_RESULT_ROOT_DIR / f"{job_id}_{filename}")
+            build_report(result, output_path)
 
-                job.update(result_data=result, result_path=output_path, filename=filename, percent=100)
+            job.update(result_data=result, result_path=output_path, filename=filename, percent=100)
         except Exception as e:
             if pipeline is not None:
                 job["stage"] = pipeline.stage
@@ -637,73 +615,6 @@ def _start_job(body: AnalyzeBody, context: dict | None = None):
 
     threading.Thread(target=run_analysis, daemon=True).start()
     return {"job_id": job_id}
-
-
-class StudyAction(BaseModel):
-    session_id: str
-    api_key: str
-
-
-class Reflection(StudyAction):
-    limitations: list[str]
-    hypothesis: str
-
-
-def _study_job(job_id: str, body: StudyAction) -> dict:
-    _verify_job_owner(job_id, body.session_id)
-    job = jobs[job_id]
-    if not job.get("study_context") or job.get("error"):
-        raise HTTPException(404, "job_missing")
-    if not body.api_key.strip():
-        raise HTTPException(401, "invalid_api_key")
-    if job.get("feedback_pending"):
-        raise HTTPException(409, "feedback_pending")
-    return job
-
-
-@app.post("/api/job/{job_id}/feedback")
-async def request_feedback(job_id: str, body: Reflection, _rl=Depends(rate_limit("feedback", 10))):
-    from analyzer.api_client import APIClient
-
-    job = _study_job(job_id, body)
-    try:
-        starter_kit.validate_reflection(body.limitations, body.hypothesis)
-    except ValueError as exc:
-        raise HTTPException(422, "invalid_reflection") from exc
-    job["feedback_pending"] = True
-    try:
-        client = APIClient(job["api_provider"], body.api_key, job["model"])
-        feedback = await asyncio.to_thread(starter_kit.give_feedback, client, job["study_context"],
-                                           body.limitations, body.hypothesis)
-        _touch_job(job_id, job)
-        return {"feedback": feedback}
-    except Exception as exc:
-        raise HTTPException(400, failure_reason(exc)) from exc
-    finally:
-        job.pop("feedback_pending", None)
-
-
-@app.post("/api/job/{job_id}/reveal")
-async def reveal_hypotheses(job_id: str, body: StudyAction, _rl=Depends(rate_limit("reveal", 10))):
-    job = _study_job(job_id, body)
-    context = job["study_context"]
-    if not context["study"].get("feedback"):
-        raise HTTPException(409, "feedback_required")
-    previous = job.get("reveal_job_id")
-    if previous:
-        report = _get_job(previous)
-        if report and not report.get("error"):
-            return {"job_id": previous}
-    request = AnalyzeBody(
-        session_id=body.session_id, api_key=body.api_key, api_provider=job["api_provider"],
-        model=job["model"], assigned_project=context["assigned_project"],
-        professor_name=context["professor_name"], professor_instructions=context["professor_instructions"],
-        language=context["language"], student_level=context["student_level"],
-    )
-    response = _start_job(request, context)
-    job["reveal_job_id"] = response["job_id"]
-    _touch_job(job_id, job)
-    return response
 
 
 def _md_list(values) -> str:
@@ -994,13 +905,13 @@ async def progress_stream(job_id: str, session: str | None = None):
 
     async def generate():
         while True:
-            if job.get("error") or job.get("result_path") or job.get("study_context"):
+            if job.get("error") or job.get("result_path"):
                 data = _job_event(job)
             else:
                 try:
                     data = await asyncio.wait_for(queue.get(), timeout=15.0)
                 except asyncio.TimeoutError:
-                    if job.get("error") or job.get("result_path") or job.get("study_context"):
+                    if job.get("error") or job.get("result_path"):
                         continue
                     data = {"message": "", "percent": -1, "done": False}
             yield f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
@@ -1022,8 +933,6 @@ async def job_status(job_id: str, session: str | None = None):
         raise HTTPException(404, "Job not found")
     if job.get("error"):
         return {"status": "error", "error": job["error"], **_job_details(job)}
-    if job.get("study_context"):
-        return {"status": "done", **_job_details(job)}
     if job.get("result_path"):
         return {
             "status": "done",

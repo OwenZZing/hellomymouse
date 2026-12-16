@@ -5,10 +5,11 @@
 
 ---
 
-## What is this?
+## Prepare for your first lab meeting
 
-A tool for new graduate students (or undergraduate interns) joining a research lab.  
-Drop your lab's PDF papers into a folder, and the AI automatically produces a Word document containing:
+Research Starter Kit turns your lab’s papers into a Word guide for your first lab meeting and your first three months. Start with the projects and methods, then use the page numbers beside the excerpts to find the original passages in each PDF.
+
+The guide includes the following sections.
 
 - Lab project list and overview
 - "What is research?" intro section (written for undergrad-level readers)
@@ -138,11 +139,10 @@ The AI reads only titles and abstracts to identify lab projects. (30 sec–1 min
 ### Step 7 — (Optional) Professor's Instructions
 Enter any additional guidance your professor has given: preferred methods, specific papers to reference, target direction, etc.
 
-### Step 8 — Choose a mode
-The app samples sections of long papers and analyzes up to 24,000 characters per paper. Page numbers start at the first page of the PDF.
+### Step 8 — Create your lab guide
+Click **분석 시작** (Start analysis). The app prepares a lab overview, background reading, paper summaries, seven proposed hypotheses, a checklist for your advisor meeting and a plan for your first three months.
 
-- In **standard mode**, click **분석 시작** to prepare a full report with seven AI hypotheses.
-- Select **독립적 사고 모드** (independent thinking) before starting to read the lab overview, background and paper excerpts first. Enter three distinct limitations and your own hypothesis. Click **내 가설에 AI 피드백 받기** to send your responses to the selected AI provider for feedback. You can stop there or choose **AI 가설 7개 공개하기** to generate seven AI hypotheses and include them in the report.
+The app samples sections of long papers and analyzes up to 24,000 characters per paper. Page numbers start at the first page of the PDF.
 
 ### Step 9 — Save and Open
 When analysis completes, choose a save location and click **"📄 Generate Report"**.  

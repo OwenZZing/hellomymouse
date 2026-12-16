@@ -19,7 +19,6 @@ def _log(msg: str):
 
 from config import load_config, save_config
 from gui.widgets import APISelector, FolderSelector, ProgressSection, ProjectSelectorDialog
-from gui.study import IndependentStudy
 from analyzer.api_client import APIClient
 from analyzer.processor import AnalysisPipeline
 from report.docx_builder import build_report
@@ -33,7 +32,6 @@ class HypothesisMakerApp:
         self._cfg = load_config()
         self._stage0_result: dict | None = None
         self._output_path: str = ''
-        self._study: IndependentStudy | None = None
         self._report_data: dict | None = None
 
         self._root = tk.Tk()
@@ -103,6 +101,10 @@ class HypothesisMakerApp:
                   font=('Segoe UI', 14, 'bold'), foreground='#1a1a1a').pack(anchor='w')
         ttk.Label(title_frame, text='신입 대학원생을 위한 연구실 입문 가이드',
                   foreground='#505050').pack(anchor='w')
+        ttk.Label(title_frame, wraplength=420, foreground='#505050',
+                  text='연구실 논문을 바탕으로 주요 연구 주제와 배경지식, 사용한 장비와 기술을 정리합니다. '
+                       '논문별 원문 인용과 연구 가설 7개, 첫 3개월의 연구 계획을 한눈에 살펴보세요.'
+                  ).pack(anchor='w', pady=(4, 0))
 
         ttk.Separator(f, orient='horizontal').pack(fill='x', padx=10, pady=4)
 
@@ -158,14 +160,6 @@ class HypothesisMakerApp:
         # Analyze button
         analyze_frame = ttk.LabelFrame(f, text='⑦ 분석 시작', padding=10)
         analyze_frame.pack(**pad)
-        self._independent = tk.BooleanVar(value=False)
-        self._mode_btn = ttk.Checkbutton(analyze_frame, text='독립적 사고 모드',
-                                         variable=self._independent)
-        self._mode_btn.pack(anchor='w')
-        ttk.Label(analyze_frame, wraplength=400, foreground='#505050',
-                  text='선택하면 연구실 소개와 배경지식을 읽고 내 가설에 피드백을 받을 수 있습니다. '
-                       'AI 가설 7개는 원할 때만 공개합니다. 선택을 해제하면 일반 모드로 전체 보고서를 만듭니다.'
-                  ).pack(anchor='w', pady=(2, 8))
         self._analyze_btn = ttk.Button(analyze_frame, text='▶  분석 시작',
                                        command=self._run_analysis)
         self._analyze_btn.pack(fill='x')
@@ -264,9 +258,6 @@ class HypothesisMakerApp:
         state = 'disabled' if running else 'normal'
         self._stage0_btn.config(state=state)
         self._analyze_btn.config(state=state)
-        self._mode_btn.config(state=state)
-        if self._study:
-            self._study.set_busy(running)
 
     # ── Stage 0 ───────────────────────────────────────────────
 
@@ -367,36 +358,25 @@ class HypothesisMakerApp:
 
         # Confirm cost warning
         total = len(lab_pdfs) + len(ref_pdfs)
-        independent = self._independent.get()
-        mode = '독립적 사고 모드' if independent else '일반 모드'
-        warning = '현재 작성한 내용과 피드백은 사라집니다.\n' if self._study else ''
         if not messagebox.askyesno('분석 시작',
-                                   f'{mode}로 논문 {total}편을 분석합니다.\n{warning}'
-                                   '분석과 피드백에 API 요금이 발생할 수 있습니다.\n\n계속할까요?'):
+                                   f'논문 {total}편을 분석해 연구실 입문 가이드를 만듭니다.\n'
+                                   '분석에 API 요금이 발생할 수 있습니다.\n\n계속할까요?'):
             return
 
-        if self._study:
-            self._study.destroy()
-            self._study = None
         self._gen_btn.config(state='disabled')
         self._open_btn.config(state='disabled')
         self._progress.reset()
         self._report_data = None
         pipeline = AnalysisPipeline(client, self._update_progress)
-        analyze = pipeline.run_independent if independent else pipeline.run_full_analysis
-        self._run_task(lambda: analyze(lab_pdfs, ref_pdfs, assigned, prof_instructions),
-                       self._on_study_ready if independent else self._on_analysis_done)
-
-    def _run_task(self, work, on_success):
         self._set_buttons_state(True)
 
         def task():
             try:
-                result = work()
+                result = pipeline.run_full_analysis(lab_pdfs, ref_pdfs, assigned, prof_instructions)
             except Exception as e:
                 self._root.after(0, self._on_error, str(e))
             else:
-                self._root.after(0, on_success, result)
+                self._root.after(0, self._on_analysis_done, result)
 
         threading.Thread(target=task, daemon=True).start()
 
@@ -405,42 +385,8 @@ class HypothesisMakerApp:
         offset = widget.winfo_rooty() - self._scroll_frame.winfo_rooty()
         self._main_canvas.yview_moveto(offset / max(1, self._scroll_frame.winfo_height()))
 
-    def _on_study_ready(self, context):
-        self._study = IndependentStudy(self._scroll_frame, context, self._submit_feedback, self._reveal)
-        self._study.pack(before=self._out_frame, fill='x', padx=10, pady=4)
-        self._set_buttons_state(False)
-        self._progress.update('연구실 소개와 배경지식을 읽고 내 가설을 작성하세요.', 75)
-        self._scroll_to(self._study)
-
-    def _submit_feedback(self, limitations, hypothesis):
-        try:
-            pipeline = AnalysisPipeline(self._make_api_client(), self._update_progress)
-        except Exception as e:
-            messagebox.showerror('API 오류', str(e))
-            return
-        context = self._study.context
-        self._run_task(lambda: pipeline.give_feedback(context, limitations, hypothesis),
-                       self._on_feedback_ready)
-
-    def _on_feedback_ready(self, feedback):
-        self._study.show_feedback(feedback)
-        self._set_buttons_state(False)
-        self._progress.update('피드백이 도착했습니다. AI 가설은 아직 생성하지 않았습니다.', 100)
-        self._scroll_to(self._study.feedback_frame)
-
-    def _reveal(self):
-        try:
-            pipeline = AnalysisPipeline(self._make_api_client(), self._update_progress)
-        except Exception as e:
-            messagebox.showerror('API 오류', str(e))
-            return
-        context = self._study.context
-        self._run_task(lambda: pipeline.reveal_hypotheses(context), self._on_analysis_done)
-
     def _on_analysis_done(self, result):
         self._report_data = result
-        if self._study:
-            self._study.complete()
         self._set_buttons_state(False)
         self._gen_btn.config(state='normal')
         self._scroll_to(self._out_frame)

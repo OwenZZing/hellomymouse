@@ -395,9 +395,9 @@ class AnalysisPipeline:
     # ──────────────────────────────────────────────
     def run_stage2(self, paper_analyses: list[dict], assigned_project: str,
                    professor_instructions: str, language: str = "ko",
-                   student_level: str = "beginner", *, require_seven: bool = False) -> dict:
+                   student_level: str = "beginner") -> dict:
         """Synthesize all analyses into final report data."""
-        self.stage = 'reveal' if require_seven else 'analyze'
+        self.stage = 'analyze'
         self._progress('Stage 2: 가설 및 리포트 생성 중... (1-3분 소요)', 70)
 
         stage2_msgs = [
@@ -433,8 +433,6 @@ class AnalysisPipeline:
                 result = _parse_json_response(response)
                 if not isinstance(result, dict) or not isinstance(result.get('hypotheses'), list):
                     raise ValueError('Invalid JSON hypotheses')
-                if require_seven:
-                    starter_kit.validate_seven(result)
                 break
             except (json.JSONDecodeError, ValueError) as parse_err:
                 # Log the failing response so we can diagnose bad outputs.

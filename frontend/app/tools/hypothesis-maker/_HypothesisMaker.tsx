@@ -4,8 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import catalog from "./models.json";
 import ReviewSky from "./ReviewSky";
-import StudyGuide from "./StudyGuide";
-import { FailureNotice, WarningList, httpError, reasonCode, type JobStatus, type AnalysisWarning, type Study } from "./FailureNotice";
+import { FailureNotice, WarningList, httpError, reasonCode, type JobStatus, type AnalysisWarning } from "./FailureNotice";
 
 const originalReviewers = ["kseo_nkook", "infp_horong", "eunsuniverse", "금붕어탐사대", "김진영", "체강삼라"];
 
@@ -13,9 +12,24 @@ function readSaved<T extends { createdAt: number }>(key: string): T | null {
   try {
     const raw = localStorage.getItem(key);
     if (raw) {
-      const saved = JSON.parse(raw) as T;
-      if (Date.now() - saved.createdAt < 24 * 3600 * 1000) return saved;
-      localStorage.removeItem(key);
+      const { studyJobId, independent, ...saved } = JSON.parse(raw);
+      if (!Number.isFinite(saved.createdAt) || Date.now() - saved.createdAt >= 24 * 3600 * 1000) {
+        localStorage.removeItem(key);
+        return null;
+      }
+      const unfinished = saved.step === "study" || (studyJobId && studyJobId === saved.jobId);
+      if (unfinished) {
+        if (key === PENDING_JOB_KEY) {
+          localStorage.removeItem(key);
+          return null;
+        }
+        saved.step = "configure";
+        saved.jobId = "";
+      }
+      if (unfinished || studyJobId !== undefined || independent !== undefined) {
+        localStorage.setItem(key, JSON.stringify(saved));
+      }
+      return saved as T;
     }
   } catch {}
   return null;
@@ -35,11 +49,10 @@ interface Project {
   related_papers: string[];
 }
 
-type Step = "setup" | "upload" | "scan" | "configure" | "analyze" | "study" | "done";
+type Step = "setup" | "upload" | "scan" | "configure" | "analyze" | "done";
 
 interface PendingJob {
   jobId: string;
-  studyJobId?: string;
   sessionId: string;
   provider: Provider;
   model: string;
@@ -52,8 +65,6 @@ interface SavedFlowState {
   step: Step;
   sessionId: string;
   jobId: string;
-  studyJobId?: string;
-  independent?: boolean;
   provider: Provider;
   model: string;
   labFileCount: number;
@@ -145,6 +156,7 @@ const COPY = {
   ko: {
     backHome: "← 홈으로",
     subtitle: "신입 대학원생을 위한 연구실 입문 가이드",
+    kitIntro: "연구실 논문을 올리면 주요 연구 주제와 배경지식, 연구에 쓰인 장비와 기술을 Word 문서 하나로 정리합니다. 논문별 인용문과 PDF 쪽수를 확인하고 첫 미팅에서 논의할 가설 7개를 살펴보세요.",
     steps: ["API 설정", "PDF 업로드", "프로젝트 파악", "분석 설정", "분석 중", "완료"],
     geminiWarning: "논문마다 API를 호출합니다. 여러 편을 분석할 때는 Google AI Studio에서 분당·일일 요청 한도를 먼저 확인하세요.",
     apiKeyLabel: "API 키",
@@ -163,7 +175,7 @@ const COPY = {
     uploadDoneLabel: "업로드 완료",
     uploadSummary: (lab: number, ref: number) =>
       `연구실 논문 ${lab}편` + (ref > 0 ? ` · 참고 논문 ${ref}편` : ""),
-    scanStageLabel: "Stage 0 — 빠른 스캔",
+    scanStageLabel: "연구실 프로젝트 살펴보기",
     scanStageDesc: "논문을 바탕으로 연구실의 주요 프로젝트를 파악합니다. 선택한 모델과 사용량에 따라 API 요금이 발생할 수 있습니다.",
     scanBtn: "프로젝트 파악 시작 →",
     scanningBtn: "스캔 중...",
@@ -176,13 +188,7 @@ const COPY = {
     bgLevelLabel: "본인의 배경지식 수준",
     bgLevelOptions: ["학부 졸업 (이 분야 처음)", "학부 + 관련 수업 수강", "석사 이상 / 연구 경험 있음"],
     instrLabel: "추가 요청 사항 (선택)",
-    instrPlaceholder: "소프트 로봇 그리퍼를 맡았습니다. 에너지 효율에 관한 가설을 중심으로 제안해 주세요.",
-    modeLabel: "분석 방식",
-    generalMode: "일반 모드",
-    generalDesc: "논문 분석과 AI 가설이 담긴 Word 보고서를 바로 만듭니다.",
-    independentMode: "독립적 사고 모드",
-    independentDesc: "연구실 소개와 배경지식을 읽고 한계점 3개와 가설을 직접 작성하세요. AI 피드백을 받은 뒤 원할 때만 AI 가설 7개를 공개할 수 있습니다.",
-    studyWait: "연구실 소개와 배경지식, 논문별 인용문을 준비하고 있습니다. 이 단계에서는 AI 가설을 만들지 않습니다.",
+    instrPlaceholder: "소프트 로봇 그리퍼를 처음 연구합니다. 먼저 익힐 개념과 자주 쓰는 장비를 알려 주세요.",
     costTitle: "비용 안내",
     costDesc: "비용은 모델과 입력·출력 토큰 수에 따라 달라집니다. Gemini와 OpenRouter의 무료 한도는 모델 및 계정에 따라 다릅니다.",
     capacityWarnTitle: (n: number, model: string) => `⚠ 논문 ${n}편 × ${model}`,
@@ -191,12 +197,12 @@ const COPY = {
     capacityDangerTitle: (n: number, model: string) => `🚫 논문 ${n}편 × ${model} — 실패 가능성 높음`,
     capacityDangerBody: (maxSafe: number) =>
       `결과가 잘릴 가능성이 높습니다. 출력 한도가 더 큰 모델을 선택하거나 논문을 ${maxSafe}편 이하로 줄여주세요.`,
-    analyzeBtn: "분석 시작 →",
-    analyzingTitle: "분석 진행 중...",
-    analyzeWait: "가설을 생성하는 데 10~15분이 걸릴 수 있습니다. 분석이 끝나면 보고서가 자동으로 다운로드됩니다.",
+    analyzeBtn: "스타터 키트 만들기 →",
+    analyzingTitle: "스타터 키트를 만들고 있습니다.",
+    analyzeWait: "논문 분석과 가이드 작성에 10~15분이 걸릴 수 있습니다. 완성된 Word 문서는 자동으로 다운로드됩니다.",
     resumeWait: "이전 분석의 진행 상황을 확인하고 있습니다.",
-    doneTitle: "보고서가 완성됐습니다!",
-    doneDesc: "아래에서 Word 문서를 다운로드할 수 있습니다.",
+    doneTitle: "연구실 입문 가이드가 완성됐습니다.",
+    doneDesc: "아래에서 Word 문서를 다시 다운로드할 수 있습니다.",
     downloadBtn: "Research_Starter_Kit.docx 다운로드",
     restartBtn: "처음부터 다시",
     disclaimer: "⚠ AI 생성 초안입니다. 반드시 교수님 및 선배 연구원의 검토를 받으세요.",
@@ -230,6 +236,7 @@ const COPY = {
   en: {
     backHome: "← Back to Home",
     subtitle: "A lab orientation guide for new graduate students",
+    kitIntro: "Upload your lab’s papers to get a Word guide to its research topics, key concepts, equipment and techniques. Check quotations against the original PDF pages and explore seven hypotheses to discuss at your first lab meeting.",
     steps: ["API Setup", "Upload PDFs", "Scan Projects", "Configure", "Analyzing", "Done"],
     geminiWarning: "Analysis makes a separate API call for each paper. Check your per-minute and daily request limits in Google AI Studio before starting a large batch.",
     apiKeyLabel: "API Key",
@@ -248,7 +255,7 @@ const COPY = {
     uploadDoneLabel: "Upload complete",
     uploadSummary: (lab: number, ref: number) =>
       `${lab} lab paper${lab === 1 ? "" : "s"}` + (ref > 0 ? ` · ${ref} reference paper${ref === 1 ? "" : "s"}` : ""),
-    scanStageLabel: "Stage 0 — Quick Scan",
+    scanStageLabel: "Explore your lab’s projects",
     scanStageDesc: "AI scans the papers to identify your lab’s main projects. API charges may apply depending on the model and usage.",
     scanBtn: "Identify Projects →",
     scanningBtn: "Scanning...",
@@ -261,13 +268,7 @@ const COPY = {
     bgLevelLabel: "Your experience in this field",
     bgLevelOptions: ["Undergrad (new to this field)", "Undergrad + relevant coursework", "Master's+ / research experience"],
     instrLabel: "Additional instructions (optional)",
-    instrPlaceholder: "e.g. 'My PI told me to focus on soft robotic grippers' or 'Emphasize energy-efficiency hypotheses'",
-    modeLabel: "Analysis mode",
-    generalMode: "Standard mode",
-    generalDesc: "Generate a Word report with paper analyses and AI hypotheses right away.",
-    independentMode: "Independent thinking mode",
-    independentDesc: "Read about the lab and its research, then write three limitations and your own hypothesis. Get feedback before deciding whether to reveal seven AI hypotheses.",
-    studyWait: "Preparing your lab overview, background and paper excerpts. No AI hypotheses are generated at this stage.",
+    instrPlaceholder: "I’m new to soft robotic grippers. Which concepts and equipment should I learn about first?",
     costTitle: "Estimated cost",
     costDesc: "Cost depends on the model and the number of input and output tokens. Free limits on Gemini and OpenRouter vary by model and account.",
     capacityWarnTitle: (n: number, model: string) => `⚠ ${n} papers × ${model}`,
@@ -276,12 +277,12 @@ const COPY = {
     capacityDangerTitle: (n: number, model: string) => `🚫 ${n} papers × ${model} — very likely to fail`,
     capacityDangerBody: (maxSafe: number) =>
       `The response is very likely to be cut off. Choose a model with a higher output limit or reduce the batch to ${maxSafe} papers or fewer.`,
-    analyzeBtn: "Start Analysis →",
-    analyzingTitle: "Analysis in progress...",
-    analyzeWait: "Stage 2 (hypothesis generation) may take 10-15 minutes. The report downloads automatically when ready.",
+    analyzeBtn: "Create my starter kit →",
+    analyzingTitle: "Preparing your starter kit",
+    analyzeWait: "Analyzing your papers and writing the guide may take 10–15 minutes. The Word document downloads automatically when ready.",
     resumeWait: "Checking the status of your previous analysis.",
-    doneTitle: "Report ready!",
-    doneDesc: "Your Research Starter Kit has been generated.",
+    doneTitle: "Your lab guide is ready",
+    doneDesc: "You can download the Word document again below.",
     downloadBtn: "Download Research_Starter_Kit.docx",
     restartBtn: "Start over",
     disclaimer: "⚠ This is an AI-generated draft. Always review with your PI and senior lab members.",
@@ -317,7 +318,7 @@ const COPY = {
 // ── Step indicator ─────────────────────────────────────────────
 
 function StepBar({ current, locale }: { current: Step; locale: Locale }) {
-  const STEP_KEYS: Step[] = ["setup", "upload", "scan", "configure", current === "study" ? "study" : "analyze", "done"];
+  const STEP_KEYS: Step[] = ["setup", "upload", "scan", "configure", "analyze", "done"];
   const labels = COPY[locale].steps;
   const idx = STEP_KEYS.indexOf(current);
   return (
@@ -341,7 +342,7 @@ function StepBar({ current, locale }: { current: Step; locale: Locale }) {
               {i < idx ? "✓" : i + 1}
             </span>
             <span className={i === idx ? "" : "sr-only sm:not-sr-only"}>
-              {key === "study" ? (locale === "ko" ? "직접 생각하기" : "Reflect") : labels[i]}
+              {labels[i]}
             </span>
           </div>
         </div>
@@ -463,9 +464,6 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
   const [profName, setProfName] = useState("");
   const [bgLevel, setBgLevel] = useState("beginner");
   const [profInstructions, setProfInstructions] = useState("");
-  const [independent, setIndependent] = useState(false);
-  const [studyJobId, setStudyJobId] = useState("");
-  const [study, setStudy] = useState<Study | null>(null);
   const [jobId, setJobId] = useState("");
   const [progress, setProgress] = useState(0);
   const [progressMsg, setProgressMsg] = useState("");
@@ -638,8 +636,6 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
       profName,
       profInstructions,
       bgLevel,
-      independent,
-      studyJobId,
       locale,
       createdAt: Date.now(),
       ...next,
@@ -654,8 +650,6 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
   const expireSavedSession = () => {
     clearPendingJob();
     clearFlowState();
-    setStudy(null);
-    setStudyJobId("");
     setStep(apiKey ? "upload" : "setup");
     setReturnStep(null);
     setWarnings([]);
@@ -736,10 +730,9 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
       setWarnings(status.warnings ?? []);
       const pending = readSaved<PendingJob>(PENDING_JOB_KEY)?.jobId === id;
       if (pending) clearPendingJob();
-      const missingStudy = status.status === "done" && id === job.studyJobId && !status.study;
-      if (status.status === "error" || missingStudy) {
-        const reason = missingStudy ? "study_missing" : reasonCode(status.error);
-        const stage = missingStudy ? "study" : status.stage || "analyze";
+      if (status.status === "error") {
+        const reason = reasonCode(status.error);
+        const stage = status.stage || "analyze";
         setFailureStage(stage);
         setError(reason);
         setStep("analyze");
@@ -748,19 +741,16 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
         }
         return;
       }
-      const completedStep = status.study ? "study" : "done";
-      setStep(completedStep);
-      setStudy(status.study ?? null);
+      setStep("done");
       setProgress(100);
       setProgressMsg("");
       setError("");
       const saved = readSaved<SavedFlowState>(FLOW_STATE_KEY);
       saveFlowState({
-        ...(saved?.jobId === id ? saved : {}), step: completedStep, jobId: id, sessionId: owner,
-        studyJobId: job.studyJobId, independent: Boolean(job.studyJobId),
+        ...(saved?.jobId === id ? saved : {}), step: "done", jobId: id, sessionId: owner,
         provider: job.provider, model: job.model, labFileCount: job.paperCount, createdAt: Date.now(),
       });
-      if (!status.study && !alreadyDone) void autoDownload(id, owner).catch((err) => {
+      if (!alreadyDone) void autoDownload(id, owner).catch((err) => {
         if (!active) return;
         const reason = formatFetchError(err);
         setError(reason);
@@ -836,8 +826,6 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
       stream.onerror = reconnect;
     };
 
-    setStudyJobId(job.studyJobId ?? "");
-    setIndependent(Boolean(job.studyJobId));
     setStep("analyze");
     setError("");
     setLoading(true);
@@ -850,7 +838,7 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
     let active = true;
     const pending = readSaved<PendingJob>(PENDING_JOB_KEY);
     const saved = readSaved<SavedFlowState>(FLOW_STATE_KEY);
-    const job = pending || (saved?.jobId && (saved.step === "analyze" || saved.step === "study" || saved.step === "done")
+    const job = pending || (saved?.jobId && (saved.step === "analyze" || saved.step === "done")
       ? { ...saved, paperCount: saved.labFileCount } : null);
     if (saved && (!job || saved.sessionId === job.sessionId)) {
       setSessionId(saved.sessionId);
@@ -864,7 +852,6 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
       setProfName(saved.profName || "");
       setProfInstructions(saved.profInstructions || "");
       setBgLevel(saved.bgLevel || "beginner");
-      setIndependent(Boolean(saved.independent));
     }
     if (job) {
       setJobId(job.jobId);
@@ -889,16 +876,6 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
     return () => { active = false; stopWatching.current?.(); };
   }, []);
 
-  const startJob = (id: string, parentStudyId = "") => {
-    setJobId(id);
-    const job: PendingJob = {
-      jobId: id, studyJobId: parentStudyId, sessionId, provider, model, paperCount, locale, createdAt: Date.now(),
-    };
-    savePendingJob(job);
-    saveFlowState({ step: "analyze", jobId: id, sessionId, studyJobId: parentStudyId });
-    watchJob(job);
-  };
-
   const handleAnalyze = async () => {
     setError("");
     setWarnings([]);
@@ -916,9 +893,20 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
         professor_instructions: profInstructions,
         student_level: bgLevel,
         language: locale,
-        independent_mode: independent,
       });
-      startJob(data.job_id, independent ? data.job_id : "");
+      setJobId(data.job_id);
+      const job = {
+        jobId: data.job_id,
+        sessionId,
+        provider,
+        model,
+        paperCount,
+        locale,
+        createdAt: Date.now(),
+      };
+      savePendingJob(job);
+      saveFlowState({ step: "analyze", jobId: data.job_id, sessionId });
+      watchJob(job);
     } catch (e) {
       const msg = formatFetchError(e);
       if (msg === "session_expired") {
@@ -929,41 +917,6 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
       reportFailure("analyze_start", msg);
       setLoading(false);
     }
-  };
-
-  const handleStudyAction = async (reflection?: { limitations: string[]; hypothesis: string }) => {
-    if (loading || !study || !studyJobId || !apiKey.trim() || (!reflection && !study.feedback)) return;
-    const action = reflection ? "feedback" : "reveal";
-    setError("");
-    setLoading(true);
-    setFailureSubmitted(false);
-    try {
-      const data = await post(`/api/job/${encodeURIComponent(studyJobId)}/${action}`, {
-        session_id: sessionId, api_key: apiKey, ...reflection,
-      });
-      if (reflection) {
-        if (typeof data.feedback !== "string" || !data.feedback.trim()) throw new Error("json_parse_failure");
-        setStudy({ ...study, feedback: data.feedback });
-        setLoading(false);
-      } else {
-        if (!data.job_id) throw new Error("job_missing");
-        setProgress(0);
-        startJob(data.job_id, studyJobId);
-      }
-    } catch (e) {
-      const reason = formatFetchError(e);
-      setError(reason);
-      setLoading(false);
-      void reportFailure(action, reason, studyJobId);
-    }
-  };
-
-  const returnToStudy = () => {
-    clearPendingJob();
-    setJobId(studyJobId);
-    setProgress(0);
-    saveFlowState({ step: "study", jobId: studyJobId });
-    watchJob({ jobId: studyJobId, studyJobId, sessionId, provider, model, paperCount, locale, createdAt: Date.now() }, true, true);
   };
 
   const handleSubmitReview = async () => {
@@ -1015,9 +968,7 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
     setJobId("");
     setFailureSubmitted(false);
     const next = step === "scan" ? "scan" : "configure";
-    setStudyJobId("");
-    setStudy(null);
-    saveFlowState({ step: next, jobId: "", studyJobId: "" });
+    saveFlowState({ step: next, jobId: "" });
     setReturnStep(next);
     setStep("setup");
   };
@@ -1047,9 +998,6 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
   const handleReset = () => {
     stopWatching.current?.();
     clearPendingJob();
-    setStudyJobId("");
-    setStudy(null);
-    setIndependent(false);
     setWarnings([]);
     setReturnStep(null);
     setReviewError(false);
@@ -1086,7 +1034,12 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
         </div>
 
         <h1 className="text-3xl font-bold text-zinc-100 mb-2">Research Starter Kit</h1>
-        <p className="text-zinc-500 text-sm mb-10">{c.subtitle}</p>
+        <div className="mb-8">
+          <p className="text-sm font-medium text-violet-300">{c.subtitle}</p>
+          {step === "setup" && (
+            <p className="mt-3 break-keep text-sm leading-relaxed text-zinc-400">{c.kitIntro}</p>
+          )}
+        </div>
 
         <StepBar current={step} locale={locale} />
 
@@ -1311,19 +1264,6 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
         {/* ── Step: configure ── */}
         {step === "configure" && (
           <div className="space-y-6">
-            <fieldset disabled={loading} className="space-y-2">
-              <legend className="mb-2 text-sm text-zinc-400">{c.modeLabel}</legend>
-              {[false, true].map((isIndependent) => (
-                <label key={String(isIndependent)} className={`flex cursor-pointer items-start gap-3 rounded-lg border p-4 transition-colors ${independent === isIndependent ? "border-violet-500/60 bg-violet-500/5" : "border-zinc-700 hover:border-zinc-500"}`}>
-                  <input type="radio" name="analysis-mode" className="mt-1 accent-violet-500"
-                    checked={independent === isIndependent} onChange={() => setIndependent(isIndependent)} />
-                  <span>
-                    <span className="block text-sm font-medium text-zinc-100">{isIndependent ? c.independentMode : c.generalMode}</span>
-                    <span className="mt-1 block break-keep text-xs leading-relaxed text-zinc-400">{isIndependent ? c.independentDesc : c.generalDesc}</span>
-                  </span>
-                </label>
-              ))}
-            </fieldset>
             {labName && (
               <div className="p-4 rounded-lg bg-zinc-900 border border-zinc-800">
                 <p className="text-xs text-zinc-500 mb-1">{c.labNameLabel}</p>
@@ -1466,11 +1406,6 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
           </div>
         )}
 
-        {step === "study" && study && (
-          <StudyGuide study={study} locale={locale} model={model} apiKey={apiKey} onKeyChange={setApiKey}
-            onAction={handleStudyAction} onReset={handleReset} loading={loading} />
-        )}
-
         {/* ── Step: analyze ── */}
         {step === "analyze" && (
           <div className="space-y-6">
@@ -1488,20 +1423,16 @@ export default function HypothesisMaker({ locale = "ko" }: { locale?: Locale }) 
               <p className="text-sm text-zinc-500 min-h-[1.25rem]">{progressMsg}</p>
             </div>}
             {!error && <div className="p-4 rounded-lg bg-zinc-900/50 border border-zinc-800">
-              <p className="text-xs text-zinc-400">{studyJobId && studyJobId === jobId ? c.studyWait : c.analyzeWait}</p>
+              <p className="text-xs text-zinc-400">{c.analyzeWait}</p>
             </div>}
             {error && (
               <>
                 {waiting ? (
                   <button
-                    onClick={() => watchJob({ jobId, studyJobId, sessionId, provider, model, paperCount, locale, createdAt: Date.now() }, true)}
+                    onClick={() => watchJob({ jobId, sessionId, provider, model, paperCount, locale, createdAt: Date.now() }, true)}
                     className="w-full py-3 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-sm"
                   >
                     {locale === "ko" ? "기존 작업 상태 확인" : "Check this job again"}
-                  </button>
-                ) : studyJobId && studyJobId !== jobId ? (
-                  <button onClick={returnToStudy} className="w-full py-3 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-sm">
-                    {locale === "ko" ? "내 피드백으로 돌아가기" : "Return to my feedback"}
                   </button>
                 ) : error !== "job_missing" && error !== "report_missing" && (
                   <button onClick={returnToSettings} className="w-full py-3 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-sm">
