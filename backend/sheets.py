@@ -12,7 +12,7 @@ _gc: gspread.Client | None = None
 
 _REVIEW_FIELDS = ["name", "field", "position", "stars", "comment", "provider", "model", "created"]
 _REVIEW_HEADERS = [*_REVIEW_FIELDS, "tool"]
-_WIDGET_HEADERS = ["date", "stairs", "button_count", "usage_count", "view_count"]
+_WIDGET_HEADERS = ["date", "stairs", "button_count", "hypotheses_count", "view_count", "handbook_count"]
 _FAILURE_HEADERS = [
     "created", "provider", "model", "paper_count", "stage",
     "error", "user_comment", "contact",
@@ -95,20 +95,20 @@ def delete_review(row_index: int):
 
 
 def save_widget(date: str, stairs: int, button_count: int,
-                usage_count: int = 0, view_count: int = 0):
+                usage_counts: dict[str, int], view_count: int) -> dict[str, int]:
     ws = _sheet("Stairs")
-    if not ws.row_values(1):
-        ws.append_row(_WIDGET_HEADERS)
-    # Update existing row for today or append new
     rows = ws.get_all_values()
-    for i, row in enumerate(rows[1:], start=2):  # skip header
-        if row[0] == date:
-            ws.update_cell(i, 2, stairs)
-            ws.update_cell(i, 3, button_count)
-            ws.update_cell(i, 4, usage_count)
-            ws.update_cell(i, 5, view_count)
-            return
-    ws.append_row([date, stairs, button_count, usage_count, view_count])
+    counts = _report_counts(rows)
+    for tool in counts:
+        counts[tool] = max(counts[tool], usage_counts[tool])
+    values = [stairs, button_count, counts["hypotheses"], view_count, counts["handbook"]]
+    for i, row in enumerate(rows[1:], start=2):
+        if row and row[0] == date:
+            ws.update(range_name=f"B{i}:F{i}", values=[values])
+            break
+    else:
+        ws.append_row([date, *values])
+    return counts
 
 
 def _max_col_value(rows: list[list[str]], col_index: int) -> int:
@@ -121,6 +121,11 @@ def _max_col_value(rows: list[list[str]], col_index: int) -> int:
             except ValueError:
                 pass
     return best
+
+
+def _report_counts(rows: list[list[str]]) -> dict[str, int]:
+    # D contains the historical cumulative total, now assigned to Hypothesis Maker.
+    return {"hypotheses": _max_col_value(rows, 3), "handbook": _max_col_value(rows, 5)}
 
 
 # ── Failures (analyzer failure feedback) ─────────────────────
@@ -140,11 +145,10 @@ def get_widget() -> dict:
     ws = _sheet("Stairs")
     rows = ws.get_all_values()
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    counts = _report_counts(rows)
     if len(rows) <= 1:
         return {"stairs": 0, "button_count": 0, "last_updated": "",
-                "usage_count": 0, "view_count": 0}
-    # usage_count는 계속 누적 (총 사용 횟수 유지)
-    max_usage = _max_col_value(rows, 3)
+                "usage_counts": counts, "view_count": 0}
     last = rows[-1]
     last_date = last[0]
     # button_count, view_count: 오늘 row가 있으면 오늘 값, 없으면 0 (하루 단위 리셋)
@@ -158,6 +162,6 @@ def get_widget() -> dict:
         "stairs": int(last[1]) if last[1] else 0,
         "button_count": today_button,
         "last_updated": last_date,
-        "usage_count": max_usage,
+        "usage_counts": counts,
         "view_count": today_views,
     }

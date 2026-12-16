@@ -245,3 +245,76 @@ test("homepage rating follows the tool slug, excludes unrated feedback and hides
     assert.ok(rating("hypotheses").includes(locale === "ko" ? "평가 2건" : "2 ratings"));
   }
 });
+
+test("both homepages show separate report totals and share the stair widget response", t => {
+  const widget = {
+    usage_counts: { handbook: 0, hypotheses: 1234 },
+    usage_count: 1234, stairs: 5, button_count: 3, view_count: 88,
+  };
+  const data = t.mock.method(require(compiled + "/Widget.js"), "useWidget", () => widget);
+  for (const locale of ["ko", "en"]) {
+    const ko = locale === "ko";
+    const prefix = ko ? "" : "/en";
+    const home = render(require(compiled + prefix + "/page.js").default);
+    const plain = html => html.replace(/<[^>]*>/g, "").replace(/\s+/g, " ");
+    const cards = new Map([...home.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>(.*?)<\/a>/gs)]
+      .map(match => [match[1], plain(match[2])]));
+    const kit = cards.get(prefix + "/tools/hypothesis-maker");
+    const maker = cards.get(prefix + "/tools/hypotheses");
+    assert.ok(kit.includes(ko ? "누적 보고서 0건" : "0 reports generated"));
+    assert.ok(!kit.includes("1,234"));
+    assert.ok(maker.includes(ko ? "누적 보고서 1,234건" : "1,234 reports generated"));
+    assert.doesNotMatch(cards.get(prefix + "/tools/surgery-trainer"), /누적 보고서|reports generated/);
+    assert.ok(plain(home).includes(ko ? "조회 88회" : "88 views"));
+    assert.ok(plain(home).includes(ko ? "응원 3회" : "3 cheers"));
+  }
+  assert.equal(data.mock.callCount(), 2);
+});
+
+test("legacy totals belong to Hypothesis Maker, while invalid or missing counts stay hidden", () => {
+  const { ReportCount } = require(compiled + "/Widget.js");
+  const label = (slug, widget) => render(ReportCount, { slug, widget, locale: "en" }).replace(/<[^>]*>/g, "");
+  assert.equal(label("hypothesis-maker", { usage_count: 75 }), "0 reports generated");
+  assert.equal(label("hypotheses", { usage_count: 75 }), "75 reports generated");
+  assert.equal(label("hypotheses", { usage_count: 0 }), "0 reports generated");
+  const counts = { usage_count: 41, usage_counts: { handbook: 1, hypotheses: 40 } };
+  assert.equal(label("hypothesis-maker", counts), "1 report generated");
+  assert.equal(label("hypotheses", counts), "40 reports generated");
+  for (const widget of [null, {}, { usage_count: null }, { usage_count: -1 }, { usage_count: "3" },
+    { usage_count: 32, usage_counts: null }, { usage_counts: { handbook: 1.2, hypotheses: -2 } }]) {
+    assert.equal(label("hypothesis-maker", widget), "");
+    assert.equal(label("hypotheses", widget), "");
+  }
+});
+
+test("the first view POST supplies both totals and refreshes use a single GET", async () => {
+  const { requestWidget } = require(compiled + "/Widget.js");
+  const calls = [];
+  const state = new Map();
+  const storage = { getItem: key => state.get(key), setItem: (key, value) => state.set(key, value) };
+  const widget = { stairs: 5, view_count: 77, usage_counts: { handbook: 0, hypotheses: 9 } };
+  const request = async (url, options) => {
+    calls.push([options.method, url.slice(url.indexOf("/api/"))]);
+    return Response.json(widget);
+  };
+  const initial = requestWidget(storage, request);
+  assert.equal(requestWidget(storage, request), initial);
+  assert.deepEqual(await initial, widget);
+  assert.equal(state.get("hmm_view_counted"), "1");
+  assert.deepEqual(await requestWidget(storage, request), widget);
+  assert.deepEqual(calls, [["POST", "/api/widget/view"], ["GET", "/api/widget"]]);
+});
+
+test("failed view recording falls back to GET without recording a false view or a zero total", async () => {
+  const { requestWidget } = require(compiled + "/Widget.js");
+  const storage = { getItem: () => null, setItem: assert.fail };
+  const calls = [];
+  const unavailable = () => Response.json({ usage_count: 0 }, { status: 503 });
+  const data = await requestWidget(storage, async (_url, options) => {
+    calls.push(options.method);
+    return options.method === "POST" ? unavailable() : Response.json({ usage_count: 17 });
+  });
+  assert.deepEqual(calls, ["POST", "GET"]);
+  assert.equal(data.usage_count, 17);
+  await assert.rejects(requestWidget(null, unavailable), /Widget unavailable/);
+});

@@ -4,28 +4,9 @@ import Link from "next/link";
 import BrainInSquares from "../BrainInSquares";
 import { useEffect, useState } from "react";
 import { AverageRating, useReviews } from "../tools/hypothesis-maker/Reviews";
+import { ReportCount, useWidget, type WidgetData } from "../Widget";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
-
-function UsageCount() {
-  const [count, setCount] = useState<number | null>(null);
-
-  useEffect(() => {
-    fetch(`${API_URL}/api/widget`)
-      .then((r) => r.json())
-      .then((d) => setCount(d.usage_count ?? 0))
-      .catch(() => {});
-  }, []);
-
-  if (count === null || count === 0) return null;
-
-  return (
-    <p className="text-xs text-zinc-500 mt-3 font-mono">
-      <span className="text-violet-400 font-semibold">{count.toLocaleString("en-US")}</span>{" "}
-      {count === 1 ? "report" : "reports"} generated across both tools
-    </p>
-  );
-}
 
 const tools = [
   {
@@ -130,53 +111,15 @@ function RecentCommits() {
   );
 }
 
-function StairWidget() {
-  const [stairs, setStairs] = useState<number | null>(null);
-  const [buttonCount, setButtonCount] = useState(0);
-  const [views, setViews] = useState<number | null>(null);
+function StairWidget({ widget }: { widget: WidgetData | null }) {
   const [pressed, setPressed] = useState(false);
-
-  useEffect(() => {
-    const key = "hmm_view_counted";
-    const alreadyCounted = sessionStorage.getItem(key);
-
-    type WidgetData = {
-      stairs?: number;
-      button_count?: number;
-      view_count?: number;
-    };
-
-    const apply = (d: WidgetData) => {
-      setStairs(d.stairs ?? 0);
-      setButtonCount(d.button_count ?? 0);
-      setViews(d.view_count ?? 0);
-    };
-
-    if (alreadyCounted) {
-      fetch(`${API_URL}/api/widget`)
-        .then((r) => r.json())
-        .then(apply)
-        .catch(() => {});
-    } else {
-      fetch(`${API_URL}/api/widget/view`, { method: "POST" })
-        .then((r) => r.json())
-        .then((d) => {
-          sessionStorage.setItem(key, "1");
-          apply(d);
-        })
-        .catch(() => {
-          fetch(`${API_URL}/api/widget`)
-            .then((r) => r.json())
-            .then(apply)
-            .catch(() => {});
-        });
-    }
-  }, []);
+  const stairs = widget?.stairs ?? null;
+  const views = widget?.view_count ?? null;
+  const buttonCount = (widget?.button_count ?? 0) + Number(pressed);
 
   const handlePress = async () => {
     if (pressed) return;
     setPressed(true);
-    setButtonCount((n) => n + 1);
     await fetch(`${API_URL}/api/widget/button`, { method: "POST" }).catch(() => {});
   };
 
@@ -214,6 +157,7 @@ function StairWidget() {
 
 export default function HomeEN() {
   const { reviews } = useReviews();
+  const widget = useWidget();
   return (
     <main className="max-w-4xl mx-auto px-6 py-6">
       {/* Hero */}
@@ -259,7 +203,7 @@ export default function HomeEN() {
 
       <div className="h-px bg-zinc-800 mb-4" />
 
-      <StairWidget />
+      <StairWidget widget={widget} />
       <RecentCommits />
 
       <div className="h-px bg-zinc-800 mb-4" />
@@ -307,7 +251,7 @@ export default function HomeEN() {
                   </div>
                   <AverageRating reviews={reviews} slug={tool.slug} locale="en" />
                 </div>
-                {tool.slug === "hypothesis-maker" && <UsageCount />}
+                <ReportCount widget={widget} slug={tool.slug} locale="en" />
               </Link>
             ) : (
               <div

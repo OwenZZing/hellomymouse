@@ -766,7 +766,7 @@ def _launch_job(job_id: str, job: dict, session: dict, api_key: str, cache: dict
                 job["counted"] = True
             checkpoint(save_cache=True)
         if count:
-            _increment_usage_count()
+            _increment_usage_count(job.get("tool", "handbook"))
 
     threading.Thread(target=run_analysis, daemon=True).start()
     return {"job_id": job_id}
@@ -1092,32 +1092,50 @@ async def download(job_id: str, session: str | None = None, file: str | None = N
 
 from datetime import datetime, timezone
 
-# In-memory cache for widget (reduces Sheets API calls)
-_widget_cache: dict = {
-    "stairs": 0,
-    "button_count": 0,
-    "last_updated": "",
-    "usage_count": 0,
-    "view_count": 0,
-}
-_widget_loaded = False
+_widget_lock = threading.Lock()
+_widget_cache: dict | None = None
+_pending_reports = {"handbook": 0, "hypotheses": 0}
 
 
-def _load_widget():
-    global _widget_cache, _widget_loaded
-    if not _widget_loaded:
-        try:
-            _widget_cache = sheets.get_widget()
-        except Exception as e:
-            print(f"[sheets] get_widget failed: {type(e).__name__}")
-        _widget_loaded = True
+def _widget_state(*, report_tool: str | None = None, stairs: int | None = None,
+                  increment: Literal["button_count", "view_count"] | None = None) -> dict:
+    global _widget_cache
+    with _widget_lock:
+        if report_tool:
+            _pending_reports[report_tool] += 1
+        if _widget_cache is None:
+            try:
+                _widget_cache = sheets.get_widget()
+            except Exception as e:
+                print(f"[sheets] get_widget failed: {type(e).__name__}")
+                raise HTTPException(503, "위젯을 불러올 수 없습니다.") from e
+
+        state = _widget_cache
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        if state["last_updated"] != today:
+            state.update(button_count=0, view_count=0, last_updated=today)
+        if stairs is not None:
+            state["stairs"] = stairs
+        if increment:
+            state[increment] += 1
+        counts = {tool: state["usage_counts"][tool] + n for tool, n in _pending_reports.items()}
+        if increment or stairs is not None or any(_pending_reports.values()):
+            try:
+                counts = sheets.save_widget(
+                    today, state["stairs"], state["button_count"], counts, state["view_count"]
+                )
+            except Exception as e:
+                print(f"[sheets] save_widget failed: {type(e).__name__}")
+            else:
+                state["usage_counts"] = counts
+                for tool in _pending_reports:
+                    _pending_reports[tool] = 0
+        return {**state, "usage_counts": counts, "usage_count": sum(counts.values())}
 
 
 @app.get("/api/widget")
-async def get_widget():
-    _load_widget()
-    _rollover_if_new_day()
-    return _widget_cache
+def get_widget():
+    return _widget_state()
 
 
 class StairsBody(BaseModel):
@@ -1125,29 +1143,8 @@ class StairsBody(BaseModel):
     secret: str = ""
 
 
-def _save_widget_all():
-    """Persist current widget cache to Sheets using today's date."""
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    sheets.save_widget(
-        today,
-        _widget_cache.get("stairs", 0),
-        _widget_cache.get("button_count", 0),
-        _widget_cache.get("usage_count", 0),
-        _widget_cache.get("view_count", 0),
-    )
-
-
-def _rollover_if_new_day():
-    """button_count와 view_count는 하루 단위로 리셋. last_updated가 오늘이 아니면 0으로."""
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    if _widget_cache.get("last_updated") != today:
-        _widget_cache["button_count"] = 0
-        _widget_cache["view_count"] = 0
-        _widget_cache["last_updated"] = today
-
-
 @app.post("/api/widget/stairs")
-async def update_stairs(body: StairsBody):
+def update_stairs(body: StairsBody):
     expected = os.environ.get("WIDGET_SECRET")
     if not expected:
         # Never allow a default — if the server hasn't set WIDGET_SECRET,
@@ -1155,52 +1152,24 @@ async def update_stairs(body: StairsBody):
         raise HTTPException(503, "위젯 설정이 초기화되지 않았습니다.")
     if body.secret != expected:
         raise HTTPException(403, "비밀번호가 틀렸습니다.")
-    _load_widget()
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    _widget_cache["stairs"] = body.count
-    _widget_cache["last_updated"] = today
-    try:
-        _save_widget_all()
-    except Exception as e:
-        print(f"[sheets] save_widget failed: {type(e).__name__}")
-    return _widget_cache
+    return _widget_state(stairs=body.count)
 
 
 @app.post("/api/widget/button")
-async def press_button():
-    _load_widget()
-    _rollover_if_new_day()
-    _widget_cache["button_count"] += 1
-    try:
-        _save_widget_all()
-    except Exception as e:
-        print(f"[sheets] save_widget failed: {type(e).__name__}")
-    return {"button_count": _widget_cache["button_count"]}
+def press_button():
+    return {"button_count": _widget_state(increment="button_count")["button_count"]}
 
 
 @app.post("/api/widget/view")
-async def record_view():
-    """Increment today's homepage view counter (하루 단위 리셋) and return the full
-    widget state in one call. Frontend gates this per session (sessionStorage)
-    to avoid refresh-spam inflation."""
-    _load_widget()
-    _rollover_if_new_day()
-    _widget_cache["view_count"] = _widget_cache.get("view_count", 0) + 1
-    try:
-        _save_widget_all()
-    except Exception as e:
-        print(f"[sheets] view increment failed: {type(e).__name__}")
-    return _widget_cache
+def record_view():
+    return _widget_state(increment="view_count")
 
 
-def _increment_usage_count():
-    """Bump the cumulative hypothesis-maker usage counter. Safe to fail silently."""
+def _increment_usage_count(tool: str):
     try:
-        _load_widget()
-        _widget_cache["usage_count"] = _widget_cache.get("usage_count", 0) + 1
-        _save_widget_all()
-    except Exception as e:
-        print(f"[sheets] usage increment failed: {type(e).__name__}")
+        _widget_state(report_tool=tool)
+    except HTTPException:
+        pass
 
 
 if __name__ == "__main__":

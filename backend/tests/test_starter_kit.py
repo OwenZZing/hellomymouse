@@ -8,7 +8,7 @@ import unittest
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import call, patch
 from zipfile import ZipFile
 
 import pymupdf
@@ -85,12 +85,14 @@ class ReportApiCase(unittest.TestCase):
             report["status"] = "ready"
         return manifest
 
-    def wait_job(self, job):
+    def wait_job(self, job, expected_count=1):
         url = f"/api/job/{job}/status?session={self.owner}"
         until = time.monotonic() + 10
         while time.monotonic() < until:
             status = self.client.get(url).json()
-            if status.get("status") == "error" or (status.get("status") == "done" and self.count.called):
+            if status.get("status") == "error" or (
+                status.get("status") == "done" and self.count.call_count >= expected_count
+            ):
                 return status
             time.sleep(0.025)
         self.fail("Analysis did not complete")
@@ -152,7 +154,7 @@ class StarterKitTests(ReportApiCase):
         self.assertNotIn("Lab A", str(status))
         self.assertEqual(status["files"][0]["filename"], "Your Lab Handbook.docx")
         self.assert_handbook(status, ["00", "01", "02", "03", "04"])
-        self.count.assert_called_once()
+        self.count.assert_called_once_with("handbook")
 
     def test_regular_report_recovers_with_no_additional_requests(self):
         body = {**self.upload(), "independent_mode": False}
@@ -171,7 +173,7 @@ class StarterKitTests(ReportApiCase):
         self.assertEqual(self.client.get(f"/api/download/{self.job}?session={self.owner}").status_code, 200)
         self.assertEqual(self.retry().status_code, 409)
         self.assertEqual(len(self.calls), 2)
-        self.count.assert_called_once()
+        self.count.assert_called_once_with("handbook")
 
     def test_retry_a_skipped_paper_even_when_handbook_was_rendered(self):
         self.failures.add("paper")
@@ -182,7 +184,7 @@ class StarterKitTests(ReportApiCase):
         self.assertEqual(self.retry(api_key="new-test-key").status_code, 200)
         self.assertFalse(self.wait_job(self.job)["needs_api"])
         self.assertEqual(self.api.call_count, 2)
-        self.count.assert_called_once()
+        self.count.assert_called_once_with("handbook")
 
     def test_partial_render_retries_without_key_after_restart(self):
         self.failures.add("03")
@@ -198,7 +200,7 @@ class StarterKitTests(ReportApiCase):
         self.assert_handbook(self.wait_job(self.job), ["00", "01", "02", "03", "04"])
         self.assertEqual(len(self.calls), 2)
         self.api.assert_called_once()
-        self.count.assert_called_once()
+        self.count.assert_called_once_with("handbook")
 
     def test_handbook_pipeline_reuses_verified_sources_across_disk_restore(self):
         self.enterContext(patch.dict(sys.modules, {"handbook": handbook}))
@@ -256,7 +258,7 @@ class StarterKitTests(ReportApiCase):
         self.assertIn("unreadable_pages", str(status["warnings"]))
         self.assertIn("partial_excerpt", str(status["warnings"]))
         self.api.assert_called_once()
-        self.count.assert_called_once()
+        self.count.assert_called_once_with("handbook")
 
     def test_failed_retry_preserves_the_previous_handbook(self):
         self.failures.add("03")
@@ -270,7 +272,7 @@ class StarterKitTests(ReportApiCase):
         self.assertEqual(self.retry().status_code, 200)
         self.assert_handbook(self.wait_job(self.job), ["00", "01", "02", "03", "04"])
         self.api.assert_called_once()
-        self.count.assert_called_once()
+        self.count.assert_called_once_with("handbook")
 
     def test_legacy_volumes_remain_available_after_single_document_migration(self):
         self.start(self.upload())
@@ -301,7 +303,7 @@ class StarterKitTests(ReportApiCase):
         self.assertEqual(self.download("02").content, b"02.docx")
         self.assertEqual(self.download("zip").status_code, 200)
         self.api.assert_called_once()
-        self.count.assert_called_once()
+        self.count.assert_called_once_with("handbook")
 
     def test_failed_render_counts_only_after_a_successful_retry(self):
         self.failures.update(["00", "01", "02", "03", "04"])
@@ -315,7 +317,7 @@ class StarterKitTests(ReportApiCase):
         self.assertEqual(self.retry().status_code, 200)
         self.assertEqual(self.wait_job(self.job)["status"], "done")
         self.api.assert_called_once()
-        self.count.assert_called_once()
+        self.count.assert_called_once_with("handbook")
 
     def test_interrupted_render_keeps_ready_handbook_and_restarts_without_a_key(self):
         self.start(self.upload())
@@ -333,7 +335,7 @@ class StarterKitTests(ReportApiCase):
         self.assertEqual(self.retry().status_code, 200)
         self.assertEqual(self.wait_job(self.job)["chapters"][3]["status"], "ready")
         self.api.assert_called_once()
-        self.count.assert_called_once()
+        self.count.assert_called_once_with("handbook")
 
     def test_retry_requires_key_only_for_pending_analysis_and_never_runs_twice(self):
         self.failures.add("analysis")
@@ -349,7 +351,7 @@ class StarterKitTests(ReportApiCase):
         self.resume.set()
         self.assert_handbook(self.wait_job(self.job), ["00", "01", "02", "03", "04"])
         self.assertEqual(self.api.call_count, 2)
-        self.count.assert_called_once()
+        self.count.assert_called_once_with("handbook")
 
     def test_progress_shows_chapters_only_until_the_handbook_is_saved(self):
         self.resume.clear()
@@ -473,7 +475,7 @@ class HypothesisApiTests(ReportApiCase):
         main._persist_job_state(starter, main.jobs[starter])
         self.job = self.client.post("/api/hypotheses", json={**body, "tool": "handbook"}).json()["job_id"]
         self.assertNotEqual(self.job, starter)
-        status = self.wait_job(self.job)
+        status = self.wait_job(self.job, expected_count=2)
         self.assertEqual(status["status"], "done")
         self.assertEqual(status["tool"], "hypotheses")
         self.assertEqual(status["files"][0]["filename"], "Hypothesis Report.docx")
@@ -494,7 +496,7 @@ class HypothesisApiTests(ReportApiCase):
         self.assertEqual(Document(BytesIO(default.content)).paragraphs[0].text, "Hypothesis Report.docx")
         self.assertEqual(self.retry().status_code, 409)
         self.assertEqual(self.api.call_count, 2)
-        self.assertEqual(self.count.call_count, 2)
+        self.assertEqual(self.count.call_args_list, [call("handbook"), call("hypotheses")])
 
     def test_hypothesis_pipeline_rebuilds_word_from_the_persisted_analysis(self):
         self.enterContext(patch.dict(sys.modules, {"handbook": handbook, "hypothesis_report": hypothesis_report}))
@@ -516,6 +518,7 @@ class HypothesisApiTests(ReportApiCase):
         self.assertNotIn("private-detail", str(failed))
         self.assertFalse(failed["needs_api"])
         self.assertEqual(self.download("hypotheses").status_code, 404)
+        self.count.assert_not_called()
         main.jobs.clear()
         main.sessions.clear()
         self.assertEqual(self.retry().json(), {"job_id": self.job})
@@ -537,7 +540,7 @@ class HypothesisApiTests(ReportApiCase):
         self.assertIn("We used ImageJ to measure edge length in synthetic tiles.", xml)
         self.assertNotIn(body["api_key"], xml)
         self.api.assert_called_once()
-        self.count.assert_called_once()
+        self.count.assert_called_once_with("hypotheses")
 
     def test_hypothesis_render_retry_and_owner_validation(self):
         self.failures.add("save")
@@ -563,7 +566,7 @@ class HypothesisApiTests(ReportApiCase):
         self.assertEqual(self.retry().status_code, 404)
         self.assertFalse(main._cache_path(self.job).exists())
         self.api.assert_called_once()
-        self.count.assert_called_once()
+        self.count.assert_called_once_with("hypotheses")
 
     def test_one_upload_can_run_both_tools_without_duplicate_jobs(self):
         body = self.upload()
@@ -578,8 +581,9 @@ class HypothesisApiTests(ReportApiCase):
             self.assertEqual(self.client.post("/api/analyze", json={**body, "major": "Math"}).status_code, 409)
         finally:
             self.resume.set()
-        self.assertEqual(self.wait_job(starter)["status"], "done")
+        self.assertEqual(self.wait_job(starter, expected_count=2)["status"], "done")
         self.assertEqual(self.api.call_count, 2)
+        self.assertEqual(self.count.call_args_list, [call("hypotheses"), call("handbook")])
 
     def test_hypothesis_provider_error_is_sanitized_and_needs_a_key(self):
         self.failures.add("quota")
@@ -587,6 +591,7 @@ class HypothesisApiTests(ReportApiCase):
         self.job = self.client.post("/api/hypotheses", json=body).json()["job_id"]
         status = self.wait_job(self.job)
         self.assertEqual(status["error"], "credit_exhausted")
+        self.count.assert_not_called()
         self.assertEqual(status["stage"], "hypotheses")
         self.assertTrue(status["needs_api"])
         self.assertNotIn(body["api_key"], str(status))
@@ -597,4 +602,4 @@ class HypothesisApiTests(ReportApiCase):
         self.assertEqual(self.retry(api_key="replacement-test-key").json(), {"job_id": self.job})
         self.assertEqual(self.wait_job(self.job)["status"], "done")
         self.assertEqual(self.api.call_count, 2)
-        self.count.assert_called_once()
+        self.count.assert_called_once_with("hypotheses")
