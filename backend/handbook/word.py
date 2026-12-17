@@ -11,6 +11,7 @@ from docx.oxml.ns import qn
 from docx.shared import Mm, Pt, RGBColor
 from lxml import etree
 
+from .circuit import circuit_diagram
 from .connections import diagram
 
 
@@ -193,9 +194,18 @@ class Handbook:
         return p
 
     def concept_diagram(self, labels):
+        self._illustration(lambda: diagram(labels), self.t("개념 연결", "Concept connections") + " · " + " / ".join(labels))
+
+    def basal_ganglia_diagram(self):
+        self._illustration(lambda: circuit_diagram(self.en), self.t(
+            "기저핵의 연결 예시. 선조체 안쪽(DMS)에서 외측 창백핵(GPe)으로, GPe에서 선조체 바깥쪽(DLS)으로.",
+            "Selected basal ganglia connections. From dorsomedial striatum (DMS) to external globus pallidus (GPe), "
+            "and from GPe to dorsolateral striatum (DLS)."))
+
+    def _illustration(self, render, description):
         p = None
         try:
-            image = diagram(labels)
+            image = render()
             if not image:
                 return
             p = self.doc.add_paragraph()
@@ -204,7 +214,7 @@ class Handbook:
             p.paragraph_format.space_before = Pt(6)
             p.paragraph_format.space_after = Pt(8)
             shape = p.add_run().add_picture(BytesIO(image), width=Mm(143))
-            shape._inline.docPr.set("descr", self.t("개념 연결", "Concept connections") + " · " + " / ".join(labels))
+            shape._inline.docPr.set("descr", description)
         except Exception:
             if p is not None:
                 p._p.getparent().remove(p._p)

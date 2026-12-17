@@ -3,6 +3,7 @@ import json
 import re
 from pathlib import Path
 
+from .circuit import circuit_context
 from .connections import reading_order
 from .software import scan_usage, supplement_methods
 
@@ -44,6 +45,13 @@ _RANKED_CONCEPTS = """Use simpler concepts to explain specialized ones. Avoid na
 Rate each term independently of its frequency or batch. Set specialization to an integer from 1 (everyday)
 through 2 (general education), 3 (introductory field knowledge), 4 (technical) to 5 (narrow specialist jargon).
 """ + _PLAIN_CONCEPTS.replace('"definition":', '"specialization":3,"definition":')
+_PARENT_CONCEPTS = """If a subtype or part assumes an unfamiliar larger concept, include one essential parent.
+Choose the basic category or whole a newcomer needs first. Give its standard Korean and English names,
+a plain definition and a short concrete example or explanation of its role (2-3 sentences total).
+Keep it self-contained, with no paper claims, citations or child-specific details. Use consistent names across
+related terms. In the main definition name the parent and explain where this term fits. Omit parent for everyday
+or standalone terms, synonyms, generic categories, unrelated prerequisites or uncertain relationships.
+""" + _RANKED_CONCEPTS.replace('"definition":', '"parent":{"ko":"","en":"","definition":"","easy":""},"definition":')
 TASKS = {
     "paper": """Read this single paper. Pick a concrete topic and up to 4 essential concepts.
 List distinct methods actually used, including ALL named software, libraries, statistics and instruments
@@ -70,13 +78,10 @@ Avoid unexplained jargon, generic advice and detailed results. Prioritize the as
 story across unrelated papers. For each theme briefly explain its significance and connect studies only if supported.
 Suggest two specific questions for a first meeting with the advisor.
 {"intro":"","significance":"","approach":"","source_ids":[],"themes":[{"id":"J01","importance":"","connection":""}],"questions":["",""]}""",
-    "concepts": """If a subtype or part assumes an unfamiliar larger concept, include one essential parent.
-Choose the basic category or whole a newcomer needs first. Give its standard Korean and English names,
-a plain definition and a short concrete example or explanation of its role (2-3 sentences total).
-Keep it self-contained, with no paper claims, citations or child-specific details. Use consistent names across
-related terms. In the main definition name the parent and explain where this term fits. Omit parent for everyday
-or standalone terms, synonyms, generic categories, unrelated prerequisites or uncertain relationships.
-""" + _RANKED_CONCEPTS.replace('"definition":', '"parent":{"ko":"","en":"","definition":"","easy":""},"definition":'),
+    "concepts": """If the parent itself belongs to an unfamiliar system needed to understand it,
+nest one more object with the same fields at parent.parent. Start from the whole, then explain its part.
+Use at most two levels. Keep each background entry short, and omit unnecessary levels.
+""" + _PARENT_CONCEPTS,
     "methods": """Explain each ID in terms of why to use it, principle, form of output and pitfalls when
 interpreting it. Explain prerequisites, learning difficulty with reason, and contrast with familiar tools.
 For theory include assumptions and use of a proof, not instruments. Never give a protocol.
@@ -225,6 +230,19 @@ def catalogue(labs, detected, assigned):
     return projects, list(concepts.values()), list(methods.values())
 
 
+def _background(candidate, depth=2):
+    if not isinstance(candidate, dict) or depth == 0:
+        return None
+    parent = fields(candidate, "ko en definition easy")
+    if (not all(parent.values()) or max(len(parent["ko"]), len(parent["en"])) > 100
+            or re.search(r"(?i)(?<!\w)P\d{2,}|\[\s*\d|\b(?:https?://|www\.)", " ".join(parent.values()))):
+        return None
+    broader = _background(candidate.get("parent"), depth - 1)
+    if broader:
+        parent["parent"] = broader
+    return parent
+
+
 def validate(kind, raw, batch):
     if kind == "overview":
         result = fields(raw, "intro significance approach")
@@ -259,13 +277,9 @@ def validate(kind, raw, batch):
             rank = item.get("specialization")
             if type(rank) is int and 1 <= rank <= 5:
                 row["specialization"] = rank
-            candidate = item.get("parent")
-            if isinstance(candidate, dict):
-                parent = fields(candidate, "ko en definition easy")
-                text = " ".join(parent.values())
-                if (all(parent.values()) and max(len(parent["ko"]), len(parent["en"])) <= 100
-                        and not re.search(r"(?i)(?<!\w)P\d{2,}|\[\s*\d|\b(?:https?://|www\.)", text)):
-                    row["parent"] = parent
+            parent = _background(item.get("parent"))
+            if parent:
+                row["parent"] = parent
     for key, row in result.items():
         required = keys.split()[:3] if kind == "concepts" else keys.split()
         require(all(row[k] for k in required if k != "contrast"))
@@ -300,7 +314,8 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
                 _PREVIOUS_TASKS[kind] if kind in ("concepts", "overview") else TASKS[kind])
             legacy_tasks = [current + prior, guidance + prior, prefix + _PREVIOUS_TASKS.get(kind, TASKS[kind])]
             if kind == "concepts":
-                legacy_tasks[:0] = [task_prefix + task for task in (_RANKED_CONCEPTS, _PLAIN_CONCEPTS)]
+                legacy_tasks[:0] = [task_prefix + task for task in (
+                    _PARENT_CONCEPTS, _RANKED_CONCEPTS, _PLAIN_CONCEPTS)]
             for legacy in legacy_tasks:
                 previous = fingerprint([legacy, prompt])
                 if previous in responses:
@@ -409,6 +424,7 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
                     v.update(result[v["id"]])
             elif stopped:
                 break
+    concepts, data["circuit_terms"] = circuit_context(concepts, en)
     data["concepts"] = reading_order(concepts)
     supplement_methods(methods, labs, sources, en)
     methods.sort(key=lambda v: (not focus.intersection(v["uses"]), -len(v["uses"])))

@@ -64,20 +64,30 @@ def _parent_entries(entries):
 
     result, parents = [], {}
     added = 0
+
+    def include(child, parent, path):
+        nonlocal added
+        if not parent:
+            return
+        labels = names(parent)
+        matches = set().union(*(by_name[name] for name in labels))
+        if len(matches) > 1 or matches & path:
+            return
+        if matches:
+            key = next(iter(matches))
+        else:
+            added += 1
+            key = f"B{added:02}"
+            for label in labels:
+                by_name[label].add(key)
+        parents[child] = key
+        if key not in parents:
+            include(key, parent.get("parent"), path | {key})
+        if not matches:
+            result.append(dict(parent, id=key, abbr="", source="", uses={}, background=True))
+
     for entry in entries:
-        parent = entry.get("parent")
-        if parent:
-            labels = names(parent)
-            matches = set().union(*(by_name[name] for name in labels))
-            if not matches:
-                added += 1
-                key = f"B{added:02}"
-                result.append(dict(parent, id=key, abbr="", source="", uses={}, background=True))
-                for label in labels:
-                    by_name[label].add(key)
-                parents[entry["id"]] = key
-            elif len(matches) == 1 and entry["id"] not in matches:
-                parents[entry["id"]] = next(iter(matches))
+        include(entry["id"], entry.get("parent"), {entry["id"]})
         result.append(entry)
     return result, parents
 

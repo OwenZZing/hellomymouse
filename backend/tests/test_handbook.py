@@ -281,6 +281,79 @@ class HandbookTests(unittest.TestCase):
         self.assertEqual(fresh[0]["ko"], "선조체")
         self.assertEqual(reading_order([dict(existing, parent=parent)]), [dict(existing, parent=parent)])
 
+    def test_nested_background_reuses_the_whole_even_if_another_batch_supplies_it(self):
+        from handbook.connections import reading_order
+
+        root = dict(ko="그래프", en="graph", definition="점과 선의 모임", easy="노선도")
+        parent = dict(ko="트리", en="tree", definition="경로가 하나인 그래프", easy="가계도", parent=root)
+        item = dict(id="C01", definition="트리의 일종", easy="예시", precise="설명", parent=parent)
+        result = analysis.validate("concepts", {"items": [item]}, {"C01": {}})
+        child = dict(result["C01"], ko="이진 트리", id="C01")
+        other = dict(id="C02", ko="경로", parent=root)
+        paper_term = dict(id="C03", ko="그래프", uses={"P02": {}})
+        ordered = reading_order([child, other, paper_term])
+        self.assertEqual([entry["ko"] for entry in ordered], ["그래프", "경로", "트리", "이진 트리"])
+        self.assertEqual(ordered[0], paper_term)
+        self.assertEqual(ordered[2]["uses"], {})
+        self.assertEqual(len(reading_order([dict(child, parent=dict(parent, parent=child))])), 2)
+
+    def test_circuit_requires_anatomical_names_and_keeps_paper_entries(self):
+        from handbook.circuit import circuit_context
+        from handbook.connections import reading_order
+
+        terms = [dict(id="C01", en="Document management system", abbr="DMS"),
+                 dict(id="C02", en="General purpose engine", abbr="GPe")]
+        self.assertEqual(circuit_context(terms, True), (terms, set()))
+        terms[0]["en"] = "Striatum"
+        self.assertFalse(circuit_context(terms, True)[1])
+        terms[1]["en"] = "Globus pallidus externus"
+        terms.append(dict(id="C03", en="Basal ganglia", uses={"P02": {}}))
+        entries, ids = circuit_context(terms, True)
+        self.assertEqual(ids, {"C01", "C02"})
+        self.assertEqual([v["id"] for v in reading_order(entries)], ["C03", "C01", "C02"])
+
+    def test_circuit_is_bilingual_follows_the_terms_and_handles_a_missing_image(self):
+        import pymupdf
+
+        for en in (False, True):
+            with self.subTest(en=en):
+                self.reader, self.cache = Reader(), {}
+                args = example(self.root / str(en), 1, en)
+                with pymupdf.open(args[0][0]) as pdf:
+                    pdf.new_page().insert_text((50, 50), "DMS DLS GPe")
+                    pdf.saveIncr()
+                base = self.reader.call
+
+                def respond(prompt, system, max_tokens):
+                    value = json.loads(base(prompt, system, max_tokens))
+                    if system.startswith("HB:paper"):
+                        value["terms"] = [
+                            dict(ko=ko, en=name, source=abbr, abbr=abbr, sense=sentence)
+                            for ko, name, abbr, sentence in [
+                                ("배내측 선조체", "Dorsomedial striatum", "DMS", "DMS sends signals to GPe."),
+                                ("배외측 선조체", "Dorsolateral striatum", "DLS", "GPe sends signals to DLS."),
+                                ("외측 창백핵", "External globus pallidus", "GPe", "A separate region.")]]
+                    return json.dumps(value)
+
+                with patch.object(self.reader, "call", respond):
+                    manifest = self.run_job(*args)
+                self.assertEqual(sum(c[0] == "HB:concepts" for c in self.reader.calls), 1)
+                body = self.verify(manifest, en)["02"]
+                target = self.root / manifest["files"][0]["filename"]
+                doc = Document(target)
+                titles = [p.text for p in doc.paragraphs if p.style.name == "Heading 2"]
+                self.assertEqual(titles[:2], ["basal ganglia", "striatum"] if en else ["기저핵", "선조체"])
+                self.assertEqual(len(doc.inline_shapes), 1)
+                picture = next(i for i, p in enumerate(doc.paragraphs) if p._p.xpath(".//w:drawing"))
+                self.assertGreater(picture, next(i for i, p in enumerate(doc.paragraphs) if p.text == titles[4]))
+                self.assertIn("GPe", doc.inline_shapes[0]._inline.docPr.get("descr"))
+                self.assertIn("In mice" if en else "생쥐의 뇌에서", body)
+                self.assertEqual(body.count("GPe sends signals to DLS."), 1)
+                with patch("handbook.word.circuit_diagram", side_effect=RuntimeError("missing font")):
+                    retry = self.verify(self.run_job(*args, local=True), en)
+                self.assertEqual(len(Document(target).inline_shapes), 0)
+                self.assertEqual(body.replace("\n\n", "\n", 1), retry["02"])
+
     def test_incomplete_or_cited_background_is_ignored_without_losing_the_term(self):
         parent = dict(ko="비율", en="Proportion", definition="부분과 전체를 비교합니다.")
         for value in (None, ["bad"], parent, dict(parent, easy="P01 결과입니다."),
@@ -301,7 +374,8 @@ class HandbookTests(unittest.TestCase):
         def capture(prompt, system, max_tokens):
             if system.startswith("HB:concepts"):
                 keys["new"] = analysis.fingerprint([system, prompt])
-                for name, task in (("old", analysis._PLAIN_CONCEPTS), ("ranked", analysis._RANKED_CONCEPTS)):
+                for name, task in (("old", analysis._PLAIN_CONCEPTS), ("ranked", analysis._RANKED_CONCEPTS),
+                                   ("parent", analysis._PARENT_CONCEPTS)):
                     keys[name] = analysis.fingerprint([system.replace(analysis.TASKS["concepts"], task), prompt])
             return call(prompt, system, max_tokens)
 
@@ -309,7 +383,7 @@ class HandbookTests(unittest.TestCase):
             self.run_job(*args)
         cache = self.cache["responses"]
         terms = cache.pop(keys["new"])
-        for name in ("old", "ranked"):
+        for name in ("old", "ranked", "parent"):
             cache[keys[name]] = terms
             self.verify(self.run_job(*args, local=True))
             cache.pop(keys[name])

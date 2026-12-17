@@ -110,7 +110,13 @@ def concepts(doc, data, ready):
         doc.paragraph(t("원문에서 확인할 수 있는 용어가 부족합니다.", "Not enough terms could be verified."))
         for paper in data["labs"]:
             doc.paragraph(paper["prerequisite"] or paper["question"], sources=[paper["id"]])
-    edges = connections(entries, data["reading"])
+    circuit = data.get("circuit_terms", set())
+    edges, pathways = [], []
+    for edge in connections(entries, data["reading"]):
+        if circuit.issuperset(edge.terms):
+            pathways.append(edge)
+        else:
+            edges.append(edge)
     names = {v["id"]: term(v, doc.en) for v in entries}
     nodes, featured = connection_overview(edges, names, data["focus"], intro)
     seen = set()
@@ -143,13 +149,21 @@ def concepts(doc, data, ready):
         uses = v["uses"]
         related = [edge for edge in edges if v["id"] in edge.terms and seen.issuperset(edge.terms)
                    and edge.sentence not in shown and edge.sentence not in used]
-        if related:
-            doc.paragraph(paragraphs[-1])
-            for edge in related:
-                doc.connection(edge, current=v["id"])
-                shown.add(edge.sentence)
-        else:
-            doc.paragraph(paragraphs[-1], sources=list(uses)[:3])
+        doc.paragraph(paragraphs[-1], sources=() if related else list(uses)[:3])
+        for edge in related:
+            doc.connection(edge, current=v["id"])
+            shown.add(edge.sentence)
+        if v["id"] in circuit and seen.issuperset(circuit):
+            doc.basal_ganglia_diagram()
+            doc.paragraph(t(
+                "선조체와 외측 창백핵(GPe)은 모두 기저핵의 일부입니다. 생쥐의 뇌에서 선조체 안쪽(DMS)의 일부 세포는 "
+                "GPe로 신호를 보냅니다. GPe에는 선조체 바깥쪽(DLS)으로 신호를 보내는 다른 세포들이 있습니다.",
+                "The striatum and the external globus pallidus (GPe) both belong to the basal ganglia. "
+                "In mice, some cells in the dorsomedial striatum (DMS) send signals to the GPe. A separate group of "
+                "cells in the GPe sends signals to the dorsolateral striatum (DLS)."),
+                t("[배경지식]", "[Background]"), literal=True)
+            for edge in sorted(pathways, key=lambda e: e.paper):
+                doc.connection(edge)
         if v["id"] in nodes and seen.issuperset(nodes):
             doc.concept_diagram([names[key] for key in nodes])
             for i, edge in enumerate(featured):
