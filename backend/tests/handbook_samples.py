@@ -106,8 +106,8 @@ class Reader:
         elif stage == "HB:concepts":
             value = dict(items=[dict(id=k, definition=t("값을 크기순으로 놓았을 때 한가운데 오는 값입니다.",
                                                       "A cycle is a closed path with no repeated vertices except its endpoints."),
-                easy=t("키 순서로 줄을 선 다섯 명 중 세 번째 사람의 키를 떠올려 보세요.",
-                       "Follow a loop back to the start without revisiting an intermediate stop."),
+                easy=t("다섯 명이 키 순서로 서면 세 번째 사람의 키가 중앙값입니다.",
+                       "A cycle returns to the starting point without repeating any intermediate stop."),
                 precise=t("값이 짝수 개라면 가운데 두 값의 평균을 사용합니다.", "In a simple undirected graph it uses at least three distinct edges."),
                 importance=t("아주 큰 값 하나가 있어도 중심을 파악하기 쉽습니다.", "A tree excludes precisely these closed paths."),
                 example=t("2, 3, 10의 중앙값은 3입니다.", "Three edges forming a triangle give a cycle."),
@@ -118,10 +118,10 @@ class Reader:
                 for k in data["items"]])
         elif stage == "HB:methods":
             value = dict(items=[dict(id=k, purpose=t("영상에서 변의 길이를 어떻게 비교할까요?", "Can two different paths exist?"),
-                principle=t("화면에서 지정한 두 점 사이의 거리를 픽셀 좌표로 계산합니다.", "Assume the opposite and derive a conflict with an axiom."),
+                principle=t("화면에서 지정한 두 점 사이의 거리를 픽셀 좌표로 계산합니다.", "A proof by contradiction starts with the opposite claim and derives a conflict with an axiom."),
                 output=t("사진의 축척을 알면 픽셀 수를 실제 길이로 바꿀 수 있습니다.",
                          "Two distinct simple paths would form a cycle in the tree."),
-                caution=t("배율이 다르면 같은 픽셀 수라도 실제 길이는 다릅니다.", "Identify exactly which axiom is contradicted."),
+                caution=t("배율이 다르면 같은 픽셀 수라도 실제 길이는 다릅니다.", "The contradiction depends on the assumption that a tree has no cycles."),
                 contrast=t("눈대중과 달리 길이를 수치로 비교할 수 있어요.", "A direct proof instead derives the claim without negating it."))
                 for k in data["items"]])
         elif stage == "HB:foundations":

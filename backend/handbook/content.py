@@ -86,8 +86,8 @@ def introduction(data):
 
 def lab(doc, data, ready):
     t, overview = doc.t, data["overview"]
-    doc.paragraph(t("논문에서 확인한 주제입니다. 현재 진행 중인 과제는 연구실에서 확인해 보세요.",
-                    "These themes come from published papers. Ask the lab which projects are active."), compact=True)
+    doc.paragraph(t("논문에 나온 연구 주제와 현재 진행 중인 과제는 다를 수 있습니다.",
+                    "The lab’s current projects may differ from the research described in these papers."), compact=True)
     for k, name in (("assigned_project", t("배정 프로젝트", "Assigned project")),
                     ("professor_instructions", t("지도교수 지시사항", "Advisor guidance"))):
         doc.paragraph(data["profile"].get(k), t("사용자 제공 · ", "Your input · ") + name, literal=True)
@@ -111,9 +111,10 @@ def lab(doc, data, ready):
         title = join([paper["year"], paper["topic"] or paper["question"]])
         doc.cite(doc.heading(pid, title), [pid])
         doc.paragraph(paper["finding"])
-    doc.section("meeting", t("첫 면담에서 물어볼 만한 것", "Questions for your advisor"), t("첫 면담", "Meeting"))
-    for q in overview["questions"]:
-        doc.paragraph(q)
+    if overview["questions"]:
+        doc.section("meeting", t("첫 면담 질문", "Questions for your advisor"), t("첫 면담", "Meeting"))
+        for q in overview["questions"]:
+            doc.paragraph(q)
     doc.index([(t("주제별", "By theme"), [(v["id"], v["name"]) for v in projects]),
                (t("논문별", "By paper"), [(p["id"], doc.citations[p["id"]]) for p in sequence])])
 
@@ -181,7 +182,8 @@ def concepts(doc, data, ready):
         uses = v["uses"]
         related = [edge for edge in edges if v["id"] in edge.terms and seen.issuperset(edge.terms)
                    and edge.sentence not in shown and edge.sentence not in used]
-        doc.paragraph(paragraphs[-1], sources=() if related else list(uses)[:3])
+        if paragraphs:
+            doc.paragraph(paragraphs[-1], sources=() if related else list(uses)[:3])
         for edge in related:
             doc.connection(edge, current=v["id"])
             shown.add(edge.sentence)
@@ -225,10 +227,10 @@ def concepts(doc, data, ready):
 def methods(doc, data, ready):
     t = doc.t
     entries = data["methods"]
-    doc.paragraph(t("분석에 성공한 연구실 논문에서 한 편당 한 번씩 셌습니다. 현재 사용 여부는 연구실에서 확인하세요. "
-                    "감독이 필요한 활동은 공식 교육을 받으세요.",
-                    "Each successfully analyzed lab paper counts once per method. Confirm current use with the lab. "
-                    "Use official training for supervised activities."), compact=True)
+    doc.paragraph(t("같은 방법이 한 논문에 여러 번 나와도 한 편으로 셌습니다. 논문만으로는 현재 사용 여부를 알 수 없습니다. "
+                    "전문가의 감독이 필요한 활동에는 별도의 공식 교육이 필요합니다.",
+                    "Each method counts once per analyzed lab paper. The papers do not establish current use. "
+                    "Activities that require expert supervision also require formal training."), compact=True)
     doc.section("uses", t("무엇을 알고 싶을 때 쓰나요?", "Which question does it address?"), t("용도", "Purpose"))
     if not entries:
         doc.paragraph(t("분석한 원문에서 사용 근거를 확인한 방법이 없습니다.",
@@ -252,12 +254,13 @@ def methods(doc, data, ready):
             category = v["category"] if v["category"].casefold() != title.casefold() else ""
             sources = [pid for pid in doc.citations if pid in v["uses"]]
             doc.paragraph(join([category, frequency]), compact=True, sources=sources).paragraph_format.keep_with_next = True
-            if v["output"].endswith((".", "!", "?", "。")):
-                explanation = doc.paragraph(" ".join(dict.fromkeys([v["principle"], v["output"]])))
+            if not v["output"] or v["output"].endswith((".", "!", "?", "。")):
+                explanation = doc.paragraph(" ".join(dict.fromkeys([v["principle"], v["output"]])).strip())
             else:
                 doc.paragraph(v["principle"])
                 explanation = doc.paragraph(v["output"], t("결과 형태", "Output"))
-            explanation.paragraph_format.keep_with_next = True
+            if explanation is not None and v["caution"]:
+                explanation.paragraph_format.keep_with_next = True
             doc.paragraph(v["caution"])
             if data["level"] == "advanced":
                 doc.paragraph(v.get("contrast"), t("익숙한 방법과의 차이", "How it differs"))

@@ -65,21 +65,38 @@ def _shortener(terms):
     return shorten
 
 
-def display_terms(data):
-    if data["en"] or not any(v["abbr"] for v in data["concepts"]):
-        return data
+_DIRECTIVE = re.compile(
+    r"(?:세요|십시오|봅시다|합시다|(?:해|떠올려|살펴|읽어|그려)\s*(?:볼까요|보자)|"
+    r"(?:확인|비교|구분|주의|유의|기억)하자|"
+    r"(?:(?:확인|비교|구분|주의|유의|기억)해야|봐야)\s*(?:합니다|해요|한다)|"
+    r"(?:먼저|다음으로|그런 다음).*(?:확인한다|살펴본다|확인해 본다))[.!?。！？]*$|"
+    r"^(?:please\b|let['’]s\b|you (?:should|must|need to)\b|"
+    r"(?:check|compare|consider|imagine|verify|identify|try|ask|explain|remember|confirm|"
+    r"look (?:at|for)|think (?:of|about)|make sure|pay attention to|notice|focus on|"
+    r"start (?:by|with)|use(?! of\b)|read(?! (?:counts?|lengths?)\b)|review (?:the|your))\s+)", re.I)
+
+
+def _explanatory(text):
+    return " ".join(s for s in re.split(r"(?<=[.!?。！？])\s+", text.strip()) if not _DIRECTIVE.search(s))
+
+
+def display_terms(data, *, abbreviate=True):
     data = deepcopy(data)
-    shorten = _shortener(data["concepts"])
-    if not shorten:
-        return data
+    shorten = _shortener(data["concepts"]) if abbreviate and not data["en"] else None
+
+    def prose(text):
+        text = _explanatory(text)
+        return shorten(text) if shorten else text
 
     def rewrite(entry, keys):
         for key in keys.split():
             if entry.get(key):
-                entry[key] = shorten(entry[key])
+                entry[key] = prose(entry[key])
 
     for term in data["concepts"]:
-        rewrite(term, "definition easy precise example confusion importance group")
+        rewrite(term, "definition easy precise example confusion importance")
+        if shorten and term.get("group"):
+            term["group"] = shorten(term["group"])
         if term.get("display"):
             code = re.escape(term["abbr"])
             redundant = re.compile(r"(?:^|(?<=[.!?] ))(?:논문에서(?:는)?\s*)?(?:" + code + r"[을를]\s+)?"
@@ -89,18 +106,23 @@ def display_terms(data):
                     term[key] = redundant.sub("", term[key]).strip() or term[key]
         for usage in term["uses"].values():
             rewrite(usage, "sense")
-    for project in data["projects"]:
-        rewrite(project, "name")
+    if shorten:
+        for project in data["projects"]:
+            project["name"] = shorten(project["name"])
     overview = data["overview"]
     rewrite(overview, "intro significance approach")
     if overview:
-        overview["questions"] = [shorten(q) for q in overview["questions"]]
+        overview["questions"] = list(filter(None, map(prose, overview["questions"])))
         for theme in overview["themes"].values():
             rewrite(theme, "explanation importance")
     for paper in data["papers"]:
         rewrite(paper, "topic question importance subject finding prerequisite connection")
+        if "question" in paper and not paper["question"]:
+            paper["question"] = paper.get("topic") or paper["title"]
     for method in data["methods"]:
         rewrite(method, "purpose principle output caution contrast prerequisite difficulty")
+        if "purpose" in method and not method["purpose"]:
+            method["purpose"] = method.get("principle") or method["name"]
         for usage in method["uses"].values():
             rewrite(usage, "use")
     return data

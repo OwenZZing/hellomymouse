@@ -86,10 +86,10 @@ def circuit_context(entries, en):
                              "They help us select actions and adjust what we do as we learn from experience." if en else
                              "기저핵은 뇌 깊숙한 곳에서 서로 신호를 주고받는 여러 부위를 묶어 부르는 이름입니다. "
                              "경험을 바탕으로 어떤 행동을 할지 고르고 조절하는 데 관여합니다."),
-                 easy=("Imagine reaching a familiar corner on your way to a new destination. You may need to stop yourself "
-                       "from taking the usual turn. Different parts of the basal ganglia work together as you make that choice."
-                       if en else "늘 다니던 길을 걷다가 오늘은 다른 곳에 가야 한다는 생각이 들었다고 해 볼까요? "
-                       "평소처럼 모퉁이를 돌지, 발걸음을 멈추고 다른 길을 택할지 정할 때 기저핵의 여러 부위가 함께 작동합니다."))
+                 easy=("On the way to a new destination, a familiar corner can trigger the usual turn. "
+                       "Different parts of the basal ganglia work together when a person changes course."
+                       if en else "목적지가 바뀐 날에도 익숙한 모퉁이에 이르면 평소 가던 쪽으로 발길이 향하곤 합니다. "
+                       "이때 걸음을 멈추고 다른 길을 고르는 과정에 기저핵의 여러 부위가 함께 관여합니다."))
     striatum = dict(ko="선조체", en="striatum", parent=basal,
                     definition=("The striatum is part of the basal ganglia. It helps us learn which outcomes follow "
                                 "our actions and use that experience to choose what to do next." if en else

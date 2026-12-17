@@ -25,8 +25,7 @@ def build_handbook(client, lab_paths, ref_paths, options, output_dir, progress, 
     root = Path(output_dir)
     root.mkdir(parents=True, exist_ok=True)
     data, errors = analyze(client, lab_paths, ref_paths, options, progress, cache)
-    if "02" not in errors:
-        data = display_terms(data)
+    data = display_terms(data, abbreviate="02" not in errors)
     for paper in data["papers"]:
         source = cache["sources"].get(paper["id"], {})
         paper["reference"] = metadata(paper, source)

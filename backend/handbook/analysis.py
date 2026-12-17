@@ -110,7 +110,12 @@ story across unrelated papers. """
 _LISTED_THEMES = _INTRODUCTION + """For each theme briefly explain its significance and connect studies only if supported.
 Suggest two specific questions for a first meeting with the advisor.
 {"intro":"","significance":"","approach":"","source_ids":[],"themes":[{"id":"J01","importance":"","connection":""}],"questions":["",""]}"""
-TASKS = {
+_PROSE = """Write explanations, never instructions to the reader. Use declarative examples with a concrete
+subject. Explain what a result means and why a misreading matters. No commands, assignments, suggestions
+or requests to imagine, check or compare (하세요, 해 보세요, 해야 합니다). Keep genuine research and
+advisor questions and exact quotations intact.
+"""
+_TASK_BODIES = {
     "paper": _PAPER_FIELDS + _PAPER_EVIDENCE,
     "overview": _INTRODUCTION + """For each theme ID, use only the papers assigned to that theme.
 Write one short paragraph of 2–3 connected sentences in explanation. Start with a concrete question or
@@ -141,6 +146,7 @@ Reuse a simple hypothetical example for related ideas where helpful and show how
 {"items":[{"ko":"","en":"","definition":"","easy":"","specialization":2}],
 "groups":[{"title":"","members":["exact term","another term"]}]}""",
 }
+TASKS = {kind: _PROSE + body for kind, body in _TASK_BODIES.items()}
 READING_GUIDANCE = """Describe why each paper and concept matters for the research question.
 In a paper's connection field, give one sentence on how its method, comparison or assumption
 addresses that question, without revealing the finding. Leave it blank if unsupported.
@@ -389,11 +395,16 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
         nonlocal stopped
         prefix = f"HB:{kind}\n{system}\n"
         task_prefix = prefix + CITATION_GUIDANCE + "\n"
-        instruction = task_prefix + (_BILINGUAL_CONCEPTS if en and kind == "concepts" else TASKS[kind])
+        task = _PROSE + _BILINGUAL_CONCEPTS if en and kind == "concepts" else TASKS[kind]
+        instruction = task_prefix + task
         prompt = json.dumps({"student": profile, **payload}, ensure_ascii=False, separators=(",", ":"))
         digest = fingerprint([instruction, prompt])
         if digest in responses:
             return responses[digest]
+        if responses:
+            previous = fingerprint([task_prefix + task.removeprefix(_PROSE), prompt])
+            if previous in responses:
+                return responses[previous]
         if responses and kind == "foundations":
             previous = fingerprint([task_prefix + _UNGROUPED_FOUNDATIONS, prompt])
             if previous in responses:
@@ -401,10 +412,10 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
         elif responses:
             guidance = prefix + READING_GUIDANCE + "\n"
             current = guidance + CITATION_GUIDANCE + "\n"
-            prior = _TIERED_PAPER if kind == "paper" else _PREVIOUS_TASKS.get(kind, TASKS[kind])
-            latest = _DETAILED_PAPER if kind == "paper" else TASKS[kind]
+            prior = _TIERED_PAPER if kind == "paper" else _PREVIOUS_TASKS.get(kind, _TASK_BODIES[kind])
+            latest = _DETAILED_PAPER if kind == "paper" else _TASK_BODIES[kind]
             legacy_tasks = [current + latest, current + prior, guidance + prior,
-                            prefix + _PREVIOUS_TASKS.get(kind, TASKS[kind])]
+                            prefix + _PREVIOUS_TASKS.get(kind, _TASK_BODIES[kind])]
             if kind == "paper":
                 legacy_tasks.insert(0, task_prefix + _PAPER_WITH_HINT)
             elif kind == "concepts":

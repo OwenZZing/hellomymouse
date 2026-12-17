@@ -823,6 +823,63 @@ class HandbookTests(unittest.TestCase):
         self.assertIn("ImageJ", body["03"])
         self.assertNotIn("스스로 점검", body["04"])
 
+    def test_reader_directions_do_not_replace_or_erase_evidence(self):
+        from handbook.terminology import display_terms
+
+        direction = ("보상 가치가 유지된 경우와 낮아진 경우의 반응 수를 먼저 보고, "
+                     "칼슘 신호 그래프의 시간 기준이 어느 사건인지 확인한다.")
+        fact = "연구진은 반응 수를 비교했다."
+        paper = dict(title=direction, finding=direction + " " + fact, quotes=[dict(quote=direction, page=1)])
+        data = dict(en=False, concepts=[], methods=[], projects=[], papers=[paper], overview={})
+        result = display_terms(data, abbreviate=False)["papers"][0]
+        self.assertEqual(result["finding"], fact)
+        self.assertEqual(result["title"], direction)
+        self.assertEqual(result["quotes"], paper["quotes"])
+        self.assertEqual(paper["finding"], direction + " " + fact)
+
+    def test_explanations_keep_questions_and_user_input_on_new_and_cached_runs(self):
+        call = self.reader.call
+        for en in (False, True):
+            with self.subTest(en=en):
+                self.cache = {}
+                args = example(self.root / str(en), 1, en)
+                note = "Please send the agenda." if en else "면담 일정을 알려 주세요."
+                args[2]["professor_instructions"] = note
+                directive = "Imagine two paths." if en else "두 길을 떠올려 보세요."
+                caution = "Check the result." if en else "결과를 확인해야 합니다."
+                keys = {}
+
+                def verbose(prompt, system, max_tokens):
+                    self.assertIn(analysis._PROSE, system)
+                    old = system.replace(analysis._PROSE, "", 1)
+                    keys[analysis.fingerprint([system, prompt])] = analysis.fingerprint([old, prompt])
+                    raw = json.loads(call(prompt, system, max_tokens))
+                    kind = system.splitlines()[0]
+                    if kind == "HB:overview":
+                        raw["intro"] += " " + directive
+                        raw["questions"].append(caution)
+                    elif kind == "HB:paper":
+                        raw["question"] += " " + directive
+                    elif kind in ("HB:concepts", "HB:methods"):
+                        key = "easy" if kind == "HB:concepts" else "caution"
+                        raw["items"][0][key] += " " + caution
+                    return json.dumps(raw)
+
+                with patch.object(self.reader, "call", verbose):
+                    first = self.verify(self.run_job(*args), en)
+                self.cache["responses"] = {keys[k]: v for k, v in self.cache["responses"].items()}
+                with patch("handbook.analysis._read_pages", side_effect=AssertionError):
+                    self.assertEqual(self.verify(self.run_job(*args, local=True), en), first)
+                self.assertTrue(self.cache["analysis_complete"])
+                self.assertIn(note, first["01"])
+                self.assertIn("Which example" if en else "우리 주제와", first["01"])
+                self.assertIn("A cycle returns" if en else "세 번째 사람", first["02"])
+                self.assertIn("The contradiction depends" if en else "배율이 다르면", first["03"])
+                self.assertIn("?", first["04"])
+                doc = Document(self.root / ("Your Lab Handbook.docx" if en else "우리 연구실 사용설명서.docx"))
+                self.assertNotIn(directive, "\n".join(p.text for p in doc.paragraphs))
+                self.assertNotIn(caution, "".join(first.values()))
+
     def test_previous_session_restores_without_paying_again_or_showing_old_writing_prompts(self):
         args = example(self.root / "sources", 1, True)
         previous_keys, recent_keys = {}, {}
@@ -866,7 +923,7 @@ class HandbookTests(unittest.TestCase):
         self.assertNotIn("Locate the assumption", body["04"])
         self.assertNotIn("Check uniqueness", body["03"])
         self.assertIn("proof by contradiction", body["03"])
-        self.assertIn("Identify exactly which axiom is contradicted.", body["03"])
+        self.assertIn("The contradiction depends on the assumption that a tree has no cycles.", body["03"])
         self.assertTrue(self.cache["analysis_complete"])
 
     def test_method_prose_cites_each_paper_once_and_keeps_verified_pages_in_references(self):

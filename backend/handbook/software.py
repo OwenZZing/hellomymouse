@@ -143,23 +143,27 @@ def _local_method(name, en):
     stats = name in {"ANOVA", "Tukey"}
     if name == "ANOVA":
         purpose = tr("집단 평균이 서로 다를까?", "Do the group means differ?")
-        principle = tr("집단 사이의 변동을 집단 안의 변동과 비교합니다.", "Compare between-group and within-group variation.")
+        principle = tr("분산분석은 집단 사이의 변동을 집단 안의 변동과 비교합니다.",
+                       "ANOVA compares variation between groups with variation within groups.")
         output = tr("집단 안의 변동에 비해 집단 사이의 변동이 클수록 F값이 커집니다.",
                     "The F statistic rises as between-group variation grows relative to within-group variation.")
-        caution = tr("어느 두 집단이 다른지는 별도로 확인합니다.", "An overall result does not identify the differing pairs.")
+        caution = tr("전체 검정 결과만으로는 어느 두 집단이 다른지 알 수 없습니다.", "An overall result does not identify the differing pairs.")
     elif name == "Tukey":
         purpose = tr("어떤 집단 쌍의 평균이 다를까?", "Which pairs of means differ?")
         principle = tr("여러 집단을 둘씩 비교하면 우연히 차이가 나타날 기회도 늘어납니다.",
                        "Testing many pairs of groups creates more chances for a false positive.")
         output = tr("Tukey 검정은 이 점을 반영해 각 쌍의 평균 차이와 보정된 p값을 보여 줍니다.",
                     "Tukey’s test reports the mean difference for each pair and adjusts the p-values for multiple comparisons.")
-        caution = tr("차이의 크기와 불확실성도 함께 봅니다.", "Check effect sizes and uncertainty alongside significance.")
+        caution = tr("p값만으로는 평균 차이의 크기나 추정의 정밀도를 알 수 없습니다.",
+                     "A p-value alone does not show how large or precise the estimated difference is.")
     elif name in {"ImageJ", "CellProfiler"}:
         purpose = tr("이미지에서 어떤 차이를 수치로 비교할까?", "Which image properties can be compared?")
-        principle = tr("화소값과 영역 정보를 수치로 요약합니다.", "Summarize pixel values and regions numerically.")
+        principle = tr("이 프로그램은 영상의 각 영역에 있는 화소값을 수치로 요약합니다.",
+                       "The software summarizes pixel values within each image region.")
         output = tr("예를 들어 영역별 평균 밝기를 구하면 영상의 어느 부분이 더 밝은지 비교할 수 있습니다.",
                     "For example, mean pixel intensity shows which region is brighter.")
-        caution = tr("영상의 축척과 측정 기준이 같은지 확인합니다.", "Check image scales and measurement criteria.")
+        caution = tr("영상마다 축척이나 측정 기준이 다르면 같은 대상도 측정값이 달라질 수 있습니다.",
+                     "Different image scales or measurement criteria can change the values for the same object.")
     elif name == "Microsoft Excel":
         purpose = tr("표에서 무엇을 비교할까?", "What is compared in the table?")
         principle = tr("행과 열로 관측값과 변수를 구분합니다.", "Rows and columns organize observations and variables.")
