@@ -16,6 +16,30 @@ def join(values):
     return " · ".join(dict.fromkeys(filter(None, values)))
 
 
+def method_pages(doc, methods, pid, ready):
+    pages = {}
+    for method in methods:
+        use = method["uses"].get(pid)
+        if not use or method["id"] not in ready.get("03", {}):
+            continue
+        name, spec = method["name"], use["spec"]
+        if spec and spec.casefold() != name.casefold():
+            name = spec if spec.casefold().startswith(name.casefold() + " ") else f"{name} ({spec})"
+        pages.setdefault(use["page"], []).append((method["id"], name))
+    if not pages:
+        return
+    p = doc.paragraph(doc.t("원문 PDF  ", "Source PDF  "), compact=True)
+    p.paragraph_format.keep_with_next = True
+    for i, (page, entries) in enumerate(sorted(pages.items())):
+        if i:
+            run(p, "   /   ", size=10.5)
+        run(p, doc.t(f"{page}쪽  ", f"p. {page}  "), size=10.5)
+        for j, (key, name) in enumerate(entries):
+            if j:
+                run(p, ", ", size=10.5)
+            doc.reference(p, ("03", key), name, size=10.5)
+
+
 def references(doc, data, ready):
     t = doc.t
     info = doc.paragraph(t("PDF 쪽수는 원본 파일의 첫 장부터 셉니다.", "PDF pages start at 1 in each file."), compact=True)
@@ -36,6 +60,7 @@ def references(doc, data, ready):
             doc.reference(detail, ("04", pid), t("읽기 안내", "Reading guide"))
         if not paper.get("error"):
             detail.paragraph_format.keep_with_next = True
+            method_pages(doc, data["methods"], pid, ready)
             doc.evidence(paper)
         else:
             doc.paragraph(t("원문에서 텍스트를 읽지 못했습니다.", "No readable PDF text.")
@@ -234,16 +259,17 @@ def methods(doc, data, ready):
             count, total = len(v["uses"]), len(data["labs"])
             frequency = t(f"연구실 논문 {total}편 중 {count}편", f"{count} of {total} lab papers")
             category = v["category"] if v["category"].casefold() != title.casefold() else ""
-            doc.paragraph(join([category, frequency]), compact=True).paragraph_format.keep_with_next = True
-            doc.paragraph(v["principle"])
-            doc.paragraph(v["output"], t("결과 형태", "Output"))
-            doc.paragraph(v["caution"], t("해석할 때", "Interpretation"))
+            sources = [pid for pid in doc.citations if pid in v["uses"]]
+            doc.paragraph(join([category, frequency]), compact=True, sources=sources).paragraph_format.keep_with_next = True
+            if v["output"].endswith((".", "!", "?", "。")):
+                explanation = doc.paragraph(" ".join(dict.fromkeys([v["principle"], v["output"]])))
+            else:
+                doc.paragraph(v["principle"])
+                explanation = doc.paragraph(v["output"], t("결과 형태", "Output"))
+            explanation.paragraph_format.keep_with_next = True
+            doc.paragraph(v["caution"])
             if data["level"] == "advanced":
                 doc.paragraph(v.get("contrast"), t("익숙한 방법과의 차이", "How it differs"))
-            doc.paragraph(v["prerequisite"], t("선행지식", "Prior knowledge"), True)
-            doc.paragraph(v["difficulty"], t("난이도", "Difficulty"), True)
-            for pid, use in v["uses"].items():
-                doc.paragraph(join([use["use"], use["spec"], f"PDF p. {use['page']}"]), compact=True, sources=[pid])
     doc.index(index if len(index) > 2 else index[:1])
 
 

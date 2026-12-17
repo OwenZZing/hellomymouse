@@ -168,6 +168,9 @@ class HandbookTests(unittest.TestCase):
                                                   r"Related methods|Search|Check yourself|In detail|Why it matters|Common confusion")
                 self.assertNotRegex("".join(body.values()), r"\b[PCJM]\d{2}\b")
                 self.assertNotRegex(body["04"], r"이 논문이 중요한 이유|질문과 방법의 연결|Why this paper matters|How the methods")
+                self.assertNotRegex(body["03"], r"선행지식|난이도|결과 형태|해석할 때|Prior knowledge|Difficulty|Output|Interpretation|PDF p\.")
+                self.assertIn("Source PDF" if en else "원문 PDF", body["00"])
+                self.assertIn("axiom. Two distinct simple paths" if en else "계산합니다. 사진의 축척", body["03"])
                 if en:
                     self.assertIn("Locate the assumption", body["04"])
                     self.assertIn("proof by contradiction", body["03"])
@@ -724,8 +727,48 @@ class HandbookTests(unittest.TestCase):
         with patch("handbook.analysis._read_pages", side_effect=AssertionError):
             body = self.verify(self.run_job(*args, local=True), True)
         self.assertIn("Locate the assumption", body["04"])
-        self.assertIn("Check uniqueness", body["03"])
+        self.assertNotIn("Check uniqueness", body["03"])
+        self.assertIn("proof by contradiction", body["03"])
+        self.assertIn("Identify exactly which axiom is contradicted.", body["03"])
         self.assertTrue(self.cache["analysis_complete"])
+
+    def test_method_prose_cites_each_paper_once_and_keeps_verified_pages_in_references(self):
+        args = (["first.pdf", "second.pdf"], [], dict(language="ko"))
+        texts = {name: ["Measuring tile edges in simulated images with 1 percent noise"] +
+                 ["Introduction"] * i + [f"Methods\nWe used ImageJ {version} to measure area."]
+                 for i, (name, version) in enumerate(zip(args[0], ["1.53t", "1.54f"]))}
+        call = self.reader.call
+        keys = {}
+
+        def respond(prompt, system, max_tokens):
+            data = json.loads(call(prompt, system, max_tokens))
+            if system.startswith("HB:paper"):
+                for m in data["methods"]:
+                    m.update(use="반복하지 않을 요약", evidence="We used ImageJ", spec="")
+            if system.startswith("HB:methods"):
+                self.assertNotIn('"difficulty"', system)
+                old = system.replace(analysis.TASKS["methods"], analysis._GROUPED_METHODS)
+                keys["old"] = analysis.fingerprint([old, prompt])
+                keys["new"] = analysis.fingerprint([system, prompt])
+            return json.dumps(data)
+
+        with patch("handbook.analysis._read_pages", side_effect=texts.__getitem__), patch.object(self.reader, "call", respond):
+            result = self.run_job(*args)
+        body = self.verify(result)
+        self.assertIn("연구실 논문 2편 중 2편 [1] [2]", body["03"].replace("\u00a0", " "))
+        self.assertNotRegex(body["03"], r"반복하지 않을 요약|1\.53t|1\.54f|원문 PDF")
+        self.assertIn("2쪽  ImageJ (1.53t)", body["00"])
+        self.assertIn("3쪽  ImageJ (1.54f)", body["00"])
+        doc = Document(self.root / result["files"][0]["filename"])
+        notes = [p for p in doc.paragraphs if p.text.startswith("원문 PDF")]
+        self.assertEqual([p._p.xpath("w:hyperlink/@w:anchor") for p in notes], [["ch03_M01"], ["ch03_M01"]])
+        cache = self.cache["responses"]
+        cache[keys["old"]] = cache.pop(keys["new"])
+        cache[keys["old"]]["M01"].update(prerequisite="픽셀과 축척", difficulty="입문. 좌표를 읽는다.", output="픽셀 수")
+        restored = self.verify(self.run_job(*args, local=True))
+        self.assertNotRegex(restored["03"], "선행지식|난이도|픽셀과 축척|좌표를 읽는다")
+        self.assertIn("픽셀 수", restored["03"])
+        self.assertEqual(body["00"], restored["00"])
 
     def test_method_groups_keep_table_links_counts_and_justified_body_in_both_languages(self):
         names = ["ImageJ", "ANOVA", "timed task", "Prism", "Spearman", "SVM", "second task"]

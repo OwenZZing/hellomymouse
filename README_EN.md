@@ -13,7 +13,7 @@ Knowing what your lab is trying to find out helps you spot the findings that mat
 | Chapter | When to read it |
 |---|---|
 | Concepts and Terms | Explore related ideas together, starting with the prerequisites. When means, error bars and statistical significance appear together, look under “Statistics and interpretation.” |
-| Methods and Tools | Find experimental techniques, statistics, software and other methods by category. Select a name in the table to see how it works and how to interpret the results. |
+| Methods and Tools | Select a technique, statistical test or program in the table to see how it works and how to read the results. Select a citation beside the paper count to find the original PDF page and any reported version. |
 | Lab Research and Projects | Trace the questions the lab has explored and see how your project connects to that work. |
 | Paper Reading Guide | Find each paper’s research question, where to look in the paper and its reference number at a glance. |
 | References | Look up a paper’s title and source by citation number. Verified quotations include the original PDF page number. |

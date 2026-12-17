@@ -90,6 +90,12 @@ interpreting it. Explain prerequisites, learning difficulty with reason, and con
 For theory include assumptions and use of a proof, not instruments. Never give a protocol.
 {"items":[{"id":"","purpose":"","principle":"","output":"","caution":"","prerequisite":"",
 "difficulty":"","contrast":""}]}"""
+_METHOD_FAMILIES = """Classify each method by what it is, independently of its application. Set family to one of
+experimental (lab techniques or behavioral tasks), statistics (tests and estimators), software (including
+statistical packages and libraries), analysis (algorithms, computational models or metrics), equipment
+(instruments or materials), theory (proofs or assumptions), other (only if none fit).
+"""
+_GROUPED_METHODS = _METHOD_FAMILIES + _UNGROUPED_METHODS.replace('"id":""', '"id":"","family":""')
 TASKS = {
     "paper": _PAPER_SCOPE + """
 "difficulty":"intro|core|advanced","prerequisite":"brief list of assumed concepts",
@@ -107,11 +113,14 @@ Suggest two specific questions for a first meeting with the advisor.
 The heading already supplies the abbreviation and full English and Korean names. Do not repeat the translation,
 include an expansion in parentheses, or explain how to abbreviate it. Explain the meaning in everyday Korean.
 """ + _BILINGUAL_CONCEPTS,
-    "methods": """Classify each method by what it is, independently of its application. Set family to one of
-experimental (lab techniques or behavioral tasks), statistics (tests and estimators), software (including
-statistical packages and libraries), analysis (algorithms, computational models or metrics), equipment
-(instruments or materials), theory (proofs or assumptions), other (only if none fit).
-""" + _UNGROUPED_METHODS.replace('"id":""', '"id":"","family":""'),
+    "methods": _METHOD_FAMILIES + """For each ID, give a short question for the purpose table.
+Write principle, output and caution as 3–5 connected sentences for this student. The first two fields
+form one paragraph. Explain what the method does and what the result means in the supplied context.
+Work in any needed background through a concrete distinction or a clearly hypothetical example.
+In caution, explain one likely misreading and why it matters. For theory cover assumptions and reasoning.
+Use complete sentences, no labels, difficulty ratings or paper-by-paper summaries. Never give a protocol.
+Use contrast only for experienced readers when a comparison to a familiar method helps.
+{"items":[{"id":"","family":"","purpose":"","principle":"","output":"","caution":"","contrast":""}]}""",
     "foundations": _FOUNDATION_GUIDANCE + """Organize both the supplied terms and the new items into a few
 coherent topics. Each group needs at least two related concepts. Give a short, specific title in the requested
 language. Use the exact supplied term or the new item's English name as a member, once only. Leave unrelated
@@ -329,7 +338,7 @@ def validate(kind, raw, batch):
         require(result["questions"])
         return result
     keys = ("definition easy precise importance"
-            if kind == "concepts" else "purpose principle output caution prerequisite difficulty contrast")
+            if kind == "concepts" else "purpose principle output caution contrast")
     result = {clean(v.get("id")): fields(v, keys) for v in items(raw, "items")}
     require(set(result) == set(batch))
     if kind == "concepts":
@@ -389,7 +398,7 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
                 legacy_tasks[:0] = [task_prefix + task for task in (
                     _BILINGUAL_CONCEPTS, _PARENT_CONCEPTS, _RANKED_CONCEPTS, _PLAIN_CONCEPTS)]
             elif kind == "methods":
-                legacy_tasks.insert(0, task_prefix + _UNGROUPED_METHODS)
+                legacy_tasks[:0] = [task_prefix + task for task in (_GROUPED_METHODS, _UNGROUPED_METHODS)]
             for legacy in legacy_tasks:
                 previous = fingerprint([legacy, prompt])
                 if previous in responses:

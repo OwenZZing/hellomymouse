@@ -144,32 +144,37 @@ def _local_method(name, en):
     if name == "ANOVA":
         purpose = tr("집단 평균이 서로 다를까?", "Do the group means differ?")
         principle = tr("집단 사이의 변동을 집단 안의 변동과 비교합니다.", "Compare between-group and within-group variation.")
-        output = tr("F 통계량과 p값", "F statistic and p-value")
+        output = tr("집단 안의 변동에 비해 집단 사이의 변동이 클수록 F값이 커집니다.",
+                    "The F statistic rises as between-group variation grows relative to within-group variation.")
         caution = tr("어느 두 집단이 다른지는 별도로 확인합니다.", "An overall result does not identify the differing pairs.")
     elif name == "Tukey":
         purpose = tr("어떤 집단 쌍의 평균이 다를까?", "Which pairs of means differ?")
-        principle = tr("여러 평균을 한꺼번에 비교할 때 생기는 오류를 고려합니다.", "Accounts for testing many pairs together.")
-        output = tr("쌍별 평균 차이와 보정된 비교 결과", "Pairwise mean differences and adjusted comparisons")
+        principle = tr("여러 집단을 둘씩 비교하면 우연히 차이가 나타날 기회도 늘어납니다.",
+                       "Testing many pairs of groups creates more chances for a false positive.")
+        output = tr("Tukey 검정은 이 점을 반영해 각 쌍의 평균 차이와 보정된 p값을 보여 줍니다.",
+                    "Tukey’s test reports the mean difference for each pair and adjusts the p-values for multiple comparisons.")
         caution = tr("차이의 크기와 불확실성도 함께 봅니다.", "Check effect sizes and uncertainty alongside significance.")
     elif name in {"ImageJ", "CellProfiler"}:
         purpose = tr("이미지에서 어떤 차이를 수치로 비교할까?", "Which image properties can be compared?")
         principle = tr("화소값과 영역 정보를 수치로 요약합니다.", "Summarize pixel values and regions numerically.")
-        output = tr("영역별 측정값", "Measurements by region")
+        output = tr("예를 들어 영역별 평균 밝기를 구하면 영상의 어느 부분이 더 밝은지 비교할 수 있습니다.",
+                    "For example, mean pixel intensity shows which region is brighter.")
         caution = tr("영상의 축척과 측정 기준이 같은지 확인합니다.", "Check image scales and measurement criteria.")
     elif name == "Microsoft Excel":
         purpose = tr("표에서 무엇을 비교할까?", "What is compared in the table?")
         principle = tr("행과 열로 관측값과 변수를 구분합니다.", "Rows and columns organize observations and variables.")
-        output = tr("데이터 표와 요약값", "Data tables and summaries")
-        caution = tr("빈 셀과 0의 의미를 구분합니다.", "Distinguish missing cells from zeros.")
+        output = tr("예를 들어 한 열에 측정값을 모으면 그 열의 평균을 구할 수 있습니다.",
+                    "For example, you can calculate the mean of the measurements in one column.")
+        caution = tr("AVERAGE 함수는 빈칸을 건너뛰지만 숫자 0은 계산에 포함합니다. 빠진 값을 0으로 채우면 평균이 달라질 수 있습니다.",
+                     "AVERAGE skips blank cells but counts zeros. Replacing missing values with zeros can change the mean.")
     else:
         purpose = tr("자료의 차이나 패턴을 어떻게 비교할까?", "How do the measurements compare?")
         principle = tr("관측값에 논문에서 선택한 계산법을 적용합니다.", "Computations depend on the analysis chosen by the authors.")
-        output = tr("분석 결과와 요약값", "Analysis results and summaries")
+        output = tr("같은 자료도 계산법에 따라 서로 다른 요약값이 나올 수 있습니다.",
+                    "Different calculations can produce different summaries of the same data.")
         caution = tr("프로그램 이름만으로 어떤 검정을 썼는지 알 수 없습니다.", "Software names alone do not identify a test.")
     return dict(name=name, category=tr("통계", "Statistics") if stats else tr("소프트웨어", "Software"),
                 purpose=purpose, principle=principle, output=output, caution=caution,
-                prerequisite=tr("측정 단위와 비교 대상", "Measurement units and comparison groups"),
-                difficulty=tr("기초. 먼저 결과표의 변수와 단위를 구별합니다.", "Basic. Start with variable names and units."),
                 contrast="", uses={})
 
 

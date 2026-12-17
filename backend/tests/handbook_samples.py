@@ -118,10 +118,9 @@ class Reader:
         elif stage == "HB:methods":
             value = dict(items=[dict(id=k, purpose=t("영상에서 변의 길이를 어떻게 비교할까요?", "Can two different paths exist?"),
                 principle=t("화면에서 지정한 두 점 사이의 거리를 픽셀 좌표로 계산합니다.", "Assume the opposite and derive a conflict with an axiom."),
-                output=t("픽셀 단위의 길이", "A logical contradiction"),
+                output=t("사진의 축척을 알면 픽셀 수를 실제 길이로 바꿀 수 있습니다.",
+                         "Two distinct simple paths would form a cycle in the tree."),
                 caution=t("배율이 다르면 같은 픽셀 수라도 실제 길이는 다릅니다.", "Identify exactly which axiom is contradicted."),
-                prerequisite=t("픽셀과 축척", "Negation and implication"),
-                difficulty=t("기초 수준입니다. 좌표와 단위를 구분하면 결과를 읽을 수 있어요.", "Intermediate. Tracking the negated statement is essential."),
                 contrast=t("눈대중과 달리 길이를 수치로 비교할 수 있어요.", "A direct proof instead derives the claim without negating it."))
                 for k in data["items"]])
         elif stage == "HB:foundations":
