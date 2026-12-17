@@ -3,6 +3,7 @@ import json
 import re
 from pathlib import Path
 
+from .connections import reading_order
 from .software import scan_usage, supplement_methods
 
 if __package__.startswith("backend."):
@@ -31,6 +32,14 @@ and proof ideas for theory; datasets, frameworks and metrics for computing. Adap
 Use short complete sentences, plain text, no headings or markup."""
 _TERM_GUIDANCE = """In sense, name this term and one other listed term exactly and explain their link in one brief sentence
 only if supported by the paper. Otherwise give just this term's role."""
+_PLAIN_CONCEPTS = """For each ID, write one clear explanation for a newcomer in 5–7 short sentences.
+The heading already names the term. Write consecutive prose without field labels, lists, quizzes, tasks,
+or search suggestions. Explain unfamiliar words when they first appear. Avoid circular definitions.
+Start with what it is and what it does. Use a familiar situation or one simple hypothetical example.
+Explain how or why it works, then what the reader can understand in these papers and where the evidence stops.
+Use the supplied contexts, never invent findings. Keep the ideas distinct and use a consistent, natural voice.
+{"items":[{"id":"","definition":"plain definition","easy":"what it does in ordinary language",
+"precise":"concrete example and explanation","importance":"why this matters for reading the evidence"}]}"""
 TASKS = {
     "paper": """Read this single paper. Pick a concrete topic and up to 4 essential concepts.
 List distinct methods actually used, including ALL named software, libraries, statistics and instruments
@@ -57,14 +66,10 @@ Avoid unexplained jargon, generic advice and detailed results. Prioritize the as
 story across unrelated papers. For each theme briefly explain its significance and connect studies only if supported.
 Suggest two specific questions for a first meeting with the advisor.
 {"intro":"","significance":"","approach":"","source_ids":[],"themes":[{"id":"J01","importance":"","connection":""}],"questions":["",""]}""",
-    "concepts": """For each ID, write one clear explanation for a newcomer in 5–7 short sentences.
-The heading already names the term. Write consecutive prose without field labels, lists, quizzes, tasks,
-or search suggestions. Explain unfamiliar words when they first appear. Avoid circular definitions.
-Start with what it is and what it does. Use a familiar situation or one simple hypothetical example.
-Explain how or why it works, then what the reader can understand in these papers and where the evidence stops.
-Use the supplied contexts, never invent findings. Keep the ideas distinct and use a consistent, natural voice.
-{"items":[{"id":"","definition":"plain definition","easy":"what it does in ordinary language",
-"precise":"concrete example and explanation","importance":"why this matters for reading the evidence"}]}""",
+    "concepts": """Use simpler concepts to explain specialized ones. Avoid naming more advanced terms just for comparison.
+Rate each term independently of its frequency or batch. Set specialization to an integer from 1 (everyday)
+through 2 (general education), 3 (introductory field knowledge), 4 (technical) to 5 (narrow specialist jargon).
+""" + _PLAIN_CONCEPTS.replace('"definition":', '"specialization":3,"definition":'),
     "methods": """Explain each ID in terms of why to use it, principle, form of output and pitfalls when
 interpreting it. Explain prerequisites, learning difficulty with reason, and contrast with familiar tools.
 For theory include assumptions and use of a proof, not instruments. Never give a protocol.
@@ -241,6 +246,11 @@ def validate(kind, raw, batch):
             if kind == "concepts" else "purpose principle output caution prerequisite difficulty contrast")
     result = {clean(v.get("id")): fields(v, keys) for v in items(raw, "items")}
     require(set(result) == set(batch))
+    if kind == "concepts":
+        for item in items(raw, "items"):
+            rank = item.get("specialization")
+            if type(rank) is int and 1 <= rank <= 5:
+                result[clean(item["id"])]["specialization"] = rank
     for key, row in result.items():
         required = keys.split()[:3] if kind == "concepts" else keys.split()
         require(all(row[k] for k in required if k != "contrast"))
@@ -264,7 +274,8 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
         prefix = f"HB:{kind}\n{system}\n"
         guidance = prefix + READING_GUIDANCE + "\n"
         current = guidance + CITATION_GUIDANCE + "\n"
-        instruction = (prefix + CITATION_GUIDANCE + "\n" if kind == "concepts" else current) + TASKS[kind]
+        task_prefix = prefix + CITATION_GUIDANCE + "\n" if kind == "concepts" else current
+        instruction = task_prefix + TASKS[kind]
         prompt = json.dumps({"student": profile, **payload}, ensure_ascii=False, separators=(",", ":"))
         digest = fingerprint([instruction, prompt])
         if digest in responses:
@@ -272,7 +283,10 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
         if responses:
             prior = _TIERED_PAPER if kind == "paper" else (
                 _PREVIOUS_TASKS[kind] if kind in ("concepts", "overview") else TASKS[kind])
-            for legacy in (current + prior, guidance + prior, prefix + _PREVIOUS_TASKS.get(kind, TASKS[kind])):
+            legacy_tasks = [current + prior, guidance + prior, prefix + _PREVIOUS_TASKS.get(kind, TASKS[kind])]
+            if kind == "concepts":
+                legacy_tasks.insert(0, task_prefix + _PLAIN_CONCEPTS)
+            for legacy in legacy_tasks:
                 previous = fingerprint([legacy, prompt])
                 if previous in responses:
                     return responses[previous]
@@ -380,6 +394,7 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
                     v.update(result[v["id"]])
             elif stopped:
                 break
+    data["concepts"] = reading_order(concepts)
     supplement_methods(methods, labs, sources, en)
     methods.sort(key=lambda v: (not focus.intersection(v["uses"]), -len(v["uses"])))
     cache['stage'] = 'practice'

@@ -113,14 +113,9 @@ def concepts(doc, data, ready):
     edges = connections(entries, data["reading"])
     names = {v["id"]: term(v, doc.en) for v in entries}
     nodes, featured = connection_overview(edges, names, data["focus"], intro)
-    if nodes:
-        doc.concept_diagram([names[key] for key in nodes])
-        for i, edge in enumerate(featured):
-            p = doc.connection(edge)
-            p.paragraph_format.keep_with_next = i + 1 < len(featured)
+    seen = set()
     shown = {edge.sentence for edge in featured}
-    priority = {key: i for i, key in enumerate(nodes)}
-    for v in sorted(entries, key=lambda item: priority.get(item["id"], len(nodes))):
+    for v in entries:
         name = names[v["id"]]
         heading = join([name, v["abbr"]])
         doc.heading(v["id"], heading, 2)
@@ -141,8 +136,8 @@ def concepts(doc, data, ready):
         for text in paragraphs[:-1]:
             doc.paragraph(text)
         uses = v["uses"]
-        related = next((edge for edge in edges if edge.paper in uses
-                        and edge.sentence == uses[edge.paper]["sense"]
+        seen.add(v["id"])
+        related = next((edge for edge in edges if v["id"] in edge.terms and seen.issuperset(edge.terms)
                         and edge.sentence not in shown and edge.sentence not in used), None)
         if related:
             doc.paragraph(paragraphs[-1])
@@ -150,6 +145,11 @@ def concepts(doc, data, ready):
             shown.add(related.sentence)
         else:
             doc.paragraph(paragraphs[-1], sources=list(uses)[:3])
+        if v["id"] in nodes and seen.issuperset(nodes):
+            doc.concept_diagram([names[key] for key in nodes])
+            for i, edge in enumerate(featured):
+                p = doc.connection(edge)
+                p.paragraph_format.keep_with_next = i + 1 < len(featured)
     abbreviations = Counter(v["abbr"].casefold() for v in entries if v["abbr"])
 
     def aliases(keys):

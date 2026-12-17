@@ -190,6 +190,59 @@ class HandbookTests(unittest.TestCase):
                         self.assertIn(f"[{i}]", body["03"])
                         self.assertIn(f"Measuring tile edges in simulated images with {i} percent noise", body["00"])
 
+    def test_terms_use_familiarity_and_cross_batch_prerequisites_before_diagram_priority(self):
+        from handbook.connections import reading_order
+
+        entries = [
+            dict(id="A", ko="외측 창백핵", abbr="GPe", importance="성상교세포도 관찰했습니다.", specialization=3),
+            dict(id="B", ko="간접 경로", definition="GPe에 신호가 도달합니다.", specialization=3),
+            dict(id="C", ko="목표 지향 행동", specialization=2),
+            dict(id="D", ko="습관", specialization=1),
+            dict(id="E", ko="성상교세포", en="Astrocyte", specialization=4),
+        ]
+        for text in ("성상교세포도 관찰했습니다.", "The signal came from astrocytes."):
+            entries[0]["importance"] = text
+            self.assertEqual([v["id"] for v in reading_order(entries)], list("DCEAB"))
+        for entry in entries:
+            entry.pop("specialization")
+        restored = [v["id"] for v in reading_order(entries)]
+        self.assertLess(restored.index("E"), restored.index("A"))
+        self.assertLess(restored.index("A"), restored.index("B"))
+
+    def test_term_order_breaks_cycles_and_ignores_ambiguous_and_partial_matches(self):
+        from handbook.connections import reading_order
+
+        entries = [
+            dict(id="C", en="Forest", definition="A forest contains trees.", specialization=5),
+            dict(id="B", en="Tree", definition="A tree has a vertex.", importance="Forests contain trees.", specialization=4),
+            dict(id="A", en="Vertex", definition="A vertex appears in a tree.", specialization=2),
+            dict(id="D", en="Budget", easy="ABC in hedges. 학습률을 비교합니다.", specialization=1),
+            dict(id="E", en="Edges", abbr="ABC", specialization=5),
+            dict(id="F", ko="학습", abbr="ABC", specialization=5),
+        ]
+        self.assertEqual([v["id"] for v in reading_order(entries)], list("DABCEF"))
+
+    def test_concept_rating_is_optional_and_recent_sessions_need_no_new_calls(self):
+        for value in [True, None, 0, "1", 6, []]:
+            item = dict(id="C01", definition="a", easy="b", precise="c", specialization=value)
+            self.assertNotIn("specialization", analysis.validate("concepts", {"items": [item]}, {"C01": {}})["C01"])
+        args = example(self.root / "cached", 1)
+        call = self.reader.call
+        keys = {}
+
+        def capture(prompt, system, max_tokens):
+            if system.startswith("HB:concepts"):
+                old = system.replace(analysis.TASKS["concepts"], analysis._PLAIN_CONCEPTS)
+                keys["new"] = analysis.fingerprint([system, prompt])
+                keys["old"] = analysis.fingerprint([old, prompt])
+            return call(prompt, system, max_tokens)
+
+        with patch.object(self.reader, "call", capture):
+            self.run_job(*args)
+        cache = self.cache["responses"]
+        cache[keys["old"]] = cache.pop(keys["new"])
+        self.verify(self.run_job(*args, local=True))
+
     def test_connected_glossary_keeps_all_levels_together_without_model_calls_for_figures(self):
         for en in (False, True):
             with self.subTest(en=en):
@@ -208,6 +261,13 @@ class HandbookTests(unittest.TestCase):
                                                    sense="The study graph." if en else "길이의 단위입니다."))
                     if system.startswith("HB:concepts"):
                         self.assertNotIn('"tier"', prompt)
+                        self.assertIn("specialization", system)
+                        value["items"][0]["specialization"] = 5
+                        value["items"][1] = dict(
+                            id=value["items"][1]["id"], specialization=1,
+                            definition="A tree connects points by unique paths." if en else "픽셀은 영상을 이루는 작은 점입니다.",
+                            easy="Imagine branches." if en else "바둑판의 한 칸과 비슷합니다.",
+                            precise="There is only one route between any two points." if en else "길이를 칸 수로 잴 수 있습니다.")
                     return json.dumps(value)
 
                 with patch.object(self.reader, "call", paired):
@@ -222,7 +282,9 @@ class HandbookTests(unittest.TestCase):
                 doc = Document(target)
                 self.assertEqual(len(doc.inline_shapes), 1)
                 headings = [p.text.split("\xa0[")[0] for p in doc.paragraphs if p.style.name == "Heading 2"]
-                self.assertEqual(set(headings[:2]), {"Cycle", "Tree"} if en else {"중앙값", "픽셀"})
+                self.assertEqual(headings[:2], ["Tree", "Cycle"] if en else ["픽셀", "중앙값"])
+                picture = next(i for i, p in enumerate(doc.paragraphs) if p._p.xpath(".//w:drawing"))
+                self.assertGreater(picture, next(i for i, p in enumerate(doc.paragraphs) if p.text == headings[1]))
                 self.assertFalse(set(headings) & {"기초", "핵심", "심화", "Foundations", "Core concepts", "Advanced concepts"})
                 paragraph = next(p for p in doc.paragraphs if relation in p.text)
                 self.assertCountEqual(paragraph._p.xpath("w:hyperlink/@w:anchor"),

@@ -11,6 +11,66 @@ class Connection(NamedTuple):
     spans: tuple
 
 
+def _aliases(entries, *, plurals=False):
+    aliases = defaultdict(set)
+    for entry in entries:
+        for key in ("ko", "en", "abbr", "source"):
+            label = entry.get(key, "").strip().casefold()
+            if len(label) >= 2:
+                aliases[label].add(entry["id"])
+                if plurals and key == "en" and not label.endswith("s") and re.fullmatch(r"[a-z -]{4,}", label):
+                    aliases[label + "s"].add(entry["id"])
+    if not aliases:
+        return aliases, None
+    names = "|".join(map(re.escape, sorted(aliases, key=len, reverse=True)))
+    return aliases, re.compile(r"(?<![A-Za-z0-9_가-힣])(?:" + names + r")(?![A-Za-z0-9_])", re.I)
+
+
+def _requires(dependencies, start, target):
+    pending, seen = {start}, set()
+    while pending:
+        key = pending.pop()
+        if key == target:
+            return True
+        seen.add(key)
+        pending.update(dependencies[key] - seen)
+    return False
+
+
+def _mentions(entry, fields, aliases, pattern):
+    for field in fields:
+        text = entry.get(field, "")
+        for match in pattern.finditer(text):
+            ids = aliases.get(match[0].casefold(), ())
+            if len(ids) != 1 or entry["id"] in ids:
+                continue
+            suffix = text[match.end():]
+            if re.match(r"[가-힣]", suffix) and not re.match(
+                    r"[은는이가을를의와과도만에로인들]|으로|처럼|보다|하고|입니다|라고|라는|까지|부터", suffix):
+                continue
+            yield next(iter(ids))
+
+
+def reading_order(entries):
+    aliases, pattern = _aliases(entries, plurals=True)
+    ordered = sorted(entries, key=lambda v: v.get("specialization", 4 if v.get("abbr") else 3))
+    if not pattern:
+        return ordered
+    dependencies = {v["id"]: set() for v in ordered}
+    for fields in (("definition", "easy", "prerequisite"), ("example", "precise", "confusion", "importance")):
+        for entry in reversed(ordered):
+            key = entry["id"]
+            for other in _mentions(entry, fields, aliases, pattern):
+                if not _requires(dependencies, other, key):
+                    dependencies[key].add(other)
+    pending = {v["id"]: v for v in ordered}
+    result = []
+    while pending:
+        key = next(k for k in pending if dependencies[k].isdisjoint(pending))
+        result.append(pending.pop(key))
+    return result
+
+
 def connections(entries, reading):
     by_paper = defaultdict(list)
     for entry in entries:
@@ -23,16 +83,9 @@ def connections(entries, reading):
         group = by_paper[pid]
         if len(group) < 2:
             continue
-        aliases = defaultdict(set)
-        for entry in group:
-            for key in ("ko", "en", "abbr", "source"):
-                label = entry.get(key, "").strip()
-                if len(label) >= 2:
-                    aliases[label.casefold()].add(entry["id"])
-        if not aliases:
+        aliases, pattern = _aliases(group)
+        if not pattern:
             continue
-        names = "|".join(map(re.escape, sorted(aliases, key=len, reverse=True)))
-        pattern = re.compile(r"(?<![A-Za-z0-9_가-힣])(?:" + names + r")(?![A-Za-z0-9_])", re.I)
         for entry in group:
             sentence = entry["uses"][pid]["sense"].strip()
             if len(sentence) > 280 or re.search(r"[.!?]\s+\S", sentence):
