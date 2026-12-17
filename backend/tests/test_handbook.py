@@ -673,6 +673,73 @@ class HandbookTests(unittest.TestCase):
         self.assertIn("Check uniqueness", body["03"])
         self.assertTrue(self.cache["analysis_complete"])
 
+    def test_method_groups_keep_table_links_counts_and_justified_body_in_both_languages(self):
+        names = ["ImageJ", "ANOVA", "timed task", "Prism", "Spearman", "SVM", "second task"]
+        expected = ["timed task", "second task", "ANOVA", "Spearman", "ImageJ", "Prism", "SVM"]
+        for en in (False, True):
+            with self.subTest(en=en):
+                self.reader, self.cache = Reader(), {}
+                call = self.reader.call
+                old_keys = {}
+                text = "Measuring tile edges in simulated images with 1 percent noise\nMethods\n" + "\n".join(
+                    f"We used {name} to compare conditions." for name in names)
+
+                def respond(prompt, system, max_tokens):
+                    data = json.loads(call(prompt, system, max_tokens))
+                    if system.startswith("HB:paper"):
+                        data["methods"] = [dict(name=name, category="measurement" if "task" in name else "",
+                                                use="Compare conditions", evidence=f"We used {name} to compare conditions.")
+                                           for name in names]
+                    if system.startswith("HB:methods"):
+                        old = system.replace(analysis.TASKS["methods"], analysis._UNGROUPED_METHODS)
+                        old_keys[analysis.fingerprint([system, prompt])] = analysis.fingerprint([old, prompt])
+                        for row in data["items"]:
+                            row["family"] = "experimental" if row["id"] in ("M03", "M07") else "statistics"
+                    return json.dumps(data)
+
+                args = (["sample.pdf"], [], dict(language="en" if en else "ko"))
+                with patch("handbook.analysis._read_pages", return_value=[text]), patch.object(self.reader, "call", respond):
+                    result = self.run_job(*args)
+                body = self.verify(result, en)
+                self.assertEqual(len(old_keys), 2)
+                doc = Document(self.root / result["files"][0]["filename"])
+                chapter = body["03"].splitlines()
+                headings = [p.text for p in doc.paragraphs if p.style.name == "Heading 2" and p.text in chapter]
+                self.assertEqual(headings[1:5], ["Experimental techniques", "Statistics", "Software", "Analysis methods and models"]
+                                 if en else ["실험 기법", "통계", "프로그램", "분석 방법과 모델"])
+                self.assertEqual([p.text for p in doc.paragraphs if p.style.name == "Heading 3" and p.text in names], expected)
+                self.assertEqual([row.cells[0].text for row in doc.tables[0].rows[1:]], expected)
+                self.assertEqual(body["03"].count("1 of 1 lab papers" if en else "연구실 논문 1편 중 1편"), len(names))
+                for row, name in zip(doc.tables[0].rows[1:], expected):
+                    self.assertEqual(row.cells[0].paragraphs[0]._p.xpath("w:hyperlink/@w:anchor"),
+                                     [f"ch03_M{names.index(name)+1:02}"])
+                self.assertTrue(doc.paragraphs[3]._p.xpath("w:pPr/w:jc[@w:val='both']"))
+                self.assertFalse(doc.element.xpath("//w:tbl//w:jc[@w:val='both']"))
+                for i, paragraph in enumerate(doc.paragraphs):
+                    if paragraph.style.name.startswith("Heading") or i < 2:
+                        self.assertFalse(paragraph._p.xpath("w:pPr/w:jc[@w:val='both']"))
+                responses = self.cache["responses"]
+                for key, old in old_keys.items():
+                    saved = responses.pop(key)
+                    for record in saved.values():
+                        record.pop("family", None)
+                    responses[old] = saved
+                restored = self.run_job(*args, local=True)
+                self.assertFalse(restored["needs_api"])
+                self.assertEqual(body["03"], self.verify(restored, en)["03"])
+
+    def test_method_family_normalization_and_unknown_categories(self):
+        from handbook.software import method_group
+
+        for name, category, family, expected in [
+            ("EthoVision XT", "행동 분석", "", "software"), ("Image J", "영상 분석", "", "software"),
+            ("CoLocalizer Pro", "영상 분석", "", "software"), ("measurement", "실험 기법", "", "experimental"),
+            ("A package", "Statistical software", "", "software"), ("a proof", "Proof", "", "theory"),
+            ("custom", "", "software", "software"), ("device", "장비", "", "equipment"),
+            ("other", "", "invalid", "other")]:
+            with self.subTest(name=name):
+                self.assertEqual(method_group(dict(name=name, category=category, family=family)), expected)
+
     def test_fallback_references_and_local_recovery(self):
         args = example(self.root / "sources")
         render = handbook.render_chapter

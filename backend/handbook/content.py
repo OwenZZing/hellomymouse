@@ -2,6 +2,7 @@ from collections import Counter
 
 from .analysis import clean
 from .connections import connections, overview as connection_overview
+from .software import METHOD_GROUPS, method_group
 from .word import link, run
 
 
@@ -207,28 +208,34 @@ def methods(doc, data, ready):
     if not entries:
         doc.paragraph(t("분석한 원문에서 사용 근거를 확인한 방법이 없습니다.",
                         "No methods could be verified in the papers."))
+    groups = {key: [] for key in METHOD_GROUPS}
+    for entry in entries:
+        groups[method_group(entry)].append(entry)
     doc.table([t("방법·도구", "Method or tool"), t("용도", "Purpose")],
-              [((v["id"], v["name"]), v["purpose"]) for v in entries], [44, 100])
-    if entries:
-        doc.section("interpret", t("원리와 결과 해석", "Principles and interpretation"), t("결과 해석", "Interpretation"))
-    for v in entries:
-        doc.heading(v["id"], v["name"])
-        count, total = len(v["uses"]), len(data["labs"])
-        frequency = t(f"연구실 논문 {total}편 중 {count}편", f"{count} of {total} lab papers")
-        doc.paragraph(join([v["category"], frequency]), compact=True).paragraph_format.keep_with_next = True
-        doc.paragraph(v["principle"])
-        doc.paragraph(v["output"], t("결과 형태", "Output"))
-        doc.paragraph(v["caution"], t("해석할 때", "Interpretation"))
-        if data["level"] == "advanced":
-            doc.paragraph(v.get("contrast"), t("익숙한 방법과의 차이", "How it differs"))
-        doc.paragraph(v["prerequisite"], t("선행지식", "Prior knowledge"), True)
-        doc.paragraph(v["difficulty"], t("난이도", "Difficulty"), True)
-        for pid, use in v["uses"].items():
-            doc.paragraph(join([use["use"], use["spec"], f"PDF p. {use['page']}"]), compact=True, sources=[pid])
-    categories = sorted({v["category"] for v in entries if v["category"]})
-    doc.index([(t("이름별", "By name"), [(v["id"], v["name"]) for v in entries]),
-               *((category, [(v["id"], v["name"]) for v in entries if v["category"] == category])
-                 for category in categories if len(categories) > 1)])
+              [((v["id"], v["name"]), v["purpose"]) for group in groups.values() for v in group], [44, 100])
+    index = [(t("이름별", "By name"), [(v["id"], v["name"]) for v in entries])]
+    for key, group in groups.items():
+        if not group:
+            continue
+        title = t(*METHOD_GROUPS[key])
+        doc.section(key, title)
+        index.append((title, [(v["id"], v["name"]) for v in group]))
+        for v in group:
+            doc.heading(v["id"], v["name"])
+            count, total = len(v["uses"]), len(data["labs"])
+            frequency = t(f"연구실 논문 {total}편 중 {count}편", f"{count} of {total} lab papers")
+            category = v["category"] if v["category"].casefold() != title.casefold() else ""
+            doc.paragraph(join([category, frequency]), compact=True).paragraph_format.keep_with_next = True
+            doc.paragraph(v["principle"])
+            doc.paragraph(v["output"], t("결과 형태", "Output"))
+            doc.paragraph(v["caution"], t("해석할 때", "Interpretation"))
+            if data["level"] == "advanced":
+                doc.paragraph(v.get("contrast"), t("익숙한 방법과의 차이", "How it differs"))
+            doc.paragraph(v["prerequisite"], t("선행지식", "Prior knowledge"), True)
+            doc.paragraph(v["difficulty"], t("난이도", "Difficulty"), True)
+            for pid, use in v["uses"].items():
+                doc.paragraph(join([use["use"], use["spec"], f"PDF p. {use['page']}"]), compact=True, sources=[pid])
+    doc.index(index if len(index) > 2 else index[:1])
 
 
 def reading(doc, data, ready):

@@ -6,6 +6,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 from docx import Document
+from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Mm, Pt, RGBColor
@@ -173,6 +174,7 @@ class Handbook:
         if not text:
             return
         p = self.doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
         size = 11 if compact else None
         if compact:
             p.paragraph_format.line_spacing = Pt(16.5)
@@ -230,6 +232,7 @@ class Handbook:
 
     def connection(self, edge, *, current=None):
         p = self.doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
         pos = 0
         for key, (start, end) in zip(edge.terms, edge.spans):
             run(p, edge.sentence[pos:start])

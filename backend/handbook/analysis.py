@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .circuit import circuit_context
 from .connections import reading_order
-from .software import scan_usage, supplement_methods
+from .software import METHOD_GROUPS, scan_usage, supplement_methods
 
 if __package__.startswith("backend."):
     from ..failures import failure_reason
@@ -81,6 +81,11 @@ distinction matters in 2–3 short sentences. Avoid advanced jargon, paper claim
 Set specialization to 1 for everyday ideas, 2 for general knowledge or 3 for introductory field knowledge.
 """
 _UNGROUPED_FOUNDATIONS = _FOUNDATION_GUIDANCE + '{"items":[{"ko":"","en":"","definition":"","easy":"","specialization":2}]}'
+_UNGROUPED_METHODS = """Explain each ID in terms of why to use it, principle, form of output and pitfalls when
+interpreting it. Explain prerequisites, learning difficulty with reason, and contrast with familiar tools.
+For theory include assumptions and use of a proof, not instruments. Never give a protocol.
+{"items":[{"id":"","purpose":"","principle":"","output":"","caution":"","prerequisite":"",
+"difficulty":"","contrast":""}]}"""
 TASKS = {
     "paper": _PAPER_SCOPE + """
 "difficulty":"intro|core|advanced","prerequisite":"brief list of assumed concepts",
@@ -98,11 +103,11 @@ Suggest two specific questions for a first meeting with the advisor.
 nest one more object with the same fields at parent.parent. Start from the whole, then explain its part.
 Use at most two levels. Keep each background entry short, and omit unnecessary levels.
 """ + _PARENT_CONCEPTS,
-    "methods": """Explain each ID in terms of why to use it, principle, form of output and pitfalls when
-interpreting it. Explain prerequisites, learning difficulty with reason, and contrast with familiar tools.
-For theory include assumptions and use of a proof, not instruments. Never give a protocol.
-{"items":[{"id":"","purpose":"","principle":"","output":"","caution":"","prerequisite":"",
-"difficulty":"","contrast":""}]}""",
+    "methods": """Classify each method by what it is, independently of its application. Set family to one of
+experimental (lab techniques or behavioral tasks), statistics (tests and estimators), software (including
+statistical packages and libraries), analysis (algorithms, computational models or metrics), equipment
+(instruments or materials), theory (proofs or assumptions), other (only if none fit).
+""" + _UNGROUPED_METHODS.replace('"id":""', '"id":"","family":""'),
     "foundations": _FOUNDATION_GUIDANCE + """Organize both the supplied terms and the new items into a few
 coherent topics. Each group needs at least two related concepts. Give a short, specific title in the requested
 language. Use the exact supplied term or the new item's English name as a member, once only. Leave unrelated
@@ -123,6 +128,7 @@ _TIERED_PAPER = _DETAILED_PAPER.replace(
     "Set difficulty to exactly one of intro, core, advanced. Set tier to exactly one of basic, core, advanced."
 ).replace('"abbr":"",\n"sense"', '"abbr":"","tier":"basic|core|advanced",\n"sense"')
 _PREVIOUS_TASKS = {
+    "methods": _UNGROUPED_METHODS,
     "overview": """Synthesize the lab papers for a non-specialist. Start with the big question and why it
 matters in at most 280 characters. Highlight assigned topic without hiding others. For each supplied theme
 give a short interpretation of its significance and a connection only when supported by shared evidence. Describe a possible link from an earlier paper to a later one if supported,
@@ -331,6 +337,11 @@ def validate(kind, raw, batch):
             parent = _background(item.get("parent"))
             if parent:
                 row["parent"] = parent
+    if kind == "methods":
+        for item in items(raw, "items"):
+            family = clean(item.get("family")).casefold()
+            if family in METHOD_GROUPS:
+                result[clean(item.get("id"))]["family"] = family
     for key, row in result.items():
         required = keys.split()[:3] if kind == "concepts" else keys.split()
         require(all(row[k] for k in required if k != "contrast"))
@@ -366,14 +377,15 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
         elif responses:
             guidance = prefix + READING_GUIDANCE + "\n"
             current = guidance + CITATION_GUIDANCE + "\n"
-            prior = _TIERED_PAPER if kind == "paper" else (
-                _PREVIOUS_TASKS[kind] if kind in ("concepts", "overview") else TASKS[kind])
+            prior = _TIERED_PAPER if kind == "paper" else _PREVIOUS_TASKS.get(kind, TASKS[kind])
             latest = _DETAILED_PAPER if kind == "paper" else TASKS[kind]
             legacy_tasks = [current + latest, current + prior, guidance + prior,
                             prefix + _PREVIOUS_TASKS.get(kind, TASKS[kind])]
             if kind == "concepts":
                 legacy_tasks[:0] = [task_prefix + task for task in (
                     _PARENT_CONCEPTS, _RANKED_CONCEPTS, _PLAIN_CONCEPTS)]
+            elif kind == "methods":
+                legacy_tasks.insert(0, task_prefix + _UNGROUPED_METHODS)
             for legacy in legacy_tasks:
                 previous = fingerprint([legacy, prompt])
                 if previous in responses:

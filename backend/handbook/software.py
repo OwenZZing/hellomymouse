@@ -61,6 +61,42 @@ def _canonical(name):
     return name
 
 
+METHOD_GROUPS = {
+    "experimental": ("실험 기법", "Experimental techniques"),
+    "statistics": ("통계", "Statistics"),
+    "software": ("프로그램", "Software"),
+    "analysis": ("분석 방법과 모델", "Analysis methods and models"),
+    "equipment": ("장비와 재료", "Equipment and materials"),
+    "theory": ("이론과 증명", "Theory and proofs"),
+    "other": ("기타 연구 방법", "Other methods"),
+}
+_PROGRAMS = set(_NAMES).difference({"ANOVA", "Tukey"})
+_CATEGORY_PATTERNS = (
+    ("software", r"software|program|package|library|libraries|framework|소프트웨어|프로그램|패키지|라이브러리|프레임워크"),
+    ("statistics", r"statistic|post[- ]?hoc|correlation|regression|통계|사후\s*검정|상관\s*분석|회귀"),
+    ("equipment", r"equipment|instrument|apparatus|material|device|장비|기기|기자재|재료|시약"),
+    ("theory", r"theor|proof|axiom|이론|증명|공리"),
+    ("experimental", r"experiment|assay|behavioral|behavioural|measurement|imaging|실험|기법|행동|측정|촬영"),
+    ("analysis", r"algorithm|model|comput|simulat|analysis|metric|dataset|알고리즘|모델|계산|시뮬레이션|분석|지표|데이터셋"),
+)
+
+
+def method_group(entry):
+    name = _canonical(entry["name"])
+    if name in _PROGRAMS or re.fullmatch(r"CoLocali[sz]er(?: Pro)?|EthoVision(?: XT)?|Fiji|Python", name, re.I):
+        return "software"
+    if re.search(r"\b(?:ANOVA|ANCOVA|Tukey|Spearman|Pearson|t[- ]test|Mann[-– ]Whitney|Wilcoxon)\b|"
+                 r"분산분석|상관계수|검정$", name, re.I):
+        return "statistics"
+    if re.fullmatch(r"SVM|support vector machine|서포트 벡터 머신", name, re.I):
+        return "analysis"
+    family = entry.get("family")
+    if family in METHOD_GROUPS and family != "other":
+        return family
+    category = entry.get("category", "")
+    return next((key for key, pattern in _CATEGORY_PATTERNS if re.search(pattern, category, re.I)), "other")
+
+
 def scan_usage(pages):
     found = {}
     skip = False
