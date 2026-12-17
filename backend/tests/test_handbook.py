@@ -462,6 +462,8 @@ class HandbookTests(unittest.TestCase):
                                 ("배내측 선조체", "Dorsomedial striatum", "DMS", "DMS sends signals to GPe."),
                                 ("배외측 선조체", "Dorsolateral striatum", "DLS", "GPe sends signals to DLS."),
                                 ("외측 창백핵", "External globus pallidus", "GPe", "A separate region.")]]
+                    if system.startswith("HB:concepts"):
+                        self.assertEqual("For Korean prose" in system, not en)
                     return json.dumps(value)
 
                 with patch.object(self.reader, "call", respond):
@@ -478,10 +480,60 @@ class HandbookTests(unittest.TestCase):
                 self.assertIn("GPe", doc.inline_shapes[0]._inline.docPr.get("descr"))
                 self.assertIn("In mice" if en else "생쥐의 뇌에서", body)
                 self.assertEqual(body.count("GPe sends signals to DLS."), 1)
+                if en:
+                    self.assertIn("Dorsomedial striatum · DMS", titles)
+                else:
+                    for ko, name, abbr in (("배내측 선조체", "Dorsomedial striatum", "DMS"),
+                                           ("배외측 선조체", "Dorsolateral striatum", "DLS"),
+                                           ("외측 창백핵", "External globus pallidus", "GPe")):
+                        key = f"{abbr} · {name}"
+                        position = next(i for i, p in enumerate(doc.paragraphs) if p.text == key)
+                        gloss = doc.paragraphs[position + 1]
+                        self.assertEqual(gloss.text, ko)
+                        self.assertTrue(gloss.paragraph_format.keep_with_next)
+                        self.assertEqual(gloss.runs[0].font.size.pt, 10)
+                        self.assertEqual("".join(p.text for p in doc.paragraphs).count(ko), 1)
+                        self.assertIn(name, body.split("용어·약어 찾아보기")[-1])
+                        self.assertIn(abbr, body.split("용어·약어 찾아보기")[-1])
                 with patch("handbook.word.circuit_diagram", side_effect=RuntimeError("missing font")):
                     retry = self.verify(self.run_job(*args, local=True), en)
                 self.assertEqual(len(Document(target).inline_shapes), 0)
                 self.assertEqual(body.replace("\n\n", "\n", 1), retry["02"])
+
+    def test_korean_terms_keep_sources_and_distinguish_ambiguous_acronyms(self):
+        from handbook.terminology import display_terms
+
+        def concept(code, ko, en, abbr):
+            return dict(id=code, ko=ko, en=en, abbr=abbr, uses={})
+
+        original = "외측 창백핵으로 가는 신호"
+        terms = [
+            concept("C01", "외측 창백핵", "external globus pallidus", "GPe"),
+            concept("C02", "배내측 선조체", "dorsomedial striatum", "DMS"),
+            concept("C03", "선조체", "striatum", ""),
+            concept("C04", "평균의 표준오차", "standard error of the mean", "SEM"),
+            concept("C05", "주사 전자 현미경", "scanning electron microscope", "SEM"),
+        ]
+        terms[0].update(definition="외측 창백핵(GPe)은 기저핵에 속합니다. 논문에서는 외측 창백핵을 GPe라고 줄여 씁니다.",
+                        uses={"P01": {"sense": "배내측 선조체(DMS)에서 외측 창백핵으로 향합니다."}})
+        paper = dict(title=original, filename=original + ".pdf", finding=original,
+                     quotes=[dict(quote=original, page=3)])
+        source = dict(en=False, concepts=terms, overview={}, methods=[], papers=[paper], reading=[paper],
+                      projects=[dict(name="GPe(외측 창백핵)과 배내측 선조체의 차이")],
+                      profile={"assigned_project": original}, review={"comment": original})
+        rendered = display_terms(source)
+        self.assertEqual(rendered["concepts"][0]["definition"], "GPe는 기저핵에 속합니다.")
+        self.assertEqual(rendered["concepts"][0]["uses"]["P01"]["sense"], "DMS에서 GPe로 향합니다.")
+        self.assertNotIn("display", rendered["concepts"][2])
+        for index in [3, 4]:
+            self.assertEqual(rendered["concepts"][index]["display"], terms[index]["en"])
+        self.assertEqual(rendered["projects"][0]["name"], "GPe와 DMS의 차이")
+        self.assertEqual(rendered["reading"][0]["finding"], "GPe로 가는 신호")
+        self.assertEqual(source["papers"][0]["finding"], original)
+        for field in ("title", "filename", "quotes"):
+            self.assertEqual(rendered["papers"][0][field], source["papers"][0][field])
+        self.assertEqual(rendered["profile"], source["profile"])
+        self.assertEqual(rendered["review"], source["review"])
 
     def test_incomplete_or_cited_background_is_ignored_without_losing_the_term(self):
         parent = dict(ko="비율", en="Proportion", definition="부분과 전체를 비교합니다.")
@@ -504,7 +556,7 @@ class HandbookTests(unittest.TestCase):
             if system.startswith("HB:concepts"):
                 keys["new"] = analysis.fingerprint([system, prompt])
                 for name, task in (("old", analysis._PLAIN_CONCEPTS), ("ranked", analysis._RANKED_CONCEPTS),
-                                   ("parent", analysis._PARENT_CONCEPTS)):
+                                   ("parent", analysis._PARENT_CONCEPTS), ("bilingual", analysis._BILINGUAL_CONCEPTS)):
                     keys[name] = analysis.fingerprint([system.replace(analysis.TASKS["concepts"], task), prompt])
             return call(prompt, system, max_tokens)
 
@@ -512,9 +564,11 @@ class HandbookTests(unittest.TestCase):
             self.run_job(*args)
         cache = self.cache["responses"]
         terms = cache.pop(keys["new"])
-        for name in ("old", "ranked", "parent"):
+        for name in ("old", "ranked", "parent", "bilingual"):
             cache[keys[name]] = terms
-            self.verify(self.run_job(*args, local=True))
+            restored = self.run_job(*args, local=True)
+            self.assertFalse(restored["needs_api"])
+            self.verify(restored)
             cache.pop(keys[name])
 
     def test_connected_glossary_keeps_all_levels_together_without_model_calls_for_figures(self):

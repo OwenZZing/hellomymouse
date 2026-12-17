@@ -52,6 +52,10 @@ Keep it self-contained, with no paper claims, citations or child-specific detail
 related terms. In the main definition name the parent and explain where this term fits. Omit parent for everyday
 or standalone terms, synonyms, generic categories, unrelated prerequisites or uncertain relationships.
 """ + _RANKED_CONCEPTS.replace('"definition":', '"parent":{"ko":"","en":"","definition":"","easy":""},"definition":')
+_BILINGUAL_CONCEPTS = """If the parent itself belongs to an unfamiliar system needed to understand it,
+nest one more object with the same fields at parent.parent. Start from the whole, then explain its part.
+Use at most two levels. Keep each background entry short, and omit unnecessary levels.
+""" + _PARENT_CONCEPTS
 _PAPER_SCOPE = """Read this single paper. Pick a concrete topic and up to 4 essential concepts.
 List distinct methods actually used, including ALL named software, libraries, statistics and instruments
 (one record each, compact, not related work, no inferred details). Each name and optional spec
@@ -99,10 +103,10 @@ Avoid unexplained jargon, generic advice and detailed results. Prioritize the as
 story across unrelated papers. For each theme briefly explain its significance and connect studies only if supported.
 Suggest two specific questions for a first meeting with the advisor.
 {"intro":"","significance":"","approach":"","source_ids":[],"themes":[{"id":"J01","importance":"","connection":""}],"questions":["",""]}""",
-    "concepts": """If the parent itself belongs to an unfamiliar system needed to understand it,
-nest one more object with the same fields at parent.parent. Start from the whole, then explain its part.
-Use at most two levels. Keep each background entry short, and omit unnecessary levels.
-""" + _PARENT_CONCEPTS,
+    "concepts": """For Korean prose, use supplied abbreviations exactly as written throughout the explanation.
+The heading already supplies the abbreviation and full English and Korean names. Do not repeat the translation,
+include an expansion in parentheses, or explain how to abbreviate it. Explain the meaning in everyday Korean.
+""" + _BILINGUAL_CONCEPTS,
     "methods": """Classify each method by what it is, independently of its application. Set family to one of
 experimental (lab techniques or behavioral tasks), statistics (tests and estimators), software (including
 statistical packages and libraries), analysis (algorithms, computational models or metrics), equipment
@@ -365,7 +369,7 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
         nonlocal stopped
         prefix = f"HB:{kind}\n{system}\n"
         task_prefix = prefix + CITATION_GUIDANCE + "\n"
-        instruction = task_prefix + TASKS[kind]
+        instruction = task_prefix + (_BILINGUAL_CONCEPTS if en and kind == "concepts" else TASKS[kind])
         prompt = json.dumps({"student": profile, **payload}, ensure_ascii=False, separators=(",", ":"))
         digest = fingerprint([instruction, prompt])
         if digest in responses:
@@ -383,7 +387,7 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
                             prefix + _PREVIOUS_TASKS.get(kind, TASKS[kind])]
             if kind == "concepts":
                 legacy_tasks[:0] = [task_prefix + task for task in (
-                    _PARENT_CONCEPTS, _RANKED_CONCEPTS, _PLAIN_CONCEPTS)]
+                    _BILINGUAL_CONCEPTS, _PARENT_CONCEPTS, _RANKED_CONCEPTS, _PLAIN_CONCEPTS)]
             elif kind == "methods":
                 legacy_tasks.insert(0, task_prefix + _UNGROUPED_METHODS)
             for legacy in legacy_tasks:

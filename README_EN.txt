@@ -20,6 +20,8 @@ Knowing what your lab is trying to find out helps you spot the findings that mat
 
 The handbook introduces up to two levels of background concepts, starting with the broadest. For example, when the striatum and external globus pallidus appear together, a diagram shows how they connect within the basal ganglia. Diagrams require no extra AI calls.
 
+In Korean handbooks, headings pair abbreviations from the papers with their full English names. The Korean translation appears once in smaller type underneath. When an abbreviation has multiple meanings, the full English names distinguish them.
+
 Choose a heading in Word’s Navigation pane to jump to a section. Each citation, such as `[1]`, points to the matching entry in the reference list at the end. Page counts vary with the number of topics and papers, available fonts and print settings.
 
 ## Getting started

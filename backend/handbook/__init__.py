@@ -6,6 +6,7 @@ from tempfile import NamedTemporaryFile
 from .analysis import analyze
 from .bibliography import metadata
 from .content import introduction, render_chapter
+from .terminology import display_terms
 from .word import CHAPTER_ORDER, Handbook, validate_document
 
 
@@ -24,6 +25,8 @@ def build_handbook(client, lab_paths, ref_paths, options, output_dir, progress, 
     root = Path(output_dir)
     root.mkdir(parents=True, exist_ok=True)
     data, errors = analyze(client, lab_paths, ref_paths, options, progress, cache)
+    if "02" not in errors:
+        data = display_terms(data)
     for paper in data["papers"]:
         source = cache["sources"].get(paper["id"], {})
         paper["reference"] = metadata(paper, source)

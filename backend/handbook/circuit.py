@@ -80,12 +80,9 @@ def circuit_diagram(en: bool) -> bytes:
         page.draw_rect((14, 44, 166, 147), color=line, fill=pale, radius=0.13)
         label(90, 59, "Striatum" if en else "선조체", 15, teal, True)
         page.draw_rect((242, 44, 394, 147), color=line, fill=pale, radius=0.13)
-        label(318, 79 if en else 85, "GPe", 19, teal, True)
-        if en:
-            label(318, 101, "External globus", 14)
-            label(318, 118, "pallidus", 14)
-        else:
-            label(318, 108, "외측 창백핵", 15)
+        label(318, 79, "GPe", 19, teal, True)
+        label(318, 101, "External globus", 14)
+        label(318, 118, "pallidus", 14)
 
         for y, code, side, color, direction in (
             (87, "DMS", "Medial" if en else "안쪽", teal, 1),

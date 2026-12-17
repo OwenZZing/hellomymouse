@@ -7,6 +7,8 @@ from .word import link, run
 
 
 def term(item, en):
+    if item.get("display"):
+        return item["display"]
     return (item["en"] or item["ko"]) if en else (item["ko"] or item["en"])
 
 
@@ -131,11 +133,17 @@ def concepts(doc, data, ready):
             doc.heading(anchors[topic], topic, 2)
         current = topic
         name = names[v["id"]]
-        heading = join([name, v["abbr"]])
-        doc.heading(v["id"], heading, 3 if topic else 2)
-        other = v["ko"] if doc.en else v["en"]
-        if other and other.casefold() not in (v["definition"] + " " + heading).casefold():
-            doc.paragraph(other, compact=True).paragraph_format.keep_with_next = True
+        if v.get("display"):
+            full = v["en"]
+            heading = v["abbr"] if full.casefold() == v["abbr"].casefold() else join([v["abbr"], full])
+            doc.heading(v["id"], heading, 3 if topic else 2)
+            doc.korean_gloss(v["ko"])
+        else:
+            heading = join([name, v["abbr"]])
+            doc.heading(v["id"], heading, 3 if topic else 2)
+            other = v["ko"] if doc.en else v["en"]
+            if other and other.casefold() not in (v["definition"] + " " + heading).casefold():
+                doc.paragraph(other, compact=True).paragraph_format.keep_with_next = True
         seen.add(v["id"])
         if v.get("background"):
             doc.paragraph(v["definition"], t("[배경지식]", "[Background]"), literal=True)
@@ -164,8 +172,8 @@ def concepts(doc, data, ready):
         if v["id"] in circuit and seen.issuperset(circuit):
             doc.basal_ganglia_diagram()
             doc.paragraph(t(
-                "선조체와 외측 창백핵(GPe)은 모두 기저핵의 일부입니다. 생쥐의 뇌에서 선조체 안쪽(DMS)의 일부 세포는 "
-                "GPe로 신호를 보냅니다. GPe에는 선조체 바깥쪽(DLS)으로 신호를 보내는 다른 세포들이 있습니다.",
+                "선조체와 GPe는 모두 기저핵의 일부입니다. 생쥐의 뇌에서 DMS의 일부 세포는 GPe로 신호를 보냅니다. "
+                "GPe에는 DLS로 신호를 보내는 다른 세포들이 있습니다.",
                 "The striatum and the external globus pallidus (GPe) both belong to the basal ganglia. "
                 "In mice, some cells in the dorsomedial striatum (DMS) send signals to the GPe. A separate group of "
                 "cells in the GPe sends signals to the dorsolateral striatum (DLS)."),
@@ -184,7 +192,7 @@ def concepts(doc, data, ready):
         for v in entries:
             for k in keys:
                 name = v[k]
-                if not name:
+                if not name or (k == "ko" and v.get("display")):
                     continue
                 if k == "abbr" and abbreviations[name.casefold()] > 1:
                     name += " · " + (v["en"] or v["sense"])
@@ -194,7 +202,8 @@ def concepts(doc, data, ready):
     doc.index([(t("한글 가나다순", "Korean names"), aliases(["ko"])),
                (t("영문·약어 A–Z", "English terms and abbreviations A–Z"), aliases(["en", "abbr"])),
                (t("원문 표기", "Source spelling"), [(v["id"], v["source"]) for v in entries
-                                                 if v["source"].casefold() not in {v[k].casefold() for k in ("ko", "en", "abbr")}])])
+                                                 if not (v.get("display") and v["ko"] in v["source"])
+                                                 and v["source"].casefold() not in {v[k].casefold() for k in ("ko", "en", "abbr")}])])
 
 
 def methods(doc, data, ready):

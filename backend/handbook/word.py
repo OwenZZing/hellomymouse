@@ -159,6 +159,12 @@ class Handbook:
         bookmark(p, self.anchor(key), next(self.ids))
         return p
 
+    def korean_gloss(self, text):
+        p = self.doc.add_paragraph()
+        p.paragraph_format.keep_with_next = True
+        p.paragraph_format.line_spacing = Pt(14)
+        run(p, text, color=GRAY, size=10)
+
     def section(self, key, title, caption=None):
         self.heading(key, title, 2)
         self.sections.append((key, caption or title))
@@ -209,7 +215,7 @@ class Handbook:
 
     def basal_ganglia_diagram(self):
         self._illustration(lambda: circuit_diagram(self.en), self.t(
-            "기저핵의 연결 예시. 선조체 안쪽(DMS)에서 외측 창백핵(GPe)으로, GPe에서 선조체 바깥쪽(DLS)으로.",
+            "기저핵의 연결 예시. DMS에서 GPe로, GPe에서 DLS로 신호를 보냅니다.",
             "Selected basal ganglia connections. From dorsomedial striatum (DMS) to external globus pallidus (GPe), "
             "and from GPe to dorsolateral striatum (DLS)."))
 
