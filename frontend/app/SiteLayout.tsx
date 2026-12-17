@@ -33,8 +33,8 @@ function schemaMarkup(locale: "ko" | "en") {
         name: "Research Starter Kit",
         url: `${SITE_URL}/tools/hypothesis-maker`,
         description: ko
-          ? "신입 대학원생을 위한 연구실 입문 가이드. 연구실 논문으로 ‘우리 연구실 사용설명서’를 만듭니다. 배경지식과 용어, 프로젝트, 연구 방법과 도구, 논문 읽기와 연습, 참고문헌을 Word 문서 한 권에 담습니다."
-          : "A personalized Word handbook for new graduate students covering key concepts, lab projects, methods, reading practice and references.",
+          ? "신입 대학원생을 위한 연구실 입문 가이드. 연구실 논문으로 ‘우리 연구실 사용설명서’를 만듭니다. 배경지식과 용어, 연구 방법과 분석 도구, 연구실과 프로젝트, 논문 읽기와 연습, 참고문헌을 Word 문서 한 권에 담습니다."
+          : "A personalized Word handbook for new graduate students covering key concepts, methods and tools, lab projects, reading practice and references.",
         applicationCategory: "ResearchApplication",
         softwareRequirements: ko ? "개인 API 키 필요. 모델에 따라 요금이 부과됩니다." : "Requires your own API key. Model charges may apply.",
         operatingSystem: "Web",

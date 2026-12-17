@@ -39,7 +39,7 @@ const { WarningList, httpError } = require(shared + "/FailureNotice.js");
 const { models } = require("../app/tools/hypothesis-maker/models.json");
 
 const render = (component, props) => renderToStaticMarkup(createElement(component, props));
-const readyChapters = ["02", "01", "03", "04", "00"].map(id => ({ id, status: "ready" }));
+const readyChapters = ["02", "03", "01", "04", "00"].map(id => ({ id, status: "ready" }));
 const missingChapter = readyChapters.map(item => item.id === "03"
   ? { ...item, status: "failed", error: "provider_timeout", needs_api: true } : item);
 const handbook = { id: "handbook", filename: "Your Lab Handbook.docx", status: "ready" };
@@ -126,8 +126,8 @@ for (const locale of ["ko", "en"]) {
     assert.equal(buttonCount(full), 1);
     assert.ok(full.includes(filename));
     const labels = ko
-      ? ["배경지식과 용어", "연구실과 프로젝트", "연구 방법과 분석 도구", "논문 읽기와 연습", "참고문헌"]
-      : ["Concepts and Terms", "Lab and Projects", "Methods and Tools", "Reading and Practice", "References"];
+      ? ["배경지식과 용어", "연구 방법과 분석 도구", "연구실과 프로젝트", "논문 읽기와 연습", "참고문헌"]
+      : ["Concepts and Terms", "Methods and Tools", "Lab and Projects", "Reading and Practice", "References"];
     const list = full.slice(full.indexOf("<ol"));
     assert.deepEqual([...list.matchAll(/<li [^>]*><div [^>]*><span [^>]*>([^<]+)/g)].map(match => match[1]), labels);
     assert.match(full, ko ? /핵심 질문.+이어서 배경지식과 용어/ : /main question.+how the researchers approached it.+Then turn to Concepts and Terms/);

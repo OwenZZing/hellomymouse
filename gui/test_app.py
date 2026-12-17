@@ -101,7 +101,7 @@ class StarterKitTests(unittest.TestCase):
         filename = 'Your Lab Handbook.docx' if options['language'] == 'en' else '우리 연구실 사용설명서.docx'
         document = {'id': 'handbook', 'filename': filename, 'status': 'pending', 'error': '', 'needs_api': False}
         chapters = [{'id': code, 'status': 'pending', 'error': '', 'needs_api': False}
-                    for code in ('02', '01', '03', '04', '00')]
+                    for code in ('02', '03', '01', '04', '00')]
         manifest = {'files': [document], 'chapters': chapters, 'needs_api': self.needs_api,
                     'warnings': [{'stage': 'paper', 'reason': 'partial_excerpt', 'paper': 1}]}
         for chapter in chapters:
@@ -215,7 +215,7 @@ class StarterKitTests(unittest.TestCase):
         self.assertEqual(options['review']['stars'], 4)
         self.assertEqual(output.name, 'Your Lab Handbook')
         self.assertEqual(list(output.iterdir()), [output / 'Your Lab Handbook.docx'])
-        self.assertEqual(list(self.app._chapter_labels), ['02', '01', '03', '04', '00'])
+        self.assertEqual(list(self.app._chapter_labels), ['02', '03', '01', '04', '00'])
         self.assertEqual(self.app._chapter_labels['02'].cget('text'), 'Concepts and Terms  ·  Ready')
         self.assertEqual(self.app._chapter_labels['00'].cget('text'), 'References  ·  Ready')
         self.assertTrue(self.app._warning_text({'stage': 'methods'}).startswith('Methods and Tools · '))
@@ -316,7 +316,7 @@ class StarterKitTests(unittest.TestCase):
         complete = self.app._output_dir / old.name
         self.assertNotEqual(complete, partial)
         self.assertEqual(partial.read_text(), '02 01 04 00')
-        self.assertEqual(complete.read_text(), '02 01 03 04 00')
+        self.assertEqual(complete.read_text(), '02 03 01 04 00')
         self.assertIn('완료', self.app._chapter_labels['03'].cget('text'))
         self.assertIsNone(self.app._retry_btn)
 
@@ -436,7 +436,7 @@ class StarterKitTests(unittest.TestCase):
         folder = self.app._output_dir
         book = folder / 'Your Lab Handbook.docx'
         self.assertEqual(list(folder.iterdir()), [book])
-        self.assertEqual(headings(book), ['Introduction', 'Concepts and Terms', 'Lab and Projects', 'Methods and Tools',
+        self.assertEqual(headings(book), ['Introduction', 'Concepts and Terms', 'Methods and Tools', 'Lab and Projects',
                                           'Reading and Practice', 'References'])
         self.assertNotEqual(book, partial)
         with patch.object(handbook, 'validate_document', side_effect=OSError):

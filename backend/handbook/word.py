@@ -15,7 +15,7 @@ from .circuit import circuit_diagram
 from .connections import diagram
 
 
-CHAPTER_ORDER = ("02", "01", "03", "04", "00")
+CHAPTER_ORDER = ("02", "03", "01", "04", "00")
 TITLES = {
     False: ["참고문헌", "연구실과 프로젝트", "배경지식과 용어", "연구 방법과 분석 도구", "논문 읽기와 연습"],
     True: ["References", "Lab and Projects", "Concepts and Terms", "Methods and Tools", "Reading and Practice"],

@@ -56,9 +56,11 @@ class HandbookTests(unittest.TestCase):
         links = [e.get(qn("w:anchor")) for e in root.iter(qn("w:hyperlink"))]
         self.assertFalse(set(links) - set(names))
         expected = [c["id"] for c in manifest["chapters"] if c["status"] == "ready"]
-        self.assertEqual([c["id"] for c in manifest["chapters"]], ["02", "01", "03", "04", "00"])
+        self.assertEqual([c["id"] for c in manifest["chapters"]], ["02", "03", "01", "04", "00"])
         references = TITLES[en][0]
         self.assertEqual(links.count("introduction"), 1)
+        toc = doc.paragraphs[1]._p.xpath("w:hyperlink/@w:anchor")
+        self.assertEqual([a for a in toc if a.endswith("_top")], [f"ch{key}_top" for key in expected])
         self.assertEqual([p.text for p in doc.paragraphs if p.style.name == "Heading 1"],
                          ["Introduction" if en else "서론"] + [TITLES[en][int(n)] for n in expected])
         self.assertNotIn(" · 00", " ".join(self.messages))
@@ -574,7 +576,7 @@ class HandbookTests(unittest.TestCase):
 
         with patch.object(handbook, "render_chapter", partial):
             result = self.run_job(*args)
-        self.assertEqual(result["chapters"][2]["error"], "render_failed")
+        self.assertEqual(next(c for c in result["chapters"] if c["id"] == "03")["error"], "render_failed")
         self.assertFalse(result["needs_api"])
         self.assertEqual(self.states[0]["chapters"][0]["status"], "ready")
         self.assertEqual(self.states[0]["files"][0]["status"], "pending")
@@ -607,7 +609,7 @@ class HandbookTests(unittest.TestCase):
 
         with patch.object(self.reader, "call", fail_methods):
             result = self.run_job(*args)
-        self.assertEqual(result["chapters"][2]["error"], "provider_timeout")
+        self.assertEqual(next(c for c in result["chapters"] if c["id"] == "03")["error"], "provider_timeout")
         self.assertNotIn("sensitive", str(result))
         self.assertEqual(len(self.verify(result)), 4)
         self.reader.calls.clear()
