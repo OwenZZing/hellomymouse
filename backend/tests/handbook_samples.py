@@ -97,7 +97,10 @@ class Reader:
                                  "타일 이미지를 이용해 측정값이 어떻게 달라지는지 알아봅니다. 작은 차이를 실제 변화로 오해하지 않기 위해서예요.",
                                  "Can there be two simple routes between two points on a tree? "
                                  "Understanding why a route is unique helps us reason about networks."),
-                         themes=[dict(id=g["id"], importance="", connection="") for g in data["themes"]],
+                         themes=[dict(id=g["id"], explanation=t(
+                             "같은 타일도 사진에 잡음이 많으면 가장자리가 흐려집니다. 잡음이 다른 사진에서 길이를 비교하면 측정값이 얼마나 흔들리는지 알 수 있습니다.",
+                             "Could two routes connect the same vertices in a tree? Following both routes would reveal a cycle, which a tree cannot contain."))
+                             for g in data["themes"]],
                          questions=[t("우리 주제와 가장 가까운 잡음 조건은 어느 논문에 나오나요?",
                                       "Which example best motivates the no-cycle assumption?"),
                                     t("길이를 비교할 때 먼저 볼 기준은 무엇인가요?",

@@ -96,19 +96,28 @@ statistical packages and libraries), analysis (algorithms, computational models 
 (instruments or materials), theory (proofs or assumptions), other (only if none fit).
 """
 _GROUPED_METHODS = _METHOD_FAMILIES + _UNGROUPED_METHODS.replace('"id":""', '"id":"","family":""')
-TASKS = {
-    "paper": _PAPER_SCOPE + """
-"difficulty":"intro|core|advanced","prerequisite":"brief list of assumed concepts",
-"look":"one sentence locating a specific comparison in the text, plot, table or proof by content, without numbers or results",""" + _PAPER_EVIDENCE,
-    "overview": """Write a short introduction for a new student in three connected paragraphs, 1–3 sentences each.
+_INTRODUCTION = """Write a short introduction for a new student in three connected paragraphs, 1–3 sentences each.
 In intro, start with a familiar observation or puzzle and name the lab's research question in plain language.
 In significance, explain why the answer matters, e.g. which two explanations look alike but have different implications.
 In approach, show how the papers addressed it through a concrete comparison, observation or reasoning step.
 Ground approach in one to three supplied lab papers and list their IDs in source_ids. If unclear, leave both empty.
 Avoid unexplained jargon, generic advice and detailed results. Prioritize the assigned theme without forcing a common
-story across unrelated papers. For each theme briefly explain its significance and connect studies only if supported.
+story across unrelated papers. """
+_LISTED_THEMES = _INTRODUCTION + """For each theme briefly explain its significance and connect studies only if supported.
 Suggest two specific questions for a first meeting with the advisor.
-{"intro":"","significance":"","approach":"","source_ids":[],"themes":[{"id":"J01","importance":"","connection":""}],"questions":["",""]}""",
+{"intro":"","significance":"","approach":"","source_ids":[],"themes":[{"id":"J01","importance":"","connection":""}],"questions":["",""]}"""
+TASKS = {
+    "paper": _PAPER_SCOPE + """
+"difficulty":"intro|core|advanced","prerequisite":"brief list of assumed concepts",
+"look":"one sentence locating a specific comparison in the text, plot, table or proof by content, without numbers or results",""" + _PAPER_EVIDENCE,
+    "overview": _INTRODUCTION + """For each theme ID, use only the papers assigned to that theme.
+Write one short paragraph of 2–3 connected sentences in explanation. Start with a concrete question or
+distinction, describe what the researchers compared or studied, and explain why that distinction matters.
+Use familiar language. Mention a term or method only if it helps explain the question. No labels, lists,
+or summaries of findings already covered in the timeline. Connect papers only through a supported idea,
+never just shared tools. Do not imply that different studies establish a causal chain.
+Suggest two specific questions for a first meeting with the advisor.
+{"intro":"","significance":"","approach":"","source_ids":[],"themes":[{"id":"J01","explanation":""}],"questions":["",""]}""",
     "concepts": """For Korean prose, use supplied abbreviations exactly as written throughout the explanation.
 The heading already supplies the abbreviation and full English and Korean names. Do not repeat the translation,
 include an expansion in parentheses, or explain how to abbreviate it. Explain the meaning in everyday Korean.
@@ -334,7 +343,7 @@ def validate(kind, raw, batch):
         q = raw.get("questions")
         require(result["intro"] and isinstance(q, list))
         result["questions"] = [UNVERIFIED.sub("", clean(v)) for v in q if clean(v)][:3]
-        result["themes"] = {clean(t.get("id")): fields(t, "importance connection") for t in items(raw, "themes")}
+        result["themes"] = {clean(t.get("id")): fields(t, "explanation importance") for t in items(raw, "themes")}
         require(result["questions"])
         return result
     keys = ("definition easy precise importance"
@@ -399,6 +408,8 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
                     _BILINGUAL_CONCEPTS, _PARENT_CONCEPTS, _RANKED_CONCEPTS, _PLAIN_CONCEPTS)]
             elif kind == "methods":
                 legacy_tasks[:0] = [task_prefix + task for task in (_GROUPED_METHODS, _UNGROUPED_METHODS)]
+            elif kind == "overview":
+                legacy_tasks[:0] = [task_prefix + _LISTED_THEMES, current + _LISTED_THEMES]
             for legacy in legacy_tasks:
                 previous = fingerprint([legacy, prompt])
                 if previous in responses:

@@ -141,6 +141,45 @@ class HandbookTests(unittest.TestCase):
         self.assertEqual([text for text, ids in fallback], [paper["question"], paper["importance"], paper["connection"]])
         self.assertTrue(all(ids == ["P01"] for _, ids in fallback))
 
+    def test_project_prose_keeps_assigned_theme_and_sources_without_repeated_lists(self):
+        paths, refs, opts = example(self.root / "themes", 2)
+        opts.update(assigned_project="측정 오차", stage0_result={"projects": [
+            {"name": "영상 분석", "related_papers": [paths[0].name]},
+            {"name": "측정 오차", "related_papers": [paths[1].name]}]})
+        paragraphs = {"영상 분석": "타일의 경계를 어디로 잡느냐에 따라 길이가 달라집니다.",
+                      "측정 오차": "같은 타일을 찍었는데도 길이가 달라 보이는 이유는 무엇일까요? 연구진은 사진에 섞인 잡음에 주목했습니다."}
+        keys = {}
+        call = self.reader.call
+
+        def respond(prompt, system, max_tokens):
+            data = json.loads(call(prompt, system, max_tokens))
+            if system.startswith("HB:overview"):
+                old = system.replace(analysis.TASKS["overview"], analysis._LISTED_THEMES)
+                keys["old"] = analysis.fingerprint([old, prompt])
+                keys["new"] = analysis.fingerprint([system, prompt])
+                data["themes"] = [dict(id=t["id"], explanation=paragraphs[t["name"]])
+                                  for t in reversed(json.loads(prompt)["themes"])]
+            return json.dumps(data)
+
+        with patch.object(self.reader, "call", respond):
+            result = self.run_job(paths, refs, opts)
+        body = self.verify(result)
+        projects = body["01"].split("논문에서 확인한 연구 흐름")[0]
+        self.assertIn("측정 오차\xa0[2]\n" + paragraphs["측정 오차"] + "\n영상 분석\xa0[1]\n" + paragraphs["영상 분석"], projects)
+        self.assertNotRegex(projects, "연구 대상|먼저 볼 개념|주요 방법|다른 주제와의 공통점|AI 분석|ImageJ|\\[3\\]")
+        self.assertIn("ImageJ", body["03"])
+        self.assertEqual(sum(stage == "HB:overview" for stage, *_ in self.reader.calls), 1)
+        cache = self.cache["responses"]
+        previous = cache.pop(keys["new"])
+        previous["themes"] = {"J02": dict(importance="잡음이 측정값에 영향을 줄 수 있습니다.", connection="같은 도구를 사용했습니다.")}
+        cache[keys["old"]] = previous
+        restored = self.run_job(paths, refs, opts, local=True)
+        self.assertFalse(restored["needs_api"])
+        lab = self.verify(restored)["01"]
+        self.assertIn("측정 오차\xa0[2]\n잡음이 측정값에 영향을 줄 수 있습니다.", lab)
+        self.assertNotIn("같은 도구를 사용했습니다.", lab)
+        self.assertIn("영상 분석\xa0[1]\n잡음이 1%인 그림에서 타일의 변은 얼마나 길게 보일까요?", lab)
+
     def test_sizes_roles_and_references(self):
         for count, en, level in [(1, True, "advanced"), (5, False, "beginner"),
                                  (6, False, "intermediate"), (20, False, "advanced")]:
@@ -172,6 +211,8 @@ class HandbookTests(unittest.TestCase):
                 self.assertIn("Source PDF" if en else "원문 PDF", body["00"])
                 self.assertIn("axiom. Two distinct simple paths" if en else "계산합니다. 사진의 축척", body["03"])
                 if en:
+                    self.assertIn("Could two routes connect", body["01"])
+                    self.assertNotRegex(body["01"], r"Subject  |Key concepts|Key methods|Shared across themes|AI analysis")
                     self.assertIn("Locate the assumption", body["04"])
                     self.assertIn("proof by contradiction", body["03"])
                     self.assertIn("How it differs", body["03"])

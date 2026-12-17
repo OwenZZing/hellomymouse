@@ -96,7 +96,7 @@ def display_terms(data):
     if overview:
         overview["questions"] = [shorten(q) for q in overview["questions"]]
         for theme in overview["themes"].values():
-            rewrite(theme, "importance connection")
+            rewrite(theme, "explanation importance")
     for paper in data["papers"]:
         rewrite(paper, "topic question importance subject finding prerequisite look connection")
     for method in data["methods"]:

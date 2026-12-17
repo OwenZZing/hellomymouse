@@ -96,23 +96,14 @@ def lab(doc, data, ready):
     by_id = {p["id"]: p for p in data["labs"]}
     for group in projects:
         key = group["id"]
-        papers = [by_id[pid] for pid in group["papers"]]
-        relevant = lambda v: v["uses"].keys() & set(group["papers"])
         extra = overview["themes"].get(key, {})
         doc.cite(doc.heading(key, group["name"]), group["papers"])
-        doc.paragraph(extra.get("importance") or papers[0]["importance"] or papers[0]["question"])
-        doc.paragraph(join(p["subject"] for p in papers), t("연구 대상", "Subject"))
-        concepts = [term(c, doc.en) for c in data["concepts"] if relevant(c)]
-        methods = [m["name"] for m in data["methods"] if relevant(m)]
-        doc.paragraph(join(concepts[:4]), t("먼저 볼 개념", "Key concepts"), True)
-        doc.paragraph(join(methods[:3]), t("주요 방법", "Key methods"), True)
-        if len(projects) > 1:
-            shared = [v for v in data["methods"] + data["concepts"] if relevant(v)
-                      and any(v["uses"].keys() & set(g["papers"]) for g in projects if g != group)]
-            if shared:
-                doc.paragraph(join(v["name"] if "name" in v else term(v, doc.en) for v in shared[:3]),
-                              t("다른 주제와의 공통점", "Shared across themes"), True)
-                doc.paragraph(extra.get("connection"), t("AI 분석", "AI analysis"))
+        explanation = extra.get("explanation") or extra.get("importance")
+        if not explanation:
+            paper = by_id[group["papers"][0]]
+            parts = (paper["question"], paper["importance"])
+            explanation = " ".join(dict.fromkeys(s for s in parts if s and s != group["name"]))
+        doc.paragraph(explanation)
     doc.section("timeline", t("논문에서 확인한 연구 흐름", "Research in the papers"), t("연구 흐름", "Timeline"))
     sequence = sorted(data["labs"], key=lambda p: p["year"] or "9999")
     for paper in sequence:
