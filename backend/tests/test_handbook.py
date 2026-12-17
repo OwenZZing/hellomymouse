@@ -485,6 +485,68 @@ class HandbookTests(unittest.TestCase):
         self.assertEqual(ids, {"C01", "C02"})
         self.assertEqual([v["id"] for v in reading_order(entries)], ["C03", "C01", "C02"])
 
+    def test_msn_pair_requires_neural_context_and_preserves_existing_evidence(self):
+        from handbook.circuit import pair_msn_terms
+
+        unrelated = [dict(en="Integrated mobile sensor network", abbr="iMSN")]
+        self.assertEqual(pair_msn_terms(unrelated, False), unrelated)
+        indirect = dict(id="C01", en="Indirect-pathway medium spiny neurons", abbr="iMSNs",
+                        uses={"P01": {}}, group="Circuits")
+        direct = dict(id="C02", en="Direct medium spiny neuron", abbr="dMSN", uses={"P02": {}})
+        entries = [dict(en="Dorsomedial striatum"), dict(en="Dorsolateral striatum"), indirect]
+        paired = pair_msn_terms(entries, False)
+        self.assertEqual(paired[-2], indirect)
+        self.assertEqual(paired[-1]["abbr"], "dMSNs")
+        self.assertEqual(paired[-1]["group"], "Circuits")
+        self.assertIn("DMS와 DLS", paired[-1]["easy"])
+        self.assertTrue(paired[-1]["background"])
+        self.assertEqual(paired[-1]["uses"], {})
+        self.assertEqual(pair_msn_terms(paired, False), paired)
+        self.assertEqual(pair_msn_terms([indirect, direct], True), [indirect, direct])
+        self.assertEqual(pair_msn_terms([direct], False)[1]["abbr"], "iMSN")
+        self.assertEqual(pair_msn_terms([dict(ko="간접 경로 중형 가시 뉴런")], True)[1]["abbr"], "dMSNs")
+
+    def test_msn_companion_is_indexed_without_an_extra_call_or_paper_attribution(self):
+        for en in (False, True):
+            with self.subTest(en=en):
+                self.cache, self.reader = {}, Reader()
+                paths, _, opts = example(self.root / str(en), 1, en)
+                import pymupdf
+                with pymupdf.open(paths[0]) as pdf:
+                    pdf.new_page().insert_text((48, 55), "Indirect medium spiny neurons (iMSNs)")
+                    pdf.saveIncr()
+                call = self.reader.call
+
+                def respond(prompt, system, max_tokens):
+                    data = json.loads(call(prompt, system, max_tokens))
+                    if system.startswith("HB:paper"):
+                        data["terms"] = [dict(ko="간접 경로 중형 가시 뉴런", en="indirect medium spiny neurons",
+                                              source="iMSNs", abbr="iMSNs", sense="Striatal neurons")]
+                    return json.dumps(data)
+
+                with patch.object(self.reader, "call", respond):
+                    result = self.run_job(paths, [], opts)
+                body = self.verify(result, en)["02"]
+                sections = body.split("Term and abbreviation index" if en else "용어·약어 찾아보기")
+                heading = "direct medium spiny neurons · dMSNs" if en else "dMSNs · direct medium spiny neurons"
+                before, background = sections[0].split(heading)
+                self.assertIn("iMSNs", before)
+                self.assertIn("[1]", before)
+                self.assertNotIn("[1]", background)
+                self.assertIn("[Background]" if en else "[배경지식]", background)
+                self.assertIn("dMSNs", sections[1])
+                doc = Document(self.root / result["files"][0]["filename"])
+                captions = doc.element.xpath("//w:hyperlink[@w:anchor='ch02_BG_dMSN']")
+                labels = ["dMSNs", "direct medium spiny neurons"]
+                if en:
+                    labels.append("직접 경로 중형 가시 뉴런")
+                self.assertCountEqual([link.findtext(".//" + qn("w:t")) for link in captions], labels)
+                if not en:
+                    self.assertEqual(body.count("직접 경로 중형 가시 뉴런"), 1)
+                calls = [payload for stage, payload, _ in self.reader.calls if stage == "HB:concepts"]
+                self.assertEqual([len(c["items"]) for c in calls], [1])
+                self.assertEqual(self.verify(self.run_job(paths, [], opts, local=True), en)["02"], body)
+
     def test_circuit_is_bilingual_follows_the_terms_and_handles_a_missing_image(self):
         import pymupdf
 

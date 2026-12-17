@@ -3,7 +3,7 @@ import json
 import re
 from pathlib import Path
 
-from .circuit import circuit_context
+from .circuit import circuit_context, pair_msn_terms
 from .connections import reading_order
 from .software import METHOD_GROUPS, scan_usage, supplement_methods
 
@@ -538,7 +538,7 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
         except RuntimeError as exc:
             missing = True
             warnings.append({"stage": "foundations", "reason": str(exc)})
-    data["concepts"] = reading_order(extra + concepts, groups=groups, en=en)
+    data["concepts"] = pair_msn_terms(reading_order(extra + concepts, groups=groups, en=en), en)
     cache["analysis_complete"] = not errors and not missing and not any(
         p.get("error") not in (None, "pdf_unreadable") for p in papers)
     return data, errors

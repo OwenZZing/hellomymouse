@@ -1,3 +1,6 @@
+import re
+
+
 _NAMES = {
     "basal": {"기저핵", "기저신경절", "basalganglia", "basalnuclei"},
     "striatum": {"선조체", "줄무늬체", "striatum"},
@@ -12,6 +15,66 @@ _NAMES = {
 def _region(entry):
     names = {entry.get(k, "").casefold().replace(" ", "").replace("-", "") for k in ("ko", "en", "source")}
     return next((role for role, labels in _NAMES.items() if names & labels), None)
+
+
+_MSN_NAMES = {
+    "d": ("직접 경로 중형 가시 뉴런", "direct medium spiny neuron"),
+    "i": ("간접 경로 중형 가시 뉴런", "indirect medium spiny neuron"),
+}
+
+
+def _msn_path(entry):
+    for field in ("en", "ko", "source"):
+        name = re.sub(r"[\s‐‑–-]+", "", entry.get(field, "").casefold())
+        name = re.sub(r"\([di]msns?\)$", "", name)
+        match = re.fullmatch(r"(indirect|direct)(?:pathway)?medium(?:sized)?spinyneurons?", name)
+        if match:
+            return match[1][0]
+        match = re.fullmatch(r"(간접|직접)(?:경로)?중형가시(?:뉴런|신경세포)", name)
+        if match:
+            return "i" if match[1] == "간접" else "d"
+    return None
+
+
+def pair_msn_terms(entries, en):
+    paths = {_msn_path(entry): i for i, entry in enumerate(entries)}
+    paths.pop(None, None)
+    regions = {_region(entry) for entry in entries}
+    if regions & {"striatum", "medial", "lateral", "dorsal"}:
+        for i, entry in enumerate(entries):
+            if re.fullmatch(r"[di]MSNs?", entry.get("abbr", "")):
+                paths.setdefault(entry["abbr"][0], i)
+    if len(paths) != 1:
+        return entries
+    path, index = next(iter(paths.items()))
+    original = entries[index]
+    other = "d" if path == "i" else "i"
+    ko, english = _MSN_NAMES[other]
+    plural = not re.fullmatch(r"[di]msn", original.get("abbr") or original.get("source", ""), re.I)
+    suffix = "MSNs" if plural else "MSN"
+    abbr = other + suffix
+    if any(re.fullmatch(other + "MSNs?", entry.get("abbr", ""), re.I) for entry in entries):
+        return entries
+    pallidum = "GPe" if "pallidum" in regions else "외측 창백핵"
+    topic, conjunction = ("는", "와") if plural else ("은", "과")
+    definition = (
+        "The output nuclei of the basal ganglia relay signals to other brain regions. "
+        "Direct pathway neurons (dMSNs) project straight to these nuclei. Indirect pathway neurons (iMSNs) "
+        "influence their activity through other regions, including the external globus pallidus." if en else
+        "기저핵에서 다른 뇌 영역으로 신호를 내보내는 곳을 출력핵이라고 합니다. "
+        f"선조체의 d{suffix}{topic} 출력핵으로 직접 신호를 보냅니다. "
+        f"i{suffix}{topic} {pallidum} 같은 부위를 거쳐 출력핵의 활동에 영향을 줍니다.")
+    if {"medial", "lateral"} <= regions:
+        easy = ("DMS and DLS describe where a cell is. The letters d and i in dMSNs and iMSNs tell you "
+                "which pathway the cell belongs to. Both cell types occur in both regions." if en else
+                f"DMS와 DLS는 세포가 어디에 있는지를, d{suffix}{conjunction} i{suffix}{topic} 어느 경로에 속하는지를 알려 줍니다. "
+                "DMS에도 DLS에도 두 종류의 세포가 모두 있습니다.")
+    else:
+        easy = ("The d stands for direct and the i stands for indirect." if en else
+                "앞의 d는 직접 경로를 뜻하는 direct에서, i는 간접 경로를 뜻하는 indirect에서 왔습니다.")
+    companion = dict(id=f"BG_{other}MSN", ko=ko, en=english + ("s" if plural else ""), abbr=abbr,
+                     definition=definition, easy=easy, source="", uses={}, background=True, group=original.get("group"))
+    return entries[:index+1] + [companion] + entries[index+1:]
 
 
 def circuit_context(entries, en):

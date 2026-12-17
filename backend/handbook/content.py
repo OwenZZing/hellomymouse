@@ -218,7 +218,7 @@ def concepts(doc, data, ready):
     doc.index([(t("한글 가나다순", "Korean names"), aliases(["ko"])),
                (t("영문·약어 A–Z", "English terms and abbreviations A–Z"), aliases(["en", "abbr"])),
                (t("원문 표기", "Source spelling"), [(v["id"], v["source"]) for v in entries
-                                                 if not (v.get("display") and v["ko"] in v["source"])
+                                                 if v["source"] and not (v.get("display") and v["ko"] in v["source"])
                                                  and v["source"].casefold() not in {v[k].casefold() for k in ("ko", "en", "abbr")}])])
 
 
