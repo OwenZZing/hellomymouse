@@ -12,7 +12,7 @@ Knowing what your lab is trying to find out helps you spot the findings that mat
 
 | Chapter | When to read it |
 |---|---|
-| Concepts and Terms | This chapter moves from familiar ideas to specialized terms, introducing concepts before others that build on them. Once you’ve read about the terms, a diagram and short explanation show how they connect when the same paper provides evidence. This takes no extra AI call. |
+| Concepts and Terms | The chapter moves from familiar ideas to specialized terms. A short [Background] entry introduces a missing broader concept once, before the first term that needs it. A diagram connects terms when a paper supports the link. Neither addition requires a separate AI call. |
 | Lab and Projects | See how your topic connects to the lab’s published work and find questions for a first meeting with your advisor. |
 | Methods and Tools | Find out why a method was used, what kind of output it produces and how to interpret it. |
 | Reading and Practice | Choose a reading order, interpret a figure or prepare for journal club. |

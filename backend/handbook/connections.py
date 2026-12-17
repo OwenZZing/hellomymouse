@@ -38,6 +38,8 @@ def _requires(dependencies, start, target):
 
 
 def _mentions(entry, fields, aliases, pattern):
+    if not pattern:
+        return
     for field in fields:
         text = entry.get(field, "")
         for match in pattern.finditer(text):
@@ -51,12 +53,43 @@ def _mentions(entry, fields, aliases, pattern):
             yield next(iter(ids))
 
 
+def _parent_entries(entries):
+    def names(entry):
+        return {entry[k].casefold().replace("-", " ") for k in ("ko", "en") if entry.get(k)}
+
+    by_name = defaultdict(set)
+    for entry in entries:
+        for name in names(entry):
+            by_name[name].add(entry["id"])
+
+    result, parents = [], {}
+    added = 0
+    for entry in entries:
+        parent = entry.get("parent")
+        if parent:
+            labels = names(parent)
+            matches = set().union(*(by_name[name] for name in labels))
+            if not matches:
+                added += 1
+                key = f"B{added:02}"
+                result.append(dict(parent, id=key, abbr="", source="", uses={}, background=True))
+                for label in labels:
+                    by_name[label].add(key)
+                parents[entry["id"]] = key
+            elif len(matches) == 1 and entry["id"] not in matches:
+                parents[entry["id"]] = next(iter(matches))
+        result.append(entry)
+    return result, parents
+
+
 def reading_order(entries):
-    aliases, pattern = _aliases(entries, plurals=True)
     ordered = sorted(entries, key=lambda v: v.get("specialization", 4 if v.get("abbr") else 3))
-    if not pattern:
-        return ordered
+    ordered, parents = _parent_entries(ordered)
+    aliases, pattern = _aliases(ordered, plurals=True)
     dependencies = {v["id"]: set() for v in ordered}
+    for child, parent in parents.items():
+        if not _requires(dependencies, parent, child):
+            dependencies[child].add(parent)
     for fields in (("definition", "easy", "prerequisite"), ("example", "precise", "confusion", "importance")):
         for entry in reversed(ordered):
             key = entry["id"]

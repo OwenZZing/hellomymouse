@@ -40,6 +40,10 @@ Explain how or why it works, then what the reader can understand in these papers
 Use the supplied contexts, never invent findings. Keep the ideas distinct and use a consistent, natural voice.
 {"items":[{"id":"","definition":"plain definition","easy":"what it does in ordinary language",
 "precise":"concrete example and explanation","importance":"why this matters for reading the evidence"}]}"""
+_RANKED_CONCEPTS = """Use simpler concepts to explain specialized ones. Avoid naming more advanced terms just for comparison.
+Rate each term independently of its frequency or batch. Set specialization to an integer from 1 (everyday)
+through 2 (general education), 3 (introductory field knowledge), 4 (technical) to 5 (narrow specialist jargon).
+""" + _PLAIN_CONCEPTS.replace('"definition":', '"specialization":3,"definition":')
 TASKS = {
     "paper": """Read this single paper. Pick a concrete topic and up to 4 essential concepts.
 List distinct methods actually used, including ALL named software, libraries, statistics and instruments
@@ -66,10 +70,13 @@ Avoid unexplained jargon, generic advice and detailed results. Prioritize the as
 story across unrelated papers. For each theme briefly explain its significance and connect studies only if supported.
 Suggest two specific questions for a first meeting with the advisor.
 {"intro":"","significance":"","approach":"","source_ids":[],"themes":[{"id":"J01","importance":"","connection":""}],"questions":["",""]}""",
-    "concepts": """Use simpler concepts to explain specialized ones. Avoid naming more advanced terms just for comparison.
-Rate each term independently of its frequency or batch. Set specialization to an integer from 1 (everyday)
-through 2 (general education), 3 (introductory field knowledge), 4 (technical) to 5 (narrow specialist jargon).
-""" + _PLAIN_CONCEPTS.replace('"definition":', '"specialization":3,"definition":'),
+    "concepts": """If a subtype or part assumes an unfamiliar larger concept, include one essential parent.
+Choose the basic category or whole a newcomer needs first. Give its standard Korean and English names,
+a plain definition and a short concrete example or explanation of its role (2-3 sentences total).
+Keep it self-contained, with no paper claims, citations or child-specific details. Use consistent names across
+related terms. In the main definition name the parent and explain where this term fits. Omit parent for everyday
+or standalone terms, synonyms, generic categories, unrelated prerequisites or uncertain relationships.
+""" + _RANKED_CONCEPTS.replace('"definition":', '"parent":{"ko":"","en":"","definition":"","easy":""},"definition":'),
     "methods": """Explain each ID in terms of why to use it, principle, form of output and pitfalls when
 interpreting it. Explain prerequisites, learning difficulty with reason, and contrast with familiar tools.
 For theory include assumptions and use of a proof, not instruments. Never give a protocol.
@@ -248,9 +255,17 @@ def validate(kind, raw, batch):
     require(set(result) == set(batch))
     if kind == "concepts":
         for item in items(raw, "items"):
+            row = result[clean(item["id"])]
             rank = item.get("specialization")
             if type(rank) is int and 1 <= rank <= 5:
-                result[clean(item["id"])]["specialization"] = rank
+                row["specialization"] = rank
+            candidate = item.get("parent")
+            if isinstance(candidate, dict):
+                parent = fields(candidate, "ko en definition easy")
+                text = " ".join(parent.values())
+                if (all(parent.values()) and max(len(parent["ko"]), len(parent["en"])) <= 100
+                        and not re.search(r"(?i)(?<!\w)P\d{2,}|\[\s*\d|\b(?:https?://|www\.)", text)):
+                    row["parent"] = parent
     for key, row in result.items():
         required = keys.split()[:3] if kind == "concepts" else keys.split()
         require(all(row[k] for k in required if k != "contrast"))
@@ -285,7 +300,7 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
                 _PREVIOUS_TASKS[kind] if kind in ("concepts", "overview") else TASKS[kind])
             legacy_tasks = [current + prior, guidance + prior, prefix + _PREVIOUS_TASKS.get(kind, TASKS[kind])]
             if kind == "concepts":
-                legacy_tasks.insert(0, task_prefix + _PLAIN_CONCEPTS)
+                legacy_tasks[:0] = [task_prefix + task for task in (_RANKED_CONCEPTS, _PLAIN_CONCEPTS)]
             for legacy in legacy_tasks:
                 previous = fingerprint([legacy, prompt])
                 if previous in responses:

@@ -122,6 +122,11 @@ def concepts(doc, data, ready):
         other = v["ko"] if doc.en else v["en"]
         if other and other.casefold() not in (v["definition"] + " " + heading).casefold():
             doc.paragraph(other, compact=True).paragraph_format.keep_with_next = True
+        seen.add(v["id"])
+        if v.get("background"):
+            doc.paragraph(v["definition"], t("[배경지식]", "[Background]"), literal=True)
+            doc.paragraph(v["easy"], literal=True)
+            continue
         used = set()
         paragraphs = []
         for group in (("definition", "easy"), ("example", "precise"), ("confusion", "importance")):
@@ -136,13 +141,13 @@ def concepts(doc, data, ready):
         for text in paragraphs[:-1]:
             doc.paragraph(text)
         uses = v["uses"]
-        seen.add(v["id"])
-        related = next((edge for edge in edges if v["id"] in edge.terms and seen.issuperset(edge.terms)
-                        and edge.sentence not in shown and edge.sentence not in used), None)
+        related = [edge for edge in edges if v["id"] in edge.terms and seen.issuperset(edge.terms)
+                   and edge.sentence not in shown and edge.sentence not in used]
         if related:
             doc.paragraph(paragraphs[-1])
-            doc.connection(related, current=v["id"])
-            shown.add(related.sentence)
+            for edge in related:
+                doc.connection(edge, current=v["id"])
+                shown.add(edge.sentence)
         else:
             doc.paragraph(paragraphs[-1], sources=list(uses)[:3])
         if v["id"] in nodes and seen.issuperset(nodes):

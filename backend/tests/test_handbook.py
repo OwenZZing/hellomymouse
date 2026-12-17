@@ -222,6 +222,74 @@ class HandbookTests(unittest.TestCase):
         ]
         self.assertEqual([v["id"] for v in reading_order(entries)], list("DABCEF"))
 
+    def test_shared_parent_is_background_and_indexed_once_across_batches(self):
+        for en in (False, True):
+            with self.subTest(en=en):
+                self.reader, self.cache = Reader(), {}
+                paths, refs, options = example(self.root / str(en), 2, True)
+                options["language"] = "en" if en else "ko"
+                base = self.reader.call
+                title = "Graph" if en else "그래프"
+                label = "[Background]" if en else "[배경지식]"
+
+                def respond(prompt, system, max_tokens):
+                    value = json.loads(base(prompt, system, max_tokens))
+                    if system.startswith("HB:paper"):
+                        terms = [("cycle", "순환"), ("vertices", "꼭짓점"), ("paths", "경로"), ("proof", "증명")]
+                        if json.loads(prompt)["id"] == "P02":
+                            terms = [("tree", "트리")]
+                        value["terms"] = [dict(source=k, ko=v, en=k.title(), sense=k) for k, v in terms]
+                    if system.startswith("HB:concepts"):
+                        self.assertIn('"parent"', system)
+                        for item in value["items"]:
+                            if item["id"] in ("C01", "C05"):
+                                item["parent"] = dict(ko="그래프", en="Graph" if item["id"] == "C01" else "graph",
+                                    definition="Points and their connections." if en else "점과 그 사이의 연결을 나타냅니다.",
+                                    easy="Think of a subway map." if en else "지하철 노선도를 떠올려 보세요.")
+                    return json.dumps(value)
+
+                with patch.object(self.reader, "call", respond):
+                    manifest = self.run_job(paths, refs, options)
+                self.assertEqual(sum(stage == "HB:concepts" for stage, *_ in self.reader.calls), 2)
+                body = self.verify(manifest, en)
+                self.assertEqual(body["02"].count(label), 1)
+                self.assertNotIn(title, body["01"])
+                doc = Document(self.root / manifest["files"][0]["filename"])
+                headings = [p.text for p in doc.paragraphs if p.style.name == "Heading 2"]
+                self.assertEqual(headings.count(title), 1)
+                for child in (("Cycle", "Tree") if en else ("순환", "트리")):
+                    self.assertLess(headings.index(title), headings.index(child))
+                background = next(p for p in doc.paragraphs if label in p.text)
+                self.assertFalse(background._p.xpath("w:hyperlink"))
+                links = doc.element.xpath('//w:hyperlink[@w:anchor="ch02_B01"]')
+                self.assertCountEqual(["".join(node.text for node in link.iter(qn("w:t"))) for link in links], ["그래프", "Graph"])
+                self.cache = json.loads(json.dumps(self.cache))
+                self.assertEqual(body, self.verify(self.run_job(paths, refs, options, local=True), en))
+
+    def test_parent_reuses_a_paper_term_and_takes_priority_over_backreferences(self):
+        from handbook.connections import reading_order
+
+        parent = dict(ko="선조체", en="Striatum", definition="일반 설명", easy="예시")
+        left = dict(id="C01", ko="배내측 선조체", abbr="DMS", parent=parent)
+        right = dict(id="C02", ko="배외측 선조체", abbr="DLS", parent=parent)
+        existing = dict(id="C03", ko="선조체", en="striatum", definition="DMS와 DLS가 속합니다.",
+                        specialization=5, uses={"P03": {"sense": "연구 대상"}})
+        self.assertEqual(reading_order([left, right, existing]), [existing, left, right])
+        fresh = reading_order([left, right])
+        self.assertEqual(fresh[1:], [left, right])
+        self.assertEqual(fresh[0]["uses"], {})
+        self.assertEqual(fresh[0]["ko"], "선조체")
+        self.assertEqual(reading_order([dict(existing, parent=parent)]), [dict(existing, parent=parent)])
+
+    def test_incomplete_or_cited_background_is_ignored_without_losing_the_term(self):
+        parent = dict(ko="비율", en="Proportion", definition="부분과 전체를 비교합니다.")
+        for value in (None, ["bad"], parent, dict(parent, easy="P01 결과입니다."),
+                      dict(parent, easy="결과입니다 [1].")):
+            item = dict(id="C01", definition="정확도", easy="예시", precise="설명", parent=value)
+            term = analysis.validate("concepts", {"items": [item]}, {"C01": {}})["C01"]
+            self.assertNotIn("parent", term)
+            self.assertEqual(term["definition"], item["definition"])
+
     def test_concept_rating_is_optional_and_recent_sessions_need_no_new_calls(self):
         for value in [True, None, 0, "1", 6, []]:
             item = dict(id="C01", definition="a", easy="b", precise="c", specialization=value)
@@ -232,16 +300,19 @@ class HandbookTests(unittest.TestCase):
 
         def capture(prompt, system, max_tokens):
             if system.startswith("HB:concepts"):
-                old = system.replace(analysis.TASKS["concepts"], analysis._PLAIN_CONCEPTS)
                 keys["new"] = analysis.fingerprint([system, prompt])
-                keys["old"] = analysis.fingerprint([old, prompt])
+                for name, task in (("old", analysis._PLAIN_CONCEPTS), ("ranked", analysis._RANKED_CONCEPTS)):
+                    keys[name] = analysis.fingerprint([system.replace(analysis.TASKS["concepts"], task), prompt])
             return call(prompt, system, max_tokens)
 
         with patch.object(self.reader, "call", capture):
             self.run_job(*args)
         cache = self.cache["responses"]
-        cache[keys["old"]] = cache.pop(keys["new"])
-        self.verify(self.run_job(*args, local=True))
+        terms = cache.pop(keys["new"])
+        for name in ("old", "ranked"):
+            cache[keys[name]] = terms
+            self.verify(self.run_job(*args, local=True))
+            cache.pop(keys[name])
 
     def test_connected_glossary_keeps_all_levels_together_without_model_calls_for_figures(self):
         for en in (False, True):
