@@ -12,7 +12,7 @@ Knowing what your lab is trying to find out helps you spot the findings that mat
 
 | Chapter | When to read it |
 |---|---|
-| Concepts and Terms | See how basic ideas connect to specialized terms. Examples tailored to your field and experience show how to interpret experimental data or identify the assumptions behind a proof. |
+| Concepts and Terms | Explore related ideas together, starting with the prerequisites. When means, error bars and statistical significance appear together, look under “Statistics and interpretation.” |
 | Methods and Tools | Find out why a method was used, what kind of output it produces and how to interpret it. |
 | Lab Research and Projects | Trace the questions the lab has explored and see how your project connects to that work. |
 | Paper Reading Guide | Find each paper’s research question, where to look in the paper and its reference number at a glance. |

@@ -250,6 +250,75 @@ class HandbookTests(unittest.TestCase):
         self.assertFalse(restored["needs_api"])
         self.assertEqual([stage for stage, *_ in self.reader.calls], ["HB:foundations"])
 
+    def test_topic_headings_and_cached_fallback_in_both_languages(self):
+        for en in (False, True):
+            with self.subTest(en=en):
+                self.reader, self.cache = Reader(), {}
+                args = example(self.root / str(en), 1, en)
+                call = self.reader.call
+                stats = "Statistics and interpretation" if en else "통계와 결과 해석"
+                subject = "Paths and edges" if en else "영상의 구조"
+                keys = {}
+
+                def respond(prompt, system, max_tokens):
+                    value = json.loads(call(prompt, system, max_tokens))
+                    if not system.startswith("HB:foundations"):
+                        return json.dumps(value)
+                    keys["current"] = analysis.fingerprint([system, prompt])
+                    previous = system.replace(analysis.TASKS["foundations"], analysis._UNGROUPED_FOUNDATIONS)
+                    keys["previous"] = analysis.fingerprint([previous, prompt])
+                    pairs = [("집단 평균과 개인차", "Group mean and individual differences"),
+                             ("변", "Edge") if en else ("픽셀", "Pixel"),
+                             ("오차막대", "Error bar"),
+                             ("정점", "Vertex") if en else ("해상도", "Resolution"),
+                             ("통계적 유의성", "Statistical significance")]
+                    value["items"] = [dict(ko=ko, en=name, definition="Definition", easy="Example")
+                                      for ko, name in pairs]
+                    value["groups"] = [
+                        dict(title=subject, members=[pairs[1][1], pairs[3][1], "Unknown", None]),
+                        dict(title="[1] P01", members=["Error bar", "Edge"]),
+                        dict(title="Duplicate", members=[pairs[1][1], pairs[3][1]]),
+                        dict(title="Invalid", members="Error bar")]
+                    return json.dumps(value)
+
+                with patch.object(self.reader, "call", respond):
+                    manifest = self.run_job(*args)
+                body = self.verify(manifest, en)["02"]
+                self.assertNotRegex(body, "Duplicate|Unknown|Invalid")
+                doc = Document(self.root / manifest["files"][0]["filename"])
+                headings = [(p.style.name, p.text) for p in doc.paragraphs if p.style.name.startswith("Heading")]
+                self.assertLess(headings.index(("Heading 2", subject)), headings.index(("Heading 2", stats)))
+                self.assertIn(("Heading 3", "Error bar" if en else "오차막대"), headings)
+                self.assertEqual(len(doc.element.xpath('//w:hyperlink[starts-with(@w:anchor,"ch02_topic")]')), 2)
+                self.assertEqual(sum(k == "HB:foundations" for k, *_ in self.reader.calls), 1)
+                self.assertEqual(self.verify(self.run_job(*args, local=True), en)["02"], body)
+                cache = self.cache["responses"]
+                cache[keys["previous"]] = cache.pop(keys["current"])["items"]
+                restored = self.run_job(*args, local=True)
+                self.assertFalse(restored["needs_api"])
+                self.assertIn(stats, self.verify(restored, en)["02"])
+
+    def test_topic_order_preserves_prerequisites_and_ignores_ambiguous_abbreviations(self):
+        from handbook.connections import reading_order
+
+        records = [dict(id="A", en="Standard deviation (SD)"),
+                   dict(id="B", en="Scanning electron microscopy", abbr="SEM"),
+                   dict(id="C", en="Standard error of the mean", abbr="SEM", definition="Uses standard deviation (SD)."),
+                   dict(id="D", en="Signal", easy="The mean can change."),
+                   dict(id="E", en="Spike", parent=dict(en="Cell", ko="세포")),
+                   dict(id="F", en="p-value")]
+        rows = reading_order(records, groups={"Cells": ["Spike", "Signal", "SEM"]}, en=True)
+        self.assertEqual([v["id"] for v in rows if v.get("group") == "Cells"], ["D", "B01", "E"])
+        self.assertEqual([v["id"] for v in rows if v.get("group") == "Statistics and interpretation"],
+                         ["A", "C", "F"])
+        self.assertEqual(len(rows), 7)
+        self.assertNotIn("group", next(v for v in rows if v["id"] == "B"))
+        interleaved = [dict(id="A", en="Vertex"), dict(id="B", en="Edge", definition="Connects vertices to a vertex."),
+                       dict(id="C", en="Path", definition="Uses an edge."),
+                       dict(id="D", en="Length", definition="Measured along a path.")]
+        result = reading_order(interleaved, groups={"Structure": ["Vertex", "Path"], "Distance": ["Edge", "Length"]})
+        self.assertEqual([v["id"] for v in result], list("ABCD"))
+
     def test_terms_use_familiarity_and_cross_batch_prerequisites_before_diagram_priority(self):
         from handbook.connections import reading_order
 

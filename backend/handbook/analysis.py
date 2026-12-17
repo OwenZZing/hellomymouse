@@ -70,6 +70,17 @@ _DETAILED_PAPER = _PAPER_SCOPE + """
 "difficulty":"intro|core|advanced","why":"why read at this point given prior knowledge",
 "prerequisite":"","look":"what to inspect without guessing figure numbers","ask":"question before reading",
 "connection":"",""" + _PAPER_EVIDENCE
+_FOUNDATION_GUIDANCE = """Bridge gaps between the student's background and the supplied lab topics.
+Choose only missing prerequisites and ideas needed to interpret evidence. Do not redefine the listed terms
+or tools. Use up to 10 entries total, fewer if sufficient. For beginners start with everyday ideas.
+For empirical work, where relevant, explain what a group average hides, how the legend defines an error bar
+or what significance can tell us. For theory prefer definitions, assumptions and reasoning. For computing
+consider evaluation and comparison. Never force topics from another field. Provide both names.
+Define each idea in everyday language, then give a small clearly hypothetical example and explain why the
+distinction matters in 2–3 short sentences. Avoid advanced jargon, paper claims, citations, tasks and quizzes.
+Set specialization to 1 for everyday ideas, 2 for general knowledge or 3 for introductory field knowledge.
+"""
+_UNGROUPED_FOUNDATIONS = _FOUNDATION_GUIDANCE + '{"items":[{"ko":"","en":"","definition":"","easy":"","specialization":2}]}'
 TASKS = {
     "paper": _PAPER_SCOPE + """
 "difficulty":"intro|core|advanced","prerequisite":"brief list of assumed concepts",
@@ -92,16 +103,14 @@ interpreting it. Explain prerequisites, learning difficulty with reason, and con
 For theory include assumptions and use of a proof, not instruments. Never give a protocol.
 {"items":[{"id":"","purpose":"","principle":"","output":"","caution":"","prerequisite":"",
 "difficulty":"","contrast":""}]}""",
-    "foundations": """Bridge gaps between the student's background and the supplied lab topics.
-Choose only missing prerequisites and ideas needed to interpret evidence. Do not redefine the listed terms
-or tools. Use up to 10 entries total, fewer if sufficient. For beginners start with everyday ideas.
-For empirical work, where relevant, explain what a group average hides, how the legend defines an error bar
-or what significance can tell us. For theory prefer definitions, assumptions and reasoning. For computing
-consider evaluation and comparison. Never force topics from another field. Provide both names.
-Define each idea in everyday language, then give a small clearly hypothetical example and explain why the
-distinction matters in 2–3 short sentences. Avoid advanced jargon, paper claims, citations, tasks and quizzes.
-Set specialization to 1 for everyday ideas, 2 for general knowledge or 3 for introductory field knowledge.
-{"items":[{"ko":"","en":"","definition":"","easy":"","specialization":2}]}""",
+    "foundations": _FOUNDATION_GUIDANCE + """Organize both the supplied terms and the new items into a few
+coherent topics. Each group needs at least two related concepts. Give a short, specific title in the requested
+language. Use the exact supplied term or the new item's English name as a member, once only. Leave unrelated
+terms out. Never group by difficulty. Keep statistical concepts together under "통계와 결과 해석" in Korean or
+"Statistics and interpretation" in English, separate from domain concepts. Do not add statistics if irrelevant.
+Reuse a simple hypothetical example for related ideas where helpful and show how the ideas build on one another.
+{"items":[{"ko":"","en":"","definition":"","easy":"","specialization":2}],
+"groups":[{"title":"","members":["exact term","another term"]}]}""",
 }
 READING_GUIDANCE = """Describe why each paper and concept matters for the research question.
 In a paper's connection field, give one sentence on how its method, comparison or assumption
@@ -262,7 +271,18 @@ def _foundation_items(raw):
             entry["specialization"] = rank if type(rank) is int and 1 <= rank <= 3 else 2
             result.append(entry)
     require(result or not raw["items"])
-    return result
+    groups = {}
+    for group in items(raw, "groups")[:10]:
+        title = clean(group.get("title"))
+        members = group.get("members")
+        if (not isinstance(members, list) or not 2 <= len(title) <= 64 or UNVERIFIED.search(title)
+                or re.search(r"(?i)\bP\d{2,}\b|[\[\]<>#*{}]", title)
+                or title.casefold() in {"기초", "심화", "핵심", "basic", "core", "advanced"}):
+            continue
+        names = [clean(name, 100) for name in members[:48] if clean(name)]
+        if len(names) >= 2:
+            groups.setdefault(title, []).extend(names)
+    return {"items": result, "groups": groups}
 
 
 def foundations(candidates, concepts):
@@ -339,7 +359,11 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
         digest = fingerprint([instruction, prompt])
         if digest in responses:
             return responses[digest]
-        if responses and kind != "foundations":
+        if responses and kind == "foundations":
+            previous = fingerprint([task_prefix + _UNGROUPED_FOUNDATIONS, prompt])
+            if previous in responses:
+                return {"items": responses[previous], "groups": {}}
+        elif responses:
             guidance = prefix + READING_GUIDANCE + "\n"
             current = guidance + CITATION_GUIDANCE + "\n"
             prior = _TIERED_PAPER if kind == "paper" else (
@@ -461,7 +485,7 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
     concepts, data["circuit_terms"] = circuit_context(concepts, en)
     supplement_methods(methods, labs, sources, en)
     methods.sort(key=lambda v: (not focus.intersection(v["uses"]), -len(v["uses"])))
-    extra, missing = [], False
+    extra, groups, missing = [], {}, False
     if include_foundations:
         cache["stage"] = "foundations"
         progress("Explaining prerequisites and evidence" if en else "선수 개념과 결과 해석 정리 중", 79)
@@ -472,11 +496,13 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
             "methods": [m["name"][:90] for m in methods[:24]],
         }
         try:
-            extra = foundations(ask("foundations", context, _foundation_items), concepts)
+            supplement = ask("foundations", context, _foundation_items)
+            extra = foundations(supplement["items"], concepts)
+            groups = supplement["groups"]
         except RuntimeError as exc:
             missing = True
             warnings.append({"stage": "foundations", "reason": str(exc)})
-    data["concepts"] = reading_order(extra + concepts)
+    data["concepts"] = reading_order(extra + concepts, groups=groups, en=en)
     cache["analysis_complete"] = not errors and not missing and not any(
         p.get("error") not in (None, "pdf_unreadable") for p in papers)
     return data, errors

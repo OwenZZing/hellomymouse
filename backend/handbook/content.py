@@ -119,10 +119,19 @@ def concepts(doc, data, ready):
     nodes, featured = connection_overview(edges, names, data["focus"], intro)
     seen = set()
     shown = {edge.sentence for edge in featured}
+    topics = list(dict.fromkeys(v["group"] for v in entries if v.get("group")))
+    anchors = {title: f"topic{i}" for i, title in enumerate(topics, 1)}
+    if len(anchors) > 1:
+        doc.links([(key, title) for title, key in anchors.items()]).paragraph_format.keep_with_next = True
+    current = None
     for v in entries:
+        topic = v.get("group")
+        if topic and topic != current:
+            doc.heading(anchors[topic], topic, 2)
+        current = topic
         name = names[v["id"]]
         heading = join([name, v["abbr"]])
-        doc.heading(v["id"], heading, 2)
+        doc.heading(v["id"], heading, 3 if topic else 2)
         other = v["ko"] if doc.en else v["en"]
         if other and other.casefold() not in (v["definition"] + " " + heading).casefold():
             doc.paragraph(other, compact=True).paragraph_format.keep_with_next = True

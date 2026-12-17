@@ -92,7 +92,78 @@ def _parent_entries(entries):
     return result, parents
 
 
-def reading_order(entries):
+_STATISTICS = tuple(map(re.compile, (
+    r"(?:group|sample|population|arithmetic)?means?(?:andindividualdifferences)?|medians?|"
+    r"(?:집단|표본|모|산술)?평균(?:과개인차)?|중앙값",
+    r"variance|standarddeviations?|분산|표준편차",
+    r"standarderrors?(?:ofthemean)?|errorbars?|(?:\d+%)?confidenceintervals?|"
+    r"(?:평균의)?표준오차|오차막대|(?:\d+%)?신뢰구간",
+    r"effectsizes?|correlationcoefficient|효과크기|상관계수",
+    r"nullhypothesis|significancelevel|귀무가설|유의수준",
+    r"pvalues?|statistical(?:significance|power)|p값|유의확률|통계적유의성|검정력",
+)))
+
+
+def _statistic_step(entry):
+    for field in ("ko", "en"):
+        name = re.sub(r"\s*\([a-z]{1,5}\)$", "", entry.get(field, "").casefold())
+        name = re.sub(r"[-‐‑–\s]+", "", name)
+        for step, pattern in enumerate(_STATISTICS):
+            if pattern.fullmatch(name):
+                return step
+    return None
+
+
+def _topic_order(entries, groups, aliases, parents, dependencies, en):
+    stats = "Statistics and interpretation" if en else "통계와 결과 해석"
+    topics = {}
+    for title, members in groups.items():
+        for name in members:
+            ids = aliases.get(name.casefold(), ())
+            if len(ids) == 1:
+                topics.setdefault(next(iter(ids)), title)
+    steps = {v["id"]: _statistic_step(v) for v in entries}
+    statistical = {key for key, step in steps.items() if step is not None or topics.get(key) == stats}
+    if len(statistical) >= 2:
+        topics.update(dict.fromkeys(statistical, stats))
+
+    inherited = defaultdict(set)
+    for child, title in topics.items():
+        while child in parents and title not in inherited[parents[child]]:
+            child = parents[child]
+            inherited[child].add(title)
+    for parent, titles in inherited.items():
+        if len(titles) == 1:
+            topics.setdefault(parent, next(iter(titles)))
+
+    pending = {v["id"]: v for v in entries}
+    block = {key: topics.get(key, (key,)) for key in pending}
+    result = []
+    while pending:
+        blocks = defaultdict(list)
+        for key in pending:
+            blocks[block[key]].append(key)
+        blocked = {block[key] for key in pending for dep in dependencies[key]
+                   if dep in pending and block[dep] != block[key]}
+        ready = [label for label in blocks if label not in blocked]
+        if not ready:
+            key = next(k for k in pending if dependencies[k].isdisjoint(pending))
+            result.append(pending.pop(key))
+            continue
+        label = next((label for label in ready if label != stats), ready[0])
+        keys = blocks[label]
+        grouped = len(keys) > 1
+        if label == stats:
+            keys.sort(key=lambda k: steps[k] if steps[k] is not None else len(_STATISTICS))
+        while keys:
+            key = next(k for k in keys if dependencies[k].isdisjoint(pending))
+            keys.remove(key)
+            entry = pending.pop(key)
+            result.append(dict(entry, group=label) if grouped else entry)
+    return result
+
+
+def reading_order(entries, *, groups=None, en=False):
     ordered = sorted(entries, key=lambda v: v.get("specialization", 4 if v.get("abbr") else 3))
     ordered, parents = _parent_entries(ordered)
     aliases, pattern = _aliases(ordered, plurals=True)
@@ -106,12 +177,7 @@ def reading_order(entries):
             for other in _mentions(entry, fields, aliases, pattern):
                 if not _requires(dependencies, other, key):
                     dependencies[key].add(other)
-    pending = {v["id"]: v for v in ordered}
-    result = []
-    while pending:
-        key = next(k for k in pending if dependencies[k].isdisjoint(pending))
-        result.append(pending.pop(key))
-    return result
+    return _topic_order(ordered, groups or {}, aliases, parents, dependencies, en)
 
 
 def connections(entries, reading):
