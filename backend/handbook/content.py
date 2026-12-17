@@ -276,9 +276,9 @@ def reading(doc, data, ready):
             continue
         doc.section("lab" if lab_paper else "external", title)
         for paper in group:
-            doc.cite(doc.heading(paper["id"], paper["question"]), [paper["id"]])
-            doc.paragraph(paper["look"] or t("서론의 마지막 문단에서 연구 질문과 연결되는 비교 대상이나 가정을 찾아보세요.",
-                                             "Look for the comparison or assumption behind the question at the end of the introduction."))
+            question = doc.heading(paper["id"], paper["question"])
+            question.paragraph_format.keep_with_next = False
+            doc.cite(question, [paper["id"]])
     review = data["review"]
     if review:
         doc.heading("review", t("사용자 제공 후기", "Your review"))

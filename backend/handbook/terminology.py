@@ -98,7 +98,7 @@ def display_terms(data):
         for theme in overview["themes"].values():
             rewrite(theme, "explanation importance")
     for paper in data["papers"]:
-        rewrite(paper, "topic question importance subject finding prerequisite look connection")
+        rewrite(paper, "topic question importance subject finding prerequisite connection")
     for method in data["methods"]:
         rewrite(method, "purpose principle output caution contrast prerequisite difficulty")
         for usage in method["uses"].values():

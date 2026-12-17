@@ -74,6 +74,10 @@ _DETAILED_PAPER = _PAPER_SCOPE + """
 "difficulty":"intro|core|advanced","why":"why read at this point given prior knowledge",
 "prerequisite":"","look":"what to inspect without guessing figure numbers","ask":"question before reading",
 "connection":"",""" + _PAPER_EVIDENCE
+_PAPER_FIELDS = _PAPER_SCOPE + """
+"difficulty":"intro|core|advanced","prerequisite":"brief list of assumed concepts","""
+_PAPER_WITH_HINT = _PAPER_FIELDS + """
+"look":"one sentence locating a specific comparison in the text, plot, table or proof by content, without numbers or results",""" + _PAPER_EVIDENCE
 _FOUNDATION_GUIDANCE = """Bridge gaps between the student's background and the supplied lab topics.
 Choose only missing prerequisites and ideas needed to interpret evidence. Do not redefine the listed terms
 or tools. Use up to 10 entries total, fewer if sufficient. For beginners start with everyday ideas.
@@ -107,9 +111,7 @@ _LISTED_THEMES = _INTRODUCTION + """For each theme briefly explain its significa
 Suggest two specific questions for a first meeting with the advisor.
 {"intro":"","significance":"","approach":"","source_ids":[],"themes":[{"id":"J01","importance":"","connection":""}],"questions":["",""]}"""
 TASKS = {
-    "paper": _PAPER_SCOPE + """
-"difficulty":"intro|core|advanced","prerequisite":"brief list of assumed concepts",
-"look":"one sentence locating a specific comparison in the text, plot, table or proof by content, without numbers or results",""" + _PAPER_EVIDENCE,
+    "paper": _PAPER_FIELDS + _PAPER_EVIDENCE,
     "overview": _INTRODUCTION + """For each theme ID, use only the papers assigned to that theme.
 Write one short paragraph of 2–3 connected sentences in explanation. Start with a concrete question or
 distinction, describe what the researchers compared or studied, and explain why that distinction matters.
@@ -213,7 +215,7 @@ def extract(path, filename):
 
 
 def parse_paper(raw, src):
-    card = fields(raw, "topic question importance subject finding difficulty prerequisite look")
+    card = fields(raw, "topic question importance subject finding difficulty prerequisite")
     require(card["question"] and card["finding"])
     require(isinstance(raw.get("terms"), list) and isinstance(raw.get("methods"), list))
     text = " ".join(x[2] for x in src["evidence"])
@@ -403,7 +405,9 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
             latest = _DETAILED_PAPER if kind == "paper" else TASKS[kind]
             legacy_tasks = [current + latest, current + prior, guidance + prior,
                             prefix + _PREVIOUS_TASKS.get(kind, TASKS[kind])]
-            if kind == "concepts":
+            if kind == "paper":
+                legacy_tasks.insert(0, task_prefix + _PAPER_WITH_HINT)
+            elif kind == "concepts":
                 legacy_tasks[:0] = [task_prefix + task for task in (
                     _BILINGUAL_CONCEPTS, _PARENT_CONCEPTS, _RANKED_CONCEPTS, _PLAIN_CONCEPTS)]
             elif kind == "methods":

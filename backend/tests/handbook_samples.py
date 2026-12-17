@@ -64,7 +64,6 @@ class Reader:
                            importance="Uniqueness lets us reason about routes without enumerating every possibility.",
                            subject="A connected acyclic graph", finding=finding, prerequisite="Vertices and edges",
                            why="A familiar drawing makes the role of the no-cycle assumption easy to isolate.",
-                           look="Locate the assumption that would be violated by two routes.",
                            ask="Where must two distinct routes part and meet again?",
                            connection="A proof by contradiction tests whether two routes can satisfy the tree assumptions.")
             else:
@@ -83,7 +82,6 @@ class Reader:
                            finding=t(f"잡음이 {number}%일 때 측정한 변 길이의 중앙값은 {80+number}픽셀이었습니다.", finding),
                            prerequisite=t("픽셀, 크기 순서", "Pixels and ordering"),
                            why=t(f"잡음 {number}%라는 조건 하나에 집중해 측정 단위를 익힐 수 있어요.", "Focus on one noise level and the unit of length."),
-                           look=t("결과에서 길이의 단위와 비교 조건을 찾아보세요.", "Check the units in Results."),
                            ask=t("유독 큰 측정값은 대표값에 어떤 영향을 줄까요?", "How would an outlier affect the summary?"),
                            connection=t(f"{method}로 변의 길이를 픽셀 단위로 재면 잡음에 따른 측정값 차이를 비교할 수 있습니다.",
                                         f"Measuring edge lengths in pixels with {method} allows comparisons across noise levels."))

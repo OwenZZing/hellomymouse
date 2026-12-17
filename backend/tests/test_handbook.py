@@ -213,12 +213,12 @@ class HandbookTests(unittest.TestCase):
                 if en:
                     self.assertIn("Could two routes connect", body["01"])
                     self.assertNotRegex(body["01"], r"Subject  |Key concepts|Key methods|Shared across themes|AI analysis")
-                    self.assertIn("Locate the assumption", body["04"])
+                    self.assertIn("Can two vertices in a tree have two different simple paths?", body["04"])
                     self.assertIn("proof by contradiction", body["03"])
                     self.assertIn("How it differs", body["03"])
                     self.assertNotIn("ImageJ", body["03"])
                 else:
-                    self.assertIn("결과에서 길이의 단위와 비교 조건을 찾아보세요.", body["04"])
+                    self.assertIn("잡음이 1%인 그림에서 타일의 변은 얼마나 길게 보일까요?", body["04"])
                     self.assertIn(f"연구실 논문 {count}편 중 {count}편", body["03"])
                     self.assertNotIn("CellProfiler", body["03"])
                     self.assertIn("외부 참고 논문", body["04"])
@@ -235,6 +235,40 @@ class HandbookTests(unittest.TestCase):
                     for i in range(1, count+1):
                         self.assertIn(f"[{i}]", body["03"])
                         self.assertIn(f"Measuring tile edges in simulated images with {i} percent noise", body["00"])
+
+    def test_reading_guide_keeps_only_questions_and_sources_even_for_old_sessions(self):
+        for en in (False, True):
+            with self.subTest(en=en):
+                self.cache, self.reader = {}, Reader()
+                paths, refs, opts = example(self.root / str(en), 2, en)
+                call = self.reader.call
+                keys = {}
+
+                def respond(prompt, system, max_tokens):
+                    if system.startswith("HB:paper"):
+                        self.assertNotIn('"look"', system)
+                        old = system.replace(analysis.TASKS["paper"], analysis._PAPER_WITH_HINT)
+                        keys[analysis.fingerprint([system, prompt])] = analysis.fingerprint([old, prompt])
+                    return call(prompt, system, max_tokens)
+
+                with patch.object(self.reader, "call", respond):
+                    result = self.run_job(paths, refs, opts)
+                body = self.verify(result, en)
+                doc = Document(self.root / result["files"][0]["filename"])
+                questions = [p for p in doc.paragraphs if p._p.xpath("w:bookmarkStart[starts-with(@w:name,'ch04_P')]")]
+                self.assertEqual(len(questions), len(paths + refs))
+                for p in questions:
+                    pid = p._p.xpath("w:bookmarkStart/@w:name")[0][5:]
+                    self.assertEqual(p._p.xpath("w:hyperlink/@w:anchor"), ["ch00_" + pid])
+                    self.assertFalse(p.paragraph_format.keep_with_next)
+                    self.assertTrue(p._p.getnext().xpath("w:pPr/w:pStyle[starts-with(@w:val,'Heading')]"))
+                cache = self.cache["responses"]
+                self.assertEqual(len(keys), len(questions))
+                for new, old in keys.items():
+                    cache[old] = dict(cache.pop(new), look="Old reading hint")
+                restored = self.run_job(paths, refs, opts, local=True)
+                self.assertFalse(restored["needs_api"])
+                self.assertEqual(self.verify(restored, en)["04"], body["04"])
 
     def test_foundations_fill_gaps_without_citations_or_external_method_leakage(self):
         args = example(self.root / "papers", 2)
@@ -269,7 +303,7 @@ class HandbookTests(unittest.TestCase):
         self.assertNotIn("오류", body["02"])
         self.assertLess(body["02"].index("픽셀"), body["02"].index("중앙값"))
         self.assertNotIn("[1]", body["02"].split("중앙값")[0])
-        self.assertIn("길이의 단위와 비교 조건", body["04"])
+        self.assertNotIn("길이의 단위와 비교 조건", body["04"])
         self.assertEqual(body, self.verify(self.run_job(*args, local=True)))
 
     def test_failed_foundations_keep_all_chapters_and_retry_only_the_supplement(self):
@@ -829,7 +863,7 @@ class HandbookTests(unittest.TestCase):
         self.cache = json.loads(json.dumps(self.cache))
         with patch("handbook.analysis._read_pages", side_effect=AssertionError):
             body = self.verify(self.run_job(*args, local=True), True)
-        self.assertIn("Locate the assumption", body["04"])
+        self.assertNotIn("Locate the assumption", body["04"])
         self.assertNotIn("Check uniqueness", body["03"])
         self.assertIn("proof by contradiction", body["03"])
         self.assertIn("Identify exactly which axiom is contradicted.", body["03"])
@@ -1080,8 +1114,7 @@ class HandbookTests(unittest.TestCase):
         card = parse_paper(raw, src)
         self.assertEqual(card["title"], "Verified title")
         self.assertFalse(card["methods"])
-        self.assertNotIn("999", card["look"])
-        self.assertNotIn("invalid", card["look"])
+        self.assertNotIn("look", card)
         self.assertEqual(card["quotes"], [{"page": 4, "quote": src["evidence"][0][2]}])
         _, concepts, _ = catalogue([dict(card, id="P01", filename="one.pdf")], {}, "")
         self.assertEqual(len(concepts), 2)
