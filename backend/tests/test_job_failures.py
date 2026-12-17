@@ -112,11 +112,8 @@ class JobFailureTests(unittest.IsolatedAsyncioTestCase):
                 return json.dumps(paper)
             if system.startswith("HB:overview"):
                 return json.dumps({"intro": "A topic", "questions": ["Why?"]})
-            if system.startswith("HB:practice"):
-                return json.dumps({"exercises": [{
-                    "paper": "P01", "title": "Example", "purpose": "Review", "prerequisite": "None",
-                    "tools": "Pencil", "minutes": 5, "task": "Explain", "check": "Clearly?",
-                }]})
+            if system.startswith("HB:foundations"):
+                return json.dumps({"items": []})
             self.fail("Unexpected call")
 
         def build(client, labs, refs, options, output, progress, cache, publish):

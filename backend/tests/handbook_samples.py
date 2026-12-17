@@ -124,18 +124,8 @@ class Reader:
                 difficulty=t("기초 수준입니다. 좌표와 단위를 구분하면 결과를 읽을 수 있어요.", "Intermediate. Tracking the negated statement is essential."),
                 contrast=t("눈대중과 달리 길이를 수치로 비교할 수 있어요.", "A direct proof instead derives the claim without negating it."))
                 for k in data["items"]])
-        elif stage == "HB:practice":
-            value = dict(exercises=[dict(paper=next(iter(data["papers"])), title=t("가상 길이 비교", "Paths in a tree"),
-                purpose=t("그래프에서 대표값과 개별 측정값 구별하기", "Separate existence and uniqueness."),
-                prerequisite=t("중앙값", "Paths"), tools=t("무료 스프레드시트", "Paper and pencil"), minutes=15,
-                task=t("가상의 길이 2, 3, 10을 점으로 그려 중앙값 위치를 표시해 보세요.", "Sketch a tree and describe the route between two leaves."),
-                check=t("축 단위와 가장 큰 값을 구분해 설명할 수 있나요?", "Where did you use connectedness?")),
-                dict(paper=next(iter(data["papers"])), title=t("저널클럽 한 장 설명", "A one-slide journal club"),
-                     purpose=t("관찰과 해석 구분하기", "Connect the drawing to the proof."),
-                     prerequisite=t("픽셀과 길이", "Connectedness"), tools=t("빈 종이", "Paper"), minutes=10,
-                     task=t("측정값 하나를 두고 가능한 해석 두 가지를 비교해 보세요.",
-                            "Draw two routes and circle the part that conflicts with the definition of a tree."),
-                     check=t("논문이 직접 보여주지 않은 부분을 짚을 수 있나요?", "Can you name the assumption that fails?"))])
+        elif stage == "HB:foundations":
+            value = dict(items=[])
         else:
             raise AssertionError(stage)
         return json.dumps(value, ensure_ascii=False)

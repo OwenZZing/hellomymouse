@@ -17,8 +17,8 @@ from .connections import diagram
 
 CHAPTER_ORDER = ("02", "03", "01", "04", "00")
 TITLES = {
-    False: ["참고문헌", "연구실과 프로젝트", "배경지식과 용어", "연구 방법과 분석 도구", "논문 읽기와 연습"],
-    True: ["References", "Lab and Projects", "Concepts and Terms", "Methods and Tools", "Reading and Practice"],
+    False: ["참고문헌", "연구실의 연구 흐름과 프로젝트", "배경지식과 용어", "연구 방법과 분석 도구", "논문 읽기 길잡이"],
+    True: ["References", "Lab Research and Projects", "Concepts and Terms", "Methods and Tools", "Paper Reading Guide"],
 }
 NAV = {
     False: ["참고문헌", "연구실", "배경지식", "방법과 도구", "논문 읽기"],
@@ -136,10 +136,7 @@ class Handbook:
         try:
             top = self.heading("top", self.chapter_title(number), 1)
             if first > body.index(self.contents._p) + 1:
-                if number in ("03", "04"):
-                    top.paragraph_format.page_break_before = True
-                else:
-                    top.paragraph_format.space_before = Pt(22)
+                top.paragraph_format.space_before = Pt(22)
             if number != "00":
                 self.toc = top if number == "02" else self.doc.add_paragraph()
                 self.toc.paragraph_format.keep_with_next = True
@@ -192,6 +189,18 @@ class Handbook:
         run(p, text[pos:], color=GRAY if compact else INK, size=size)
         self.cite(p, sources)
         return p
+
+    def excerpt_note(self):
+        partial = [pid for pid, paper in self.papers.items() if paper.get("partial") and not paper.get("error")]
+        if partial:
+            self.paragraph(self.t("분량이 길어 여러 구간을 발췌해 분석한 논문", "Papers analyzed from selected passages"),
+                           compact=True, sources=partial).paragraph_format.keep_with_next = True
+
+    def evidence(self, paper):
+        for q in paper.get("quotes", []):
+            self.paragraph("“" + q["quote"] + "”", f"PDF p. {q['page']}", True, literal=True)
+        if not paper.get("quotes"):
+            self.paragraph(self.t("원문과 대조된 문장 없음", "No excerpt verified."), compact=True)
 
     def concept_diagram(self, labels):
         self._illustration(lambda: diagram(labels), self.t("개념 연결", "Concept connections") + " · " + " / ".join(labels))
@@ -328,9 +337,12 @@ class Handbook:
             self.reference(self.contents, ("02", "idx"), self.t("용어 색인", "Glossary"))
         if self.papers and "00" not in ready:
             self.doc.add_heading(self.t("출처 목록", "Source list"), 2)
+            self.excerpt_note()
             for pid, paper in self.papers.items():
                 p = self.paragraph(paper.get("title") or paper["filename"], self.citations[pid], literal=True)
                 bookmark(p, self.anchor(("00", pid)), next(self.ids))
+                if not paper.get("error"):
+                    self.evidence(paper)
         self.doc.save(str(path))
 
 

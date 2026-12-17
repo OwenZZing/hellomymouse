@@ -219,6 +219,8 @@ class StarterKitTests(unittest.TestCase):
         self.assertEqual(self.app._chapter_labels['02'].cget('text'), 'Concepts and Terms  ·  Ready')
         self.assertEqual(self.app._chapter_labels['00'].cget('text'), 'References  ·  Ready')
         self.assertTrue(self.app._warning_text({'stage': 'methods'}).startswith('Methods and Tools · '))
+        self.assertTrue(self.app._warning_text({'stage': 'foundations'}).startswith('Concepts and Terms · '))
+        self.assertTrue(self.app._warning_text({'stage': 'reading'}).startswith('Paper Reading Guide · '))
         self.app._ref_sel._path_var.set('')
         self.assertTrue(self.app._select_proj_btn.instate(['disabled']))
 
@@ -242,15 +244,17 @@ class StarterKitTests(unittest.TestCase):
         self.app._retry_btn.invoke()
         self._finish_task()
         self.assertIn('Retry Concepts and Terms', visible_text())
-        self.assertNotIn('Start with the lab', visible_text())
+        self.assertNotIn('Start with the introduction', visible_text())
         self.fail = None
         self.app._retry_btn.invoke()
         self._finish_task()
-        self.assertIn('Start with the lab', visible_text())
+        self.assertIn('Start with the introduction', visible_text())
+        self.assertIn('Paper Reading Guide  ·  Ready', visible_text())
         self.assertIn('[1] point to the references', visible_text())
         self.app._lang_buttons[1].invoke()
         self.assertIn('배경지식과 용어  ·  완료', visible_text())
-        self.assertIn('연구실과 프로젝트  ·  완료', visible_text())
+        self.assertIn('연구실의 연구 흐름과 프로젝트  ·  완료', visible_text())
+        self.assertIn('논문 읽기 길잡이  ·  완료', visible_text())
         self.assertIn('본문의 [1] 같은 번호', visible_text())
         self.assertIn('[1] · ', visible_text())
         self.app._make_api_client.assert_called_once()
@@ -393,10 +397,10 @@ class StarterKitTests(unittest.TestCase):
                                        explain='Describe a simple path.', terms=[], methods=[], quotes=[]))
             if stage == 'HB:overview':
                 return json.dumps(dict(intro='We study graphs.', questions=['Which proof should I read?']))
-            if stage == 'HB:practice':
-                return json.dumps(dict(exercises=[dict(
-                    paper='P01', title='Trace a path', purpose='Read a graph', prerequisite='Vertices',
-                    tools='Pencil', minutes=5, task='Trace a path', check='Is it simple?')]))
+            if stage == 'HB:foundations':
+                return json.dumps(dict(items=[dict(
+                    ko='정점', en='Vertex', definition='A point in a graph.',
+                    easy='Each dot on a graph represents one object.', specialization=2)]))
             return json.dumps({'projects': [{'name': 'Graphs', 'related_papers': ['one.PDF']}]})
 
         self.app._make_api_client.return_value.call.side_effect = respond
@@ -418,6 +422,8 @@ class StarterKitTests(unittest.TestCase):
             self._run()
         self.errors.assert_not_called()
         self.assertEqual(calls.count('HB:paper'), 2)
+        self.assertEqual(calls.count('HB:foundations'), 1)
+        self.assertNotIn('HB:practice', calls)
         self.assertEqual(len(calls), 5)
         partial = self.app._output_dir / 'Your Lab Handbook.docx'
         self.assertEqual(list(self.app._output_dir.iterdir()), [partial])
@@ -426,8 +432,8 @@ class StarterKitTests(unittest.TestCase):
             return [p.text for p in Document(path).paragraphs if p.style.name == 'Heading 1']
 
         self.assertNotIn(' · 00', self.app._progress._log.get('1.0', 'end'))
-        self.assertEqual(headings(partial), ['Introduction', 'Concepts and Terms', 'Lab and Projects',
-                                             'Reading and Practice', 'References'])
+        self.assertEqual(headings(partial), ['Introduction', 'Concepts and Terms', 'Lab Research and Projects',
+                                             'Paper Reading Guide', 'References'])
         self.app._retry_btn.invoke()
         self._finish_task()
         self.assertEqual(len(calls), 5)
@@ -436,8 +442,8 @@ class StarterKitTests(unittest.TestCase):
         folder = self.app._output_dir
         book = folder / 'Your Lab Handbook.docx'
         self.assertEqual(list(folder.iterdir()), [book])
-        self.assertEqual(headings(book), ['Introduction', 'Concepts and Terms', 'Methods and Tools', 'Lab and Projects',
-                                          'Reading and Practice', 'References'])
+        self.assertEqual(headings(book), ['Introduction', 'Concepts and Terms', 'Methods and Tools',
+                                          'Lab Research and Projects', 'Paper Reading Guide', 'References'])
         self.assertNotEqual(book, partial)
         with patch.object(handbook, 'validate_document', side_effect=OSError):
             self._run()

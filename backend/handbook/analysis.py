@@ -52,8 +52,7 @@ Keep it self-contained, with no paper claims, citations or child-specific detail
 related terms. In the main definition name the parent and explain where this term fits. Omit parent for everyday
 or standalone terms, synonyms, generic categories, unrelated prerequisites or uncertain relationships.
 """ + _RANKED_CONCEPTS.replace('"definition":', '"parent":{"ko":"","en":"","definition":"","easy":""},"definition":')
-TASKS = {
-    "paper": """Read this single paper. Pick a concrete topic and up to 4 essential concepts.
+_PAPER_SCOPE = """Read this single paper. Pick a concrete topic and up to 4 essential concepts.
 List distinct methods actually used, including ALL named software, libraries, statistics and instruments
 (one record each, compact, not related work, no inferred details). Each name and optional spec
 (manufacturer, model, version or catalog number) must occur literally in the text. Give a short verbatim
@@ -62,13 +61,19 @@ Use a short name as printed, omit version suffixes from tool names and put exact
 Give a neutral question, a brief introduction, and a 1-2 sentence finding. Use both ko and en even
 for an English guide. Use abbr only when the source explicitly pairs it with that expansion.
 """ + _TERM_GUIDANCE + """
-{"title":"verbatim title","topic":"","question":"","importance":"","subject":"","finding":"",
-"difficulty":"intro|core|advanced","why":"why read at this point given prior knowledge",
-"prerequisite":"","look":"what to inspect without guessing figure numbers","ask":"question before reading",
-"connection":"","quotes":[{"page":1,"quote":""}],
+{"title":"verbatim title","topic":"","question":"","importance":"","subject":"","finding":"","""
+_PAPER_EVIDENCE = '''"quotes":[{"page":1,"quote":""}],
 "terms":[{"source":"literal term","ko":"","en":"full term","abbr":"",
 "sense":"specific meaning in context"}],
-"methods":[{"name":"","category":"","use":"specific role in this paper","spec":"","evidence":""}]}""",
+"methods":[{"name":"","category":"","use":"specific role in this paper","spec":"","evidence":""}]}'''
+_DETAILED_PAPER = _PAPER_SCOPE + """
+"difficulty":"intro|core|advanced","why":"why read at this point given prior knowledge",
+"prerequisite":"","look":"what to inspect without guessing figure numbers","ask":"question before reading",
+"connection":"",""" + _PAPER_EVIDENCE
+TASKS = {
+    "paper": _PAPER_SCOPE + """
+"difficulty":"intro|core|advanced","prerequisite":"brief list of assumed concepts",
+"look":"one sentence locating a specific comparison in the text, plot, table or proof by content, without numbers or results",""" + _PAPER_EVIDENCE,
     "overview": """Write a short introduction for a new student in three connected paragraphs, 1–3 sentences each.
 In intro, start with a familiar observation or puzzle and name the lab's research question in plain language.
 In significance, explain why the answer matters, e.g. which two explanations look alike but have different implications.
@@ -87,11 +92,16 @@ interpreting it. Explain prerequisites, learning difficulty with reason, and con
 For theory include assumptions and use of a proof, not instruments. Never give a protocol.
 {"items":[{"id":"","purpose":"","principle":"","output":"","caution":"","prerequisite":"",
 "difficulty":"","contrast":""}]}""",
-    "practice": """Give 2-4 distinct self-directed reading exercises specific to these papers and profile.
-Use a personal computer and free tools. Include an example such as interpreting a statistic or proof,
-drawing a chart from invented numbers or comparing a figure with its caption for journal club. No real experiments.
-{"exercises":[{"paper":"P01","title":"","purpose":"","prerequisite":"","tools":"","minutes":15,
-"task":"","check":"light self-check question"}]}""",
+    "foundations": """Bridge gaps between the student's background and the supplied lab topics.
+Choose only missing prerequisites and ideas needed to interpret evidence. Do not redefine the listed terms
+or tools. Use up to 10 entries total, fewer if sufficient. For beginners start with everyday ideas.
+For empirical work, where relevant, explain what a group average hides, how the legend defines an error bar
+or what significance can tell us. For theory prefer definitions, assumptions and reasoning. For computing
+consider evaluation and comparison. Never force topics from another field. Provide both names.
+Define each idea in everyday language, then give a small clearly hypothetical example and explain why the
+distinction matters in 2–3 short sentences. Avoid advanced jargon, paper claims, citations, tasks and quizzes.
+Set specialization to 1 for everyday ideas, 2 for general knowledge or 3 for introductory field knowledge.
+{"items":[{"ko":"","en":"","definition":"","easy":"","specialization":2}]}""",
 }
 READING_GUIDANCE = """Describe why each paper and concept matters for the research question.
 In a paper's connection field, give one sentence on how its method, comparison or assumption
@@ -99,7 +109,7 @@ addresses that question, without revealing the finding. Leave it blank if unsupp
 Use reflective questions and optional exercises. Do not ask the reader to explain, restate or submit anything."""
 CITATION_GUIDANCE = """Keep author names, titles, filenames and citation labels out of narrative prose.
 Preserve verbatim evidence, titles in metadata and the requested structured IDs. The document supplies numbered references."""
-_TIERED_PAPER = TASKS["paper"].replace(
+_TIERED_PAPER = _DETAILED_PAPER.replace(
     _TERM_GUIDANCE,
     "Set difficulty to exactly one of intro, core, advanced. Set tier to exactly one of basic, core, advanced."
 ).replace('"abbr":"",\n"sense"', '"abbr":"","tier":"basic|core|advanced",\n"sense"')
@@ -115,7 +125,6 @@ prerequisites, search words and a question. For secondary terms be brief. Connec
 {"items":[{"id":"","definition":"","easy":"","precise":"","importance":"","example":"",
 "prerequisite":"","confusion":"","search":"","check":""}]}""",
     "paper": _TIERED_PAPER.replace('"connection":""', '"explain":"what to explain afterwards"'),
-    "practice": TASKS["practice"].replace("comparing a figure with its caption", "preparing a figure explanation"),
 }
 STOP = {"quota_day", "quota_minute", "quota_exhausted", "invalid_api_key", "credit_exhausted",
         "rate_limit", "model_unavailable", "service_overloaded", "connection_lost"}
@@ -167,8 +176,8 @@ def extract(path, filename):
 
 
 def parse_paper(raw, src):
-    card = fields(raw, "topic question importance subject finding difficulty why prerequisite look ask connection")
-    require(all(card[k] for k in ("question", "finding", "why", "ask")))
+    card = fields(raw, "topic question importance subject finding difficulty prerequisite look")
+    require(card["question"] and card["finding"])
     require(isinstance(raw.get("terms"), list) and isinstance(raw.get("methods"), list))
     text = " ".join(x[2] for x in src["evidence"])
     title = clean(raw.get("title"), 280)
@@ -243,6 +252,37 @@ def _background(candidate, depth=2):
     return parent
 
 
+def _foundation_items(raw):
+    require(isinstance(raw.get("items"), list))
+    result = []
+    for item in items(raw, "items")[:10]:
+        entry = _background(item, depth=1)
+        if entry:
+            rank = item.get("specialization")
+            entry["specialization"] = rank if type(rank) is int and 1 <= rank <= 3 else 2
+            result.append(entry)
+    require(result or not raw["items"])
+    return result
+
+
+def foundations(candidates, concepts):
+    def names(item):
+        return {item[k].casefold().replace("-", " ") for k in ("ko", "en", "abbr", "source") if item.get(k)}
+
+    seen = set()
+    for concept in concepts:
+        while concept:
+            seen.update(names(concept))
+            concept = concept.get("parent")
+    result = []
+    for entry in candidates:
+        if seen.intersection(names(entry)):
+            continue
+        seen.update(names(entry))
+        result.append(dict(entry, id=f"F{len(result)+1:02}", background=True, abbr="", source="", uses={}))
+    return result
+
+
 def validate(kind, raw, batch):
     if kind == "overview":
         result = fields(raw, "intro significance approach")
@@ -257,15 +297,6 @@ def validate(kind, raw, batch):
         result["questions"] = [UNVERIFIED.sub("", clean(v)) for v in q if clean(v)][:3]
         result["themes"] = {clean(t.get("id")): fields(t, "importance connection") for t in items(raw, "themes")}
         require(result["questions"])
-        return result
-    if kind == "practice":
-        result = []
-        for ex in items(raw, "exercises"):
-            row = fields(ex, "paper title purpose prerequisite tools task check")
-            minutes = ex.get("minutes")
-            if (row["paper"] in batch and all(row.values()) and type(minutes) is int and 1 <= minutes <= 240):
-                result.append(dict(row, minutes=minutes))
-        require(result)
         return result
     keys = ("definition easy precise importance"
             if kind == "concepts" else "purpose principle output caution prerequisite difficulty contrast")
@@ -295,24 +326,27 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
     warnings, errors, papers = [], {}, []
     cache.update(warnings=warnings, analysis_complete=False)
     responses = cache.setdefault("responses", {})
+    include_foundations = cache.setdefault("include_foundations", not responses)
     sources = cache.setdefault("sources", {})
     stopped = ""
 
     def ask(kind, payload, check):
         nonlocal stopped
         prefix = f"HB:{kind}\n{system}\n"
-        guidance = prefix + READING_GUIDANCE + "\n"
-        current = guidance + CITATION_GUIDANCE + "\n"
-        task_prefix = prefix + CITATION_GUIDANCE + "\n" if kind == "concepts" else current
+        task_prefix = prefix + CITATION_GUIDANCE + "\n"
         instruction = task_prefix + TASKS[kind]
         prompt = json.dumps({"student": profile, **payload}, ensure_ascii=False, separators=(",", ":"))
         digest = fingerprint([instruction, prompt])
         if digest in responses:
             return responses[digest]
-        if responses:
+        if responses and kind != "foundations":
+            guidance = prefix + READING_GUIDANCE + "\n"
+            current = guidance + CITATION_GUIDANCE + "\n"
             prior = _TIERED_PAPER if kind == "paper" else (
                 _PREVIOUS_TASKS[kind] if kind in ("concepts", "overview") else TASKS[kind])
-            legacy_tasks = [current + prior, guidance + prior, prefix + _PREVIOUS_TASKS.get(kind, TASKS[kind])]
+            latest = _DETAILED_PAPER if kind == "paper" else TASKS[kind]
+            legacy_tasks = [current + latest, current + prior, guidance + prior,
+                            prefix + _PREVIOUS_TASKS.get(kind, TASKS[kind])]
             if kind == "concepts":
                 legacy_tasks[:0] = [task_prefix + task for task in (
                     _PARENT_CONCEPTS, _RANKED_CONCEPTS, _PLAIN_CONCEPTS)]
@@ -386,7 +420,7 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
         group.sort(key=lambda v: (not focus.intersection(v["uses"]), -len(v["uses"])))
     data = dict(en=en, level=level, profile=profile, name=clean(options.get("lab_name"), 120),
                 review=options.get("review") or {}, papers=papers, labs=labs, reading=valid, focus=focus,
-                projects=projects, concepts=concepts, methods=methods, overview={}, practice=[])
+                projects=projects, concepts=concepts, methods=methods, overview={})
     summaries = {p["id"]: {k: p[k][:240] for k in ("topic", "question", "finding", "subject")} for p in labs}
 
     def section(number, kind, payload, batch):
@@ -425,12 +459,24 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
             elif stopped:
                 break
     concepts, data["circuit_terms"] = circuit_context(concepts, en)
-    data["concepts"] = reading_order(concepts)
     supplement_methods(methods, labs, sources, en)
     methods.sort(key=lambda v: (not focus.intersection(v["uses"]), -len(v["uses"])))
-    cache['stage'] = 'practice'
-    progress("Preparing optional practice" if en else "논문 읽기 연습 정리 중", 79)
-    examples = {p["id"]: {**summaries[p["id"]], "look": p["look"]} for p in valid[:4] if p["lab"]}
-    data["practice"] = section("04", "practice", {"papers": examples}, examples) or []
-    cache["analysis_complete"] = not errors and not any(p.get("error") not in (None, "pdf_unreadable") for p in papers)
+    extra, missing = [], False
+    if include_foundations:
+        cache["stage"] = "foundations"
+        progress("Explaining prerequisites and evidence" if en else "선수 개념과 결과 해석 정리 중", 79)
+        context = {
+            "topics": [p["name"][:100] for p in projects[:12]],
+            "prerequisites": list(dict.fromkeys(p["prerequisite"][:120] for p in labs if p["prerequisite"]))[:20],
+            "terms": [(c["en"] or c["ko"])[:90] for c in concepts[:32]],
+            "methods": [m["name"][:90] for m in methods[:24]],
+        }
+        try:
+            extra = foundations(ask("foundations", context, _foundation_items), concepts)
+        except RuntimeError as exc:
+            missing = True
+            warnings.append({"stage": "foundations", "reason": str(exc)})
+    data["concepts"] = reading_order(extra + concepts)
+    cache["analysis_complete"] = not errors and not missing and not any(
+        p.get("error") not in (None, "pdf_unreadable") for p in papers)
     return data, errors

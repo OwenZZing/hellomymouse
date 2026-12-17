@@ -35,9 +35,8 @@ class SoftwareCensusTests(unittest.TestCase):
                                            terms=[], methods=[]))
                 if stage == "HB:overview":
                     return json.dumps(dict(intro="Context", questions=["How?"]))
-                if stage == "HB:practice":
-                    return json.dumps(dict(exercises=[dict(paper="P01", title="Read", purpose="Read",
-                                           task="Compare plots", tools="PDF", minutes=10, prerequisite="None", check="Why?")]))
+                if stage == "HB:foundations":
+                    return json.dumps(dict(items=[]))
                 raise AssertionError(stage)
 
         for lang in ("ko", "en"):
@@ -49,7 +48,7 @@ class SoftwareCensusTests(unittest.TestCase):
                 data, errors = analyze(reader, *args, cache)
             self.assertFalse(errors)
             self.assertEqual(read.call_count, 6)
-            self.assertEqual(reader.calls, {"HB:paper": 6, "HB:overview": 1, "HB:practice": 1})
+            self.assertEqual(reader.calls, {"HB:paper": 6, "HB:overview": 1, "HB:foundations": 1})
             by_name = {m["name"]: m for m in data["methods"]}
             self.assertEqual({k: len(m["uses"]) for k, m in by_name.items()},
                              {"ImageJ": 5, "Prism": 4, "MATLAB": 2, "Microsoft Excel": 1})

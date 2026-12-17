@@ -248,7 +248,7 @@ class StarterKitTests(ReportApiCase):
         status = self.wait_job(self.job)
         self.assert_handbook(status, ["00", "01", "02", "03", "04"])
         self.assertCountEqual([call[0] for call in reader.calls],
-                              ["HB:paper"] * 6 + ["HB:overview", "HB:concepts", "HB:methods", "HB:practice"])
+                              ["HB:paper"] * 6 + ["HB:overview", "HB:concepts", "HB:methods", "HB:foundations"])
         self.assertEqual(status["files"][0]["filename"], "우리 연구실 사용설명서.docx")
         xml = ZipFile(BytesIO(self.download("handbook").content)).read("word/document.xml").decode()
         methods, projects = xml.split('w:name="ch03_top"')[1].split('w:name="ch01_top"')
@@ -256,7 +256,8 @@ class StarterKitTests(ReportApiCase):
         self.assertIn("ImageJ", methods)
         self.assertIn("연구실 논문 5편 중 5편", methods)
         self.assertNotIn("CellProfiler", methods)
-        self.assertIn("CellProfiler", reading)
+        self.assertIn("외부 참고 논문", reading)
+        self.assertIn('w:anchor="ch00_P06"', reading)
         self.assertIn("sample-05.pdf", xml)
         self.assertIn("recommended.pdf", xml)
         self.assertIn("The median measured length was 83 pixels at 3 percent noise.", xml)

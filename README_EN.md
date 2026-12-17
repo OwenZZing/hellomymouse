@@ -12,11 +12,13 @@ Knowing what your lab is trying to find out helps you spot the findings that mat
 
 | Chapter | When to read it |
 |---|---|
-| Concepts and Terms | The chapter introduces up to two levels of background concepts, starting with the broadest. Related terms share one explanation. Paper-specific connections have numbered citations. For the striatum and external globus pallidus, a background diagram illustrates two signaling pathways within the basal ganglia. Diagrams require no extra AI calls. |
+| Concepts and Terms | See how basic ideas connect to specialized terms. Examples tailored to your field and experience show how to interpret experimental data or identify the assumptions behind a proof. |
 | Methods and Tools | Find out why a method was used, what kind of output it produces and how to interpret it. |
-| Lab and Projects | See how your topic connects to the lab’s published work and find questions for a first meeting with your advisor. |
-| Reading and Practice | Choose a reading order, interpret a figure or prepare for journal club. |
-| References | Find a paper’s title and source by citation number. |
+| Lab Research and Projects | Trace the questions the lab has explored and see how your project connects to that work. |
+| Paper Reading Guide | Find each paper’s research question, where to look in the paper and its reference number at a glance. |
+| References | Look up a paper’s title and source by citation number. Verified quotations include the original PDF page number. |
+
+The handbook introduces up to two levels of background concepts, starting with the broadest. For example, when the striatum and external globus pallidus appear together, a diagram shows how they connect within the basal ganglia. Diagrams require no extra AI calls.
 
 Choose a heading in Word’s Navigation pane to jump to a section. Each citation, such as `[1]`, points to the matching entry in the reference list at the end. Page counts vary with the number of topics and papers, available fonts and print settings.
 
@@ -52,7 +54,7 @@ Each tool runs its own analysis and makes separate model calls. Retries within a
 
 ## API costs and key storage
 
-Web estimates include one key check and one project scan. Desktop estimates include a scan only when selected. Each paper is analyzed once. Starter Kit explains concepts and methods in separate batches of up to four items each, drawn from lab papers. Hypothesis Maker requests all seven hypotheses together. Word export is free.
+Web estimates include one key check and one project scan. Desktop estimates include a scan only when selected. Each paper is analyzed once. Starter Kit explains concepts and methods in separate batches of up to four items each, drawn from lab papers. The single request previously used for exercises now provides tailored background concepts and examples of how to interpret results. Hypothesis Maker requests all seven hypotheses together. Word export is free.
 
 The two examples assume roughly 6,000 or 24,000 characters per English paper. For Starter Kit they assume one or four new concepts and as many new methods per lab paper. Both languages show estimates in US dollars (USD). Actual charges can fall outside this range depending on the text, output, reasoning, retries and account tier.
 

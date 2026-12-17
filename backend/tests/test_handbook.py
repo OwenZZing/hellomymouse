@@ -156,41 +156,99 @@ class HandbookTests(unittest.TestCase):
                 self.assertEqual(len(body), 5)
                 calls = Counter(item[0] for item in self.reader.calls)
                 self.assertEqual(calls, {"HB:paper": count+len(refs), "HB:concepts": 1, "HB:methods": 1,
-                                         "HB:overview": 1, "HB:practice": 1})
+                                         "HB:overview": 1, "HB:foundations": 1})
                 self.assertNotIn("sk-private", json.dumps(self.reader.calls))
                 for i, source in enumerate(paths+refs, 1):
                     self.assertIn(source.name, body["00"])
                     self.assertNotIn(source.name, body["04"])
                     self.assertIn(f"[{i}]", body["04"])
-                self.assertIn("Why this paper matters" if en else "이 논문이 중요한 이유", body["04"])
+                self.assertNotRegex(body["04"], r"지금 읽는 이유|연습하기|스스로 점검|Why read it now|Practice|Self-check")
                 self.assertIn("A tree excludes precisely" if en else "아주 큰 값 하나가 있어도", body["02"])
                 self.assertNotRegex(body["02"], r"관련 방법|검색어|이해 점검|더 자세히|왜 중요할까|헷갈리기 쉬운 점|"
                                                   r"Related methods|Search|Check yourself|In detail|Why it matters|Common confusion")
                 self.assertNotRegex("".join(body.values()), r"\b[PCJM]\d{2}\b")
-                self.assertIn("How the methods address the question" if en else "질문과 방법의 연결", body["04"])
-                self.assertIn("Self-check" if en else "스스로 점검", body["04"])
+                self.assertNotRegex(body["04"], r"이 논문이 중요한 이유|질문과 방법의 연결|Why this paper matters|How the methods")
                 if en:
-                    self.assertIn("A proof by contradiction tests", body["04"])
+                    self.assertIn("Locate the assumption", body["04"])
                     self.assertIn("proof by contradiction", body["03"])
                     self.assertIn("How it differs", body["03"])
                     self.assertNotIn("ImageJ", body["03"])
                 else:
-                    self.assertIn("ImageJ로 변의 길이를", body["04"])
+                    self.assertIn("결과에서 길이의 단위와 비교 조건을 찾아보세요.", body["04"])
                     self.assertIn(f"연구실 논문 {count}편 중 {count}편", body["03"])
                     self.assertNotIn("CellProfiler", body["03"])
-                    self.assertIn("CellProfiler", body["04"])
-                    self.assertIn("PDF p. 31", body["04"])
-                    self.assertNotIn("PDF p. 999", body["04"])
+                    self.assertIn("외부 참고 논문", body["04"])
+                    self.assertIn("PDF p. 31", body["00"])
+                    self.assertNotIn("PDF p. 999", body["00"])
                     self.assertEqual({w["reason"] for w in result["warnings"]}, {"partial_excerpt", "unreadable_pages"})
                     passage = self.reader.calls[2][1]["text"]
                     self.assertLessEqual(len(passage), 24000)
                     self.assertIn("We used ImageJ", passage)
                     self.assertIn("83 pixels", passage)
-                    self.assertNotIn("83 pixels", body["04"].split("읽은 뒤 근거 확인하기")[0])
+                    self.assertNotIn("83 pixels", body["04"])
+                    self.assertIn("83 pixels", body["00"])
                     self.assertNotIn("Measuring tile edges", body["03"])
                     for i in range(1, count+1):
                         self.assertIn(f"[{i}]", body["03"])
                         self.assertIn(f"Measuring tile edges in simulated images with {i} percent noise", body["00"])
+
+    def test_foundations_fill_gaps_without_citations_or_external_method_leakage(self):
+        args = example(self.root / "papers", 2)
+        call = self.reader.call
+        pixel = dict(ko="픽셀", en="Pixel", definition="디지털 그림의 작은 점입니다.",
+                     easy="사진을 크게 확대하면 작은 칸이 보입니다.", specialization=1)
+
+        def respond(prompt, system, max_tokens):
+            data = json.loads(call(prompt, system, max_tokens))
+            if system.startswith("HB:paper"):
+                for field in ("ask", "why", "connection"):
+                    data.pop(field)
+                if not json.loads(prompt)["lab"]:
+                    data["prerequisite"] = "external only"
+            if system.startswith("HB:concepts"):
+                data["items"][0]["parent"] = dict(pixel, ko="대표값", en="Summary statistic")
+            if system.startswith("HB:foundations"):
+                data["items"] = [pixel, pixel, dict(pixel, ko="중앙값", en="median"),
+                                 dict(pixel, ko="대표치", en="summary statistic"),
+                                 dict(pixel, ko="오류", en="Error", easy="P01 [1]")]
+            return json.dumps(data)
+
+        with patch.object(self.reader, "call", respond):
+            manifest = self.run_job(*args)
+        body = self.verify(manifest)
+        context, = [payload for stage, payload, _ in self.reader.calls if stage == "HB:foundations"]
+        self.assertEqual(context["methods"], ["ImageJ"])
+        self.assertEqual(context["prerequisites"], ["픽셀, 크기 순서"])
+        self.assertNotIn("text", context)
+        self.assertEqual(body["02"].count("[배경지식]"), 2)
+        self.assertNotIn("대표치", body["02"])
+        self.assertNotIn("오류", body["02"])
+        self.assertLess(body["02"].index("픽셀"), body["02"].index("중앙값"))
+        self.assertNotIn("[1]", body["02"].split("중앙값")[0])
+        self.assertIn("길이의 단위와 비교 조건", body["04"])
+        self.assertEqual(body, self.verify(self.run_job(*args, local=True)))
+
+    def test_failed_foundations_keep_all_chapters_and_retry_only_the_supplement(self):
+        args = example(self.root / "papers", 1)
+        call = self.reader.call
+
+        def fail(prompt, system, max_tokens):
+            if system.startswith("HB:foundations"):
+                raise TimeoutError("private input")
+            return call(prompt, system, max_tokens)
+
+        with patch.object(self.reader, "call", fail):
+            result = self.run_job(*args)
+        self.assertTrue(result["needs_api"])
+        self.assertIn({"stage": "foundations", "reason": "provider_timeout"}, result["warnings"])
+        self.assertNotIn("private input", str(result))
+        body = self.verify(result)
+        self.assertEqual(len(body), 5)
+        self.assertIn("중앙값", body["02"])
+        self.reader.calls.clear()
+        restored = self.run_job(*args)
+        self.assertFalse(restored["needs_api"])
+        self.assertEqual([stage for stage, *_ in self.reader.calls], ["HB:foundations"])
 
     def test_terms_use_familiarity_and_cross_batch_prerequisites_before_diagram_priority(self):
         from handbook.connections import reading_order
@@ -421,7 +479,7 @@ class HandbookTests(unittest.TestCase):
                     manifest = self.run_job(*args)
                 self.assertEqual(Counter(stage for stage, *_ in self.reader.calls),
                                  {"HB:paper": 1 + len(args[1]), "HB:concepts": 1, "HB:methods": 1,
-                                  "HB:overview": 1, "HB:practice": 1})
+                                  "HB:overview": 1, "HB:foundations": 1})
                 body = self.verify(manifest, en)["02"]
                 self.assertEqual(body.count(relation), 1)
                 self.assertIn(relation + "\xa0[1]", body)
@@ -500,7 +558,7 @@ class HandbookTests(unittest.TestCase):
         self.assertIn("1, 3, 9의 중앙값은 3입니다.", body["02"])
         self.assertNotRegex(body["02"], "ImageJ|median statistics|구할 수 있나요|선수 지식 목록")
         self.assertIn("ImageJ", body["03"])
-        self.assertIn("스스로 점검", body["04"])
+        self.assertNotIn("스스로 점검", body["04"])
 
     def test_previous_session_restores_without_paying_again_or_showing_old_writing_prompts(self):
         args = example(self.root / "sources", 1, True)
@@ -509,42 +567,42 @@ class HandbookTests(unittest.TestCase):
 
         def collect(prompt, system, max_tokens):
             kind = system.splitlines()[0].split(":")[1]
-            if kind == "concepts":
-                self.assertNotIn("Use reflective questions", system)
-                self.assertNotIn('"check"', system)
-                self.assertNotIn('"search"', system)
-            else:
-                self.assertIn(analysis.READING_GUIDANCE, system)
+            self.assertNotIn("Use reflective questions", system)
+            self.assertNotIn('"check"', system)
+            self.assertNotIn('"search"', system)
             self.assertIn(analysis.CITATION_GUIDANCE, system)
             self.assertNotIn("what to explain afterwards", system)
-            prefix = system.split(analysis.CITATION_GUIDANCE if kind == "concepts" else analysis.READING_GUIDANCE, 1)[0]
+            if kind == "foundations":
+                return call(prompt, system, max_tokens)
+            prefix = system.split(analysis.CITATION_GUIDANCE, 1)[0]
             previous = prefix + analysis._PREVIOUS_TASKS.get(kind, analysis.TASKS[kind])
             previous_keys[analysis.fingerprint([system, prompt])] = analysis.fingerprint([previous, prompt])
-            recent = system.replace(analysis.CITATION_GUIDANCE + "\n", "")
-            if kind in ("concepts", "overview"):
-                recent = prefix + analysis.READING_GUIDANCE + "\n" + analysis._PREVIOUS_TASKS[kind]
+            task = analysis._PREVIOUS_TASKS.get(kind, analysis.TASKS[kind])
             if kind == "paper":
                 self.assertNotIn("tier", system)
-                recent = recent.replace(analysis.TASKS["paper"], analysis._TIERED_PAPER)
+                task = analysis._TIERED_PAPER
+            recent = prefix + analysis.READING_GUIDANCE + "\n" + task
             recent_keys[analysis.fingerprint([system, prompt])] = analysis.fingerprint([recent, prompt])
             return call(prompt, system, max_tokens)
 
         with patch.object(self.reader, "call", collect):
             self.run_job(*args)
-        current = self.cache["responses"]
+        current = {k: v for k, v in self.cache["responses"].items() if k in recent_keys}
+        self.cache.pop("include_foundations")
         self.cache["responses"] = {recent_keys[key]: value for key, value in current.items()}
         with patch("handbook.analysis._read_pages", side_effect=AssertionError):
             self.verify(self.run_job(*args, local=True), True)
         self.cache["responses"] = {previous_keys[key]: value for key, value in current.items()}
         for value in self.cache["responses"].values():
             if isinstance(value, dict) and "finding" in value:
-                value.pop("connection")
+                value.pop("connection", None)
                 value["explain"] = "Explain this in your own words."
         self.cache = json.loads(json.dumps(self.cache))
         with patch("handbook.analysis._read_pages", side_effect=AssertionError):
             body = self.verify(self.run_job(*args, local=True), True)
-        self.assertIn("How the methods address the question", body["04"])
-        self.assertIn("Check uniqueness", body["04"])
+        self.assertIn("Locate the assumption", body["04"])
+        self.assertIn("Check uniqueness", body["03"])
+        self.assertTrue(self.cache["analysis_complete"])
 
     def test_fallback_references_and_local_recovery(self):
         args = example(self.root / "sources")
@@ -559,6 +617,7 @@ class HandbookTests(unittest.TestCase):
             body = self.verify(self.run_job(*args))
         self.assertNotIn("00", body)
         self.assertIn("출처 목록", body["04"])
+        self.assertIn("PDF p. 31", body["04"])
         self.reader.calls.clear()
         body = self.verify(self.run_job(*args, local=True))
         self.assertNotIn("출처 목록", body["04"])

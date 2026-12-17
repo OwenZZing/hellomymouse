@@ -3,17 +3,17 @@ import { reasonCode, reasonText, type HandbookChapter, type HandbookFile, type J
 const titles = {
   ko: {
     "00": "참고문헌",
-    "01": "연구실과 프로젝트",
+    "01": "연구실의 연구 흐름과 프로젝트",
     "02": "배경지식과 용어",
     "03": "연구 방법과 분석 도구",
-    "04": "논문 읽기와 연습",
+    "04": "논문 읽기 길잡이",
   },
   en: {
     "00": "References",
-    "01": "Lab and Projects",
+    "01": "Lab Research and Projects",
     "02": "Concepts and Terms",
     "03": "Methods and Tools",
-    "04": "Reading and Practice",
+    "04": "Paper Reading Guide",
   },
 };
 
@@ -92,9 +92,14 @@ export default function HandbookFiles(props: Props) {
   const chapters = hypotheses ? [] : props.chapters ?? [];
   const ready = report.status === "ready";
   const legacy = hasLegacyIntro(chapters);
-  const chapterLabel = (id: HandbookChapter["id"]) => legacy && id === "00"
-    ? (ko ? "먼저 읽을 논문과 핵심 개념" : "First Papers and Key Concepts")
-    : titles[locale][id];
+  const chapterLabel = (id: HandbookChapter["id"]) => {
+    if (legacy) {
+      if (id === "00") return ko ? "먼저 읽을 논문과 핵심 개념" : "First Papers and Key Concepts";
+      if (id === "01") return ko ? "연구실과 프로젝트" : "Lab and Projects";
+      if (id === "04") return ko ? "논문 읽기와 연습" : "Reading and Practice";
+    }
+    return titles[locale][id];
+  };
   const missing = chapters.filter(item => item.status === "failed").map(item => chapterLabel(item.id));
   const conceptsReady = !legacy && chapters.some(item => item.id === "02" && item.status === "ready");
   const referencesReady = chapters.some(item => item.id === "00" && item.status === "ready");
@@ -112,8 +117,8 @@ export default function HandbookFiles(props: Props) {
       )}
       {ready && !updating && conceptsReady && (
         <p className="text-sm text-violet-200">
-          {ko ? "연구실의 핵심 질문이 무엇인지, 왜 중요한지, 연구진이 그 질문에 어떻게 접근했는지 먼저 살펴보세요. 이어서 배경지식과 용어를 읽으면 됩니다."
-            : "Start with the lab’s main question, why it matters and how the researchers approached it. Then turn to Concepts and Terms."}
+          {ko ? "서론에서 연구실의 핵심 질문과 그 질문이 중요한 이유를 살펴보세요. 배경지식과 용어에서는 기초 개념이 전문 용어와 어떻게 연결되는지 설명합니다."
+            : "Start with the introduction to see what the lab studies and why it matters. The Concepts and Terms chapter connects familiar ideas to specialized terms."}
           {referencesReady && (ko ? " 본문의 [1] 같은 번호는 맨 뒤 참고문헌과 연결됩니다."
             : " Numbers such as [1] point to the references at the end.")}
         </p>

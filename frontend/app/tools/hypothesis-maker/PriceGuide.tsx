@@ -57,8 +57,8 @@ export default function PriceGuide({ provider, model, locale, tool, lab = 0, ref
           ? "무료 모델도 OpenRouter API 키가 필요합니다. 분당·일일 사용 한도에 도달하면 분석이 중단될 수 있어요."
           : "Free models require an OpenRouter key. Per-minute or daily limits can interrupt analysis."}</p> : <>
           <p>{ko
-            ? "키 확인과 프로젝트 탐색 각 1회, 논문별 분석, " + (tool === "handbook" ? "주제·개념·도구 해설과 연습 구성" : "가설 7개와 근거 정리") + "까지 포함한 총액입니다. Word 변환은 무료입니다."
-            : "Includes one key check, one project scan, analysis of each paper and " + (tool === "handbook" ? "the overview, concepts, methods and exercises." : "seven hypotheses with supporting evidence.") + " Word export is free."}</p>
+            ? "키 확인과 프로젝트 탐색 각 1회, 논문별 분석, " + (tool === "handbook" ? "연구 주제·배경지식·분석 도구 설명과 논문 읽기 길잡이" : "가설 7개와 근거 정리") + "까지 포함한 총액입니다. Word 변환은 무료입니다."
+            : "Includes one key check, one project scan, analysis of each paper and " + (tool === "handbook" ? "the research overview, background concepts, analysis tools and paper reading guide." : "seven hypotheses with supporting evidence.") + " Word export is free."}</p>
           <p>{ko
             ? "영문 논문 한 편에서 약 6천~2만 4천 자를 읽는 두 예시를 계산했습니다. 실제 비용은 분량, 응답 길이, 추론과 재시도에 따라 범위를 벗어날 수 있어요."
             : "Two examples assume about 6,000–24,000 characters per English paper. Text length, output, reasoning and retries can put the actual charge outside this range."}</p>

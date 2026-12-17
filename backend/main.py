@@ -1059,7 +1059,7 @@ _FAILURE_STAGE_RULES: list[tuple[str, tuple[str, ...]]] = [
 def _canonicalize_failure_stage(stage: str, error: str = "", user_comment: str = "") -> str:
     direct = (stage or "").strip().lower().replace("-", "_").replace(" ", "_")
     allowed = {name for name, _ in _FAILURE_STAGE_RULES} | {
-        "paper", "overview", "concepts", "methods", "practice", "zip", "hypotheses",
+        "paper", "overview", "concepts", "foundations", "methods", "practice", "zip", "hypotheses",
     }
     if direct in allowed:
         return direct

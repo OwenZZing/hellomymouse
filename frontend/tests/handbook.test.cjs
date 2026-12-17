@@ -114,6 +114,8 @@ for (const locale of ["ko", "en"]) {
           assert.ok(prices.includes(ko ? "API 키" : "OpenRouter key"));
         } else {
           assert.ok(prices.includes(ko ? "10편" : "10 papers"));
+          assert.ok(prices.includes(ko ? "논문 읽기 길잡이" : "paper reading guide"));
+          assert.doesNotMatch(prices, /연습 구성|exercises/i);
           assert.ok(estimateReport(model, "handbook", 2, 3).low > 0);
         }
         assert.ok(chosen.includes(formatEstimate(estimateReport(model, "handbook", 2, 3), locale)));
@@ -126,11 +128,11 @@ for (const locale of ["ko", "en"]) {
     assert.equal(buttonCount(full), 1);
     assert.ok(full.includes(filename));
     const labels = ko
-      ? ["배경지식과 용어", "연구 방법과 분석 도구", "연구실과 프로젝트", "논문 읽기와 연습", "참고문헌"]
-      : ["Concepts and Terms", "Methods and Tools", "Lab and Projects", "Reading and Practice", "References"];
+      ? ["배경지식과 용어", "연구 방법과 분석 도구", "연구실의 연구 흐름과 프로젝트", "논문 읽기 길잡이", "참고문헌"]
+      : ["Concepts and Terms", "Methods and Tools", "Lab Research and Projects", "Paper Reading Guide", "References"];
     const list = full.slice(full.indexOf("<ol"));
     assert.deepEqual([...list.matchAll(/<li [^>]*><div [^>]*><span [^>]*>([^<]+)/g)].map(match => match[1]), labels);
-    assert.match(full, ko ? /핵심 질문.+이어서 배경지식과 용어/ : /main question.+how the researchers approached it.+Then turn to Concepts and Terms/);
+    assert.match(full, ko ? /서론에서.+핵심 질문.+중요한 이유.+배경지식과 용어.+기초 개념/ : /introduction.+why it matters.+Concepts and Terms.+familiar ideas/);
     assert.ok(full.includes(ko ? "본문의 [1] 같은 번호" : "[1] point to the references"));
     assert.doesNotMatch(full, />0[0-4] |0[0-4]장|Chapter 0[0-4]/);
     assert.equal((full.match(/<li /g) ?? []).length, 5);
@@ -149,7 +151,7 @@ for (const locale of ["ko", "en"]) {
     const without = id => results(readyChapters.map(ch => ch.id === id ? { ...ch, status: "failed" } : ch));
     const noStart = without("02");
     assert.ok(noStart.includes(ko ? "누락된 장 · 배경지식과 용어" : "Missing chapters · Concepts and Terms"));
-    assert.doesNotMatch(noStart, /이어서 배경지식과 용어|Then turn to Concepts and Terms|· 02|>02 /);
+    assert.doesNotMatch(noStart, /서론에서|Start with the introduction|· 02|>02 /);
     const noReferences = without("00");
     assert.ok(noReferences.includes(ko ? "누락된 장 · 참고문헌" : "Missing chapters · References"));
     assert.doesNotMatch(noReferences, /\[1\]|· 00|>00 /);
@@ -158,11 +160,25 @@ for (const locale of ["ko", "en"]) {
   test(locale + " previous sessions retain original downloads until rebuilt", () => {
     const previous = results([...readyChapters].sort((a, b) => a.id.localeCompare(b.id)));
     assert.ok(previous.includes(ko ? "먼저 읽을 논문과 핵심 개념" : "First Papers and Key Concepts"));
-    assert.doesNotMatch(previous, /이어서 배경지식과 용어|Then turn to Concepts and Terms|참고문헌|References|\[1\]/);
+    assert.ok(previous.includes(ko ? "연구실과 프로젝트" : "Lab and Projects"));
+    assert.ok(previous.includes(ko ? "논문 읽기와 연습" : "Reading and Practice"));
+    assert.doesNotMatch(previous, /서론에서|Start with the introduction|참고문헌|References|\[1\]/);
     const files = readyChapters.map(ch => ({ ...ch, filename: ch.id + ".docx" }));
     const zip = { filename: "set.zip", status: "ready" };
     assert.equal(buttonCount(render(Files, { files, zip, locale, onDownload: assert.fail })), 6);
     assert.equal(buttonCount(render(Files, { files: [handbook], chapters: readyChapters, zip, locale, onDownload: assert.fail })), 1);
+  });
+
+  test(locale + " warnings identify the relevant handbook chapter", () => {
+    for (const [stage, label] of [
+      ["concepts", ko ? "배경지식과 용어" : "Concepts and Terms"],
+      ["foundations", ko ? "배경지식과 용어" : "Concepts and Terms"],
+      ["overview", ko ? "연구실의 연구 흐름과 프로젝트" : "Lab Research and Projects"],
+      ["reading", ko ? "논문 읽기 길잡이" : "Paper Reading Guide"],
+    ]) {
+      const warning = render(WarningList, { locale, warnings: [{ stage, reason: "provider_timeout" }] });
+      assert.ok(warning.includes(label));
+    }
   });
 
   test(locale + " source coverage distinguishes excerpting from unreadable pages", () => {
