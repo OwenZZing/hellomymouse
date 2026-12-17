@@ -99,6 +99,8 @@ class HandbookTests(unittest.TestCase):
             if current:
                 content[current] += text(p) + "\n"
         self.assertEqual(list(content), expected)
+        self.assertNotRegex(text(root), r"첫 면담|Questions for your advisor|First meeting|Old advisor question")
+        self.assertNotIn("ch01_meeting", names)
         self.assertNotRegex(text(root), r"(?i)roadmap|hypotheses|First 90 Days|로드맵|Fake Lab|sk-private|unverified model")
         self.assertNotRegex(text(root), r"(?i)00 (먼저 읽을|First Papers|여기부터|Start Here)|내 말로|읽은 뒤 설명해 보기|Explain afterwards|your own words")
         return content
@@ -135,6 +137,7 @@ class HandbookTests(unittest.TestCase):
         for ids in (["P02"], ["P01", "P99"], "P01", [{}], []):
             overview = analysis.validate("overview", dict(intro="What changed?", questions=["How?"],
                                          approach="Unsupported statement", source_ids=ids), {"P01": {}})
+            self.assertNotIn("questions", overview)
             self.assertEqual(handbook.introduction(dict(overview=overview, reading=[paper]))[-1],
                              (paper["connection"], ["P01"]))
         fallback = handbook.introduction(dict(overview={}, reading=[{"lab": False}, paper]))
@@ -851,13 +854,17 @@ class HandbookTests(unittest.TestCase):
 
                 def verbose(prompt, system, max_tokens):
                     self.assertIn(analysis._PROSE, system)
-                    old = system.replace(analysis._PROSE, "", 1)
+                    self.assertNotIn("advisor questions", system)
+                    self.assertNotIn("first meeting", system)
+                    self.assertNotIn('"questions"', system)
+                    old = system.replace(analysis._PROSE, analysis._OLD_PROSE, 1)
+                    if system.startswith("HB:overview"):
+                        old = old.replace(analysis._TASK_BODIES["overview"], analysis._OLD_OVERVIEW)
                     keys[analysis.fingerprint([system, prompt])] = analysis.fingerprint([old, prompt])
                     raw = json.loads(call(prompt, system, max_tokens))
                     kind = system.splitlines()[0]
                     if kind == "HB:overview":
                         raw["intro"] += " " + directive
-                        raw["questions"].append(caution)
                     elif kind == "HB:paper":
                         raw["question"] += " " + directive
                     elif kind in ("HB:concepts", "HB:methods"):
@@ -868,11 +875,14 @@ class HandbookTests(unittest.TestCase):
                 with patch.object(self.reader, "call", verbose):
                     first = self.verify(self.run_job(*args), en)
                 self.cache["responses"] = {keys[k]: v for k, v in self.cache["responses"].items()}
+                overview = next(v for v in self.cache["responses"].values() if "intro" in v)
+                self.assertNotIn("questions", overview)
+                overview["questions"] = ["Old advisor question?"]
                 with patch("handbook.analysis._read_pages", side_effect=AssertionError):
                     self.assertEqual(self.verify(self.run_job(*args, local=True), en), first)
                 self.assertTrue(self.cache["analysis_complete"])
                 self.assertIn(note, first["01"])
-                self.assertIn("Which example" if en else "우리 주제와", first["01"])
+                self.assertIn("Research in the papers" if en else "논문에서 확인한 연구 흐름", first["01"])
                 self.assertIn("A cycle returns" if en else "세 번째 사람", first["02"])
                 self.assertIn("The contradiction depends" if en else "배율이 다르면", first["03"])
                 self.assertIn("?", first["04"])

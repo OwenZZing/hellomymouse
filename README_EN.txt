@@ -77,7 +77,7 @@ Analysis requires an internet connection and an API key. Use only papers and det
 
 ## Web samples and privacy
 
-Download a [sample handbook](https://hellomymouse.com/samples/handbook-en.docx) or [sample hypothesis report](https://hellomymouse.com/samples/hypotheses-en.docx) based on fictional papers. Neither requires an API key.
+The [sample handbook](https://hellomymouse.com/samples/handbook-en.docx) explores reward learning and habit formation through five published papers from Doo-Sup Choi’s lab. The [sample hypothesis report](https://hellomymouse.com/samples/hypotheses-en.docx) uses fictional papers. Both are free to download without an API key.
 
 Turn off recovery on shared computers. Browser recovery expires after 24 hours. The server periodically removes inactive sessions after 6 hours and inactive jobs after 24 hours. A linked job can keep the PDF longer. Once a job finishes, use **Delete my data and clear API key** to remove the current tool’s server files and browser records. Scheduled cleanup clears the separate reply contact on new error reports after 30 days. See [Privacy and data use](https://hellomymouse.com/en/privacy) for exceptions and scope.
 

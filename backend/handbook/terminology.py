@@ -112,7 +112,6 @@ def display_terms(data, *, abbreviate=True):
     overview = data["overview"]
     rewrite(overview, "intro significance approach")
     if overview:
-        overview["questions"] = list(filter(None, map(prose, overview["questions"])))
         for theme in overview["themes"].values():
             rewrite(theme, "explanation importance")
     for paper in data["papers"]:

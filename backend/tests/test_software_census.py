@@ -34,7 +34,7 @@ class SoftwareCensusTests(unittest.TestCase):
                     return json.dumps(dict(question="How?", finding="Result", why="Read", ask="What?",
                                            terms=[], methods=[]))
                 if stage == "HB:overview":
-                    return json.dumps(dict(intro="Context", questions=["How?"]))
+                    return json.dumps(dict(intro="Context"))
                 if stage == "HB:foundations":
                     return json.dumps(dict(items=[]))
                 raise AssertionError(stage)

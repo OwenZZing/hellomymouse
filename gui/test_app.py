@@ -396,7 +396,7 @@ class StarterKitTests(unittest.TestCase):
                                        why='Review simple paths.', ask='How are paths defined?',
                                        explain='Describe a simple path.', terms=[], methods=[], quotes=[]))
             if stage == 'HB:overview':
-                return json.dumps(dict(intro='We study graphs.', questions=['Which proof should I read?']))
+                return json.dumps(dict(intro='We study graphs.'))
             if stage == 'HB:foundations':
                 return json.dumps(dict(items=[dict(
                     ko='정점', en='Vertex', definition='A point in a graph.',

@@ -111,10 +111,6 @@ def lab(doc, data, ready):
         title = join([paper["year"], paper["topic"] or paper["question"]])
         doc.cite(doc.heading(pid, title), [pid])
         doc.paragraph(paper["finding"])
-    if overview["questions"]:
-        doc.section("meeting", t("첫 면담 질문", "Questions for your advisor"), t("첫 면담", "Meeting"))
-        for q in overview["questions"]:
-            doc.paragraph(q)
     doc.index([(t("주제별", "By theme"), [(v["id"], v["name"]) for v in projects]),
                (t("논문별", "By paper"), [(p["id"], doc.citations[p["id"]]) for p in sequence])])
 

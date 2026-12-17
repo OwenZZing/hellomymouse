@@ -111,7 +111,7 @@ class JobFailureTests(unittest.IsolatedAsyncioTestCase):
                     raise RuntimeError(paper["error"])
                 return json.dumps(paper)
             if system.startswith("HB:overview"):
-                return json.dumps({"intro": "A topic", "questions": ["Why?"]})
+                return json.dumps({"intro": "A topic"})
             if system.startswith("HB:foundations"):
                 return json.dumps({"items": []})
             self.fail("Unexpected call")

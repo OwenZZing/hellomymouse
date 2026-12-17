@@ -98,11 +98,7 @@ class Reader:
                          themes=[dict(id=g["id"], explanation=t(
                              "같은 타일도 사진에 잡음이 많으면 가장자리가 흐려집니다. 잡음이 다른 사진에서 길이를 비교하면 측정값이 얼마나 흔들리는지 알 수 있습니다.",
                              "Could two routes connect the same vertices in a tree? Following both routes would reveal a cycle, which a tree cannot contain."))
-                             for g in data["themes"]],
-                         questions=[t("우리 주제와 가장 가까운 잡음 조건은 어느 논문에 나오나요?",
-                                      "Which example best motivates the no-cycle assumption?"),
-                                    t("길이를 비교할 때 먼저 볼 기준은 무엇인가요?",
-                                      "Which assumption is central to this proof?")])
+                             for g in data["themes"]])
         elif stage == "HB:concepts":
             value = dict(items=[dict(id=k, definition=t("값을 크기순으로 놓았을 때 한가운데 오는 값입니다.",
                                                       "A cycle is a closed path with no repeated vertices except its endpoints."),

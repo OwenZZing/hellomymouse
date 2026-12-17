@@ -112,19 +112,18 @@ Suggest two specific questions for a first meeting with the advisor.
 {"intro":"","significance":"","approach":"","source_ids":[],"themes":[{"id":"J01","importance":"","connection":""}],"questions":["",""]}"""
 _PROSE = """Write explanations, never instructions to the reader. Use declarative examples with a concrete
 subject. Explain what a result means and why a misreading matters. No commands, assignments, suggestions
-or requests to imagine, check or compare (하세요, 해 보세요, 해야 합니다). Keep genuine research and
-advisor questions and exact quotations intact.
+or requests to imagine, check or compare (하세요, 해 보세요, 해야 합니다). Keep genuine research questions and exact quotations intact.
 """
-_TASK_BODIES = {
-    "paper": _PAPER_FIELDS + _PAPER_EVIDENCE,
-    "overview": _INTRODUCTION + """For each theme ID, use only the papers assigned to that theme.
+_THEMES = _INTRODUCTION + """For each theme ID, use only the papers assigned to that theme.
 Write one short paragraph of 2–3 connected sentences in explanation. Start with a concrete question or
 distinction, describe what the researchers compared or studied, and explain why that distinction matters.
 Use familiar language. Mention a term or method only if it helps explain the question. No labels, lists,
 or summaries of findings already covered in the timeline. Connect papers only through a supported idea,
 never just shared tools. Do not imply that different studies establish a causal chain.
-Suggest two specific questions for a first meeting with the advisor.
-{"intro":"","significance":"","approach":"","source_ids":[],"themes":[{"id":"J01","explanation":""}],"questions":["",""]}""",
+"""
+_TASK_BODIES = {
+    "paper": _PAPER_FIELDS + _PAPER_EVIDENCE,
+    "overview": _THEMES + """{"intro":"","significance":"","approach":"","source_ids":[],"themes":[{"id":"J01","explanation":""}]}""",
     "concepts": """For Korean prose, use supplied abbreviations exactly as written throughout the explanation.
 The heading already supplies the abbreviation and full English and Korean names. Do not repeat the translation,
 include an expansion in parentheses, or explain how to abbreviate it. Explain the meaning in everyday Korean.
@@ -147,6 +146,9 @@ Reuse a simple hypothetical example for related ideas where helpful and show how
 "groups":[{"title":"","members":["exact term","another term"]}]}""",
 }
 TASKS = {kind: _PROSE + body for kind, body in _TASK_BODIES.items()}
+_OLD_PROSE = _PROSE.replace("research questions", "research and\nadvisor questions")
+_OLD_OVERVIEW = _THEMES + """Suggest two specific questions for a first meeting with the advisor.
+{"intro":"","significance":"","approach":"","source_ids":[],"themes":[{"id":"J01","explanation":""}],"questions":["",""]}"""
 READING_GUIDANCE = """Describe why each paper and concept matters for the research question.
 In a paper's connection field, give one sentence on how its method, comparison or assumption
 addresses that question, without revealing the finding. Leave it blank if unsupported.
@@ -348,11 +350,8 @@ def validate(kind, raw, batch):
             result["source_ids"] = list(dict.fromkeys(ids))
         else:
             result["approach"], result["source_ids"] = "", []
-        q = raw.get("questions")
-        require(result["intro"] and isinstance(q, list))
-        result["questions"] = [UNVERIFIED.sub("", clean(v)) for v in q if clean(v)][:3]
+        require(result["intro"])
         result["themes"] = {clean(t.get("id")): fields(t, "explanation importance") for t in items(raw, "themes")}
-        require(result["questions"])
         return result
     keys = ("definition easy precise importance"
             if kind == "concepts" else "purpose principle output caution contrast")
@@ -402,9 +401,11 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
         if digest in responses:
             return responses[digest]
         if responses:
-            previous = fingerprint([task_prefix + task.removeprefix(_PROSE), prompt])
-            if previous in responses:
-                return responses[previous]
+            old_task = _OLD_OVERVIEW if kind == "overview" else task.removeprefix(_PROSE)
+            for legacy in (_OLD_PROSE + old_task, old_task):
+                previous = fingerprint([task_prefix + legacy, prompt])
+                if previous in responses:
+                    return responses[previous]
         if responses and kind == "foundations":
             previous = fingerprint([task_prefix + _UNGROUPED_FOUNDATIONS, prompt])
             if previous in responses:
@@ -424,7 +425,7 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
             elif kind == "methods":
                 legacy_tasks[:0] = [task_prefix + task for task in (_GROUPED_METHODS, _UNGROUPED_METHODS)]
             elif kind == "overview":
-                legacy_tasks[:0] = [task_prefix + _LISTED_THEMES, current + _LISTED_THEMES]
+                legacy_tasks[:0] = [task_prefix + _LISTED_THEMES, current + _LISTED_THEMES, current + _OLD_OVERVIEW]
             for legacy in legacy_tasks:
                 previous = fingerprint([legacy, prompt])
                 if previous in responses:

@@ -77,7 +77,7 @@ API 비용은 모델과 입출력 토큰 수에 따라 달라집니다. Gemini�
 
 ## 웹 예시와 개인정보
 
-API 키 없이 가상 논문으로 만든 [사용설명서 예시](https://hellomymouse.com/samples/handbook-ko.docx)와 [가설 보고서 예시](https://hellomymouse.com/samples/hypotheses-ko.docx)를 받을 수 있습니다.
+[사용설명서 예시](https://hellomymouse.com/samples/handbook-ko.docx)는 최두섭 교수 연구실에서 발표한 논문 5편을 바탕으로 보상 학습과 습관 형성을 설명합니다. [가설 보고서 예시](https://hellomymouse.com/samples/hypotheses-ko.docx)는 가상 논문으로 만들었습니다. 두 파일 모두 API 키 없이 받을 수 있습니다.
 
 공용 PC에서는 복구 저장을 끄세요. 브라우저의 복구 기록은 최대 24시간 유지됩니다. 서버는 마지막 활동 후 6시간이 지난 세션과 24시간이 지난 분석 작업을 주기적으로 정리합니다. 연결된 작업이 남아 있으면 PDF가 더 오래 보관될 수 있습니다. 작업이 끝나면 **내 자료와 API 키 지우기**로 현재 도구의 서버 자료와 기기 기록을 지울 수 있습니다. 새 오류 신고에 따로 남긴 회신 연락처는 30일 후 정기적으로 삭제합니다. [개인정보 처리방침](https://hellomymouse.com/privacy)에서 예외와 삭제 범위를 확인하세요.
 
