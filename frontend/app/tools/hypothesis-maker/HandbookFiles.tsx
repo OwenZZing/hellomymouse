@@ -2,11 +2,11 @@ import { reasonCode, reasonText, type HandbookChapter, type HandbookFile, type J
 
 const titles = {
   ko: {
-    "00": "참고문헌",
+    "00": "참고 문헌",
     "01": "연구실의 연구 흐름과 프로젝트",
     "02": "배경지식과 용어",
     "03": "연구 방법과 분석 도구",
-    "04": "논문 읽기 길잡이",
+    "04": "논문 읽기 길라잡이",
   },
   en: {
     "00": "References",
@@ -117,9 +117,9 @@ export default function HandbookFiles(props: Props) {
       )}
       {ready && !updating && conceptsReady && (
         <p className="text-sm text-violet-200">
-          {ko ? "서론에서 연구실의 핵심 질문과 그 질문이 중요한 이유를 살펴보세요. 배경지식과 용어에서는 기초 개념이 전문 용어와 어떻게 연결되는지 설명합니다."
-            : "Start with the introduction to see what the lab studies and why it matters. The Concepts and Terms chapter connects familiar ideas to specialized terms."}
-          {referencesReady && (ko ? " 본문의 [1] 같은 번호는 맨 뒤 참고문헌과 연결됩니다."
+          {ko ? "서론에서는 연구실의 핵심 질문과 그 질문이 중요한 이유를 소개합니다. ‘배경지식과 용어’에서는 연구진이 각 개념을 어떻게 정의하거나 측정했는지 먼저 짚고, 그 의미를 예와 함께 풀이합니다."
+            : "The introduction explains what the lab studies and why it matters. The Concepts and Terms chapter shows how researchers define or measure each concept, then illustrates its meaning with examples."}
+          {referencesReady && (ko ? " 본문의 [1] 같은 번호는 맨 뒤 ‘참고 문헌’과 연결됩니다."
             : " Numbers such as [1] point to the references at the end.")}
         </p>
       )}
@@ -149,7 +149,7 @@ export default function HandbookFiles(props: Props) {
         </p>
       )}
       {chapters.length > 0 && (
-        <ol aria-label={ko ? "문서 구성" : "Chapters"} className="divide-y divide-zinc-700/60 text-sm">
+        <ol aria-label={ko ? "분석 항목별 상태" : "Analysis status by topic"} className="divide-y divide-zinc-700/60 text-sm">
           {chapters.map(chapter => (
             <li key={chapter.id} className="py-2">
               <div className="flex flex-wrap items-center justify-between gap-2">

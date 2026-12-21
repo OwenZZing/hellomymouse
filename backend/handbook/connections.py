@@ -114,17 +114,22 @@ def _statistic_step(entry):
     return None
 
 
+STATISTICS_TITLE = {False: "통계 결과와 해석", True: "Statistical Results and Interpretation"}
+
+
 def _topic_order(entries, groups, aliases, parents, dependencies, en):
-    stats = "Statistics and interpretation" if en else "통계와 결과 해석"
+    stats = STATISTICS_TITLE[en]
     topics = {}
     for title, members in groups.items():
+        if title in ("Statistics and interpretation", "통계와 결과 해석", *STATISTICS_TITLE.values()):
+            title = stats
         for name in members:
             ids = aliases.get(name.casefold(), ())
             if len(ids) == 1:
                 topics.setdefault(next(iter(ids)), title)
     steps = {v["id"]: _statistic_step(v) for v in entries}
     statistical = {key for key, step in steps.items() if step is not None or topics.get(key) == stats}
-    if len(statistical) >= 2:
+    if statistical:
         topics.update(dict.fromkeys(statistical, stats))
 
     inherited = defaultdict(set)
@@ -152,7 +157,7 @@ def _topic_order(entries, groups, aliases, parents, dependencies, en):
             continue
         label = next((label for label in ready if label != stats), ready[0])
         keys = blocks[label]
-        grouped = len(keys) > 1
+        grouped = len(keys) > 1 or label == stats
         if label == stats:
             keys.sort(key=lambda k: steps[k] if steps[k] is not None else len(_STATISTICS))
         while keys:
@@ -160,7 +165,7 @@ def _topic_order(entries, groups, aliases, parents, dependencies, en):
             keys.remove(key)
             entry = pending.pop(key)
             result.append(dict(entry, group=label) if grouped else entry)
-    return result
+    return sorted(result, key=lambda entry: entry.get("group") == stats)
 
 
 def reading_order(entries, *, groups=None, en=False):

@@ -82,23 +82,21 @@ def circuit_context(entries, en):
     if not set(regions.values()) & {"striatum", "dorsal", "medial", "lateral"}:
         return entries, set()
     basal = dict(ko="기저핵", en="basal ganglia",
-                 definition=("The basal ganglia are a group of connected structures deep in the brain. "
-                             "They help us select actions and adjust what we do as we learn from experience." if en else
-                             "기저핵은 뇌 깊숙한 곳에서 서로 신호를 주고받는 여러 부위를 묶어 부르는 이름입니다. "
-                             "경험을 바탕으로 어떤 행동을 할지 고르고 조절하는 데 관여합니다."),
-                 easy=("On the way to a new destination, a familiar corner can trigger the usual turn. "
-                       "Different parts of the basal ganglia work together when a person changes course."
-                       if en else "목적지가 바뀐 날에도 익숙한 모퉁이에 이르면 평소 가던 쪽으로 발길이 향하곤 합니다. "
-                       "이때 걸음을 멈추고 다른 길을 고르는 과정에 기저핵의 여러 부위가 함께 관여합니다."))
+                 definition=("The basal ganglia are a set of interconnected nuclei beneath the cerebral cortex "
+                             "that contribute to action selection and learning." if en else
+                             "기저핵은 대뇌피질 아래에 있는 여러 신경핵의 집합으로, 행동을 선택하고 학습하는 데 관여합니다."),
+                 easy=("A nucleus here means a cluster of nerve cell bodies. The activity of one nucleus can "
+                       "change as an animal learns an action even when another nucleus responds differently."
+                       if en else "여기서 신경핵은 신경세포의 세포체가 모여 있는 부위를 뜻합니다. 같은 행동을 할 때도 "
+                       "신경핵마다 활동 양상이 달라서 한 부위에서 관찰한 변화를 기저핵 전체의 변화로 해석하기는 어렵습니다."))
     striatum = dict(ko="선조체", en="striatum", parent=basal,
-                    definition=("The striatum is part of the basal ganglia. It helps us learn which outcomes follow "
-                                "our actions and use that experience to choose what to do next." if en else
-                                "선조체는 기저핵을 이루는 부위 중 하나입니다. 어떤 행동 뒤에 어떤 결과가 따르는지 배우고, "
-                                "다음에 같은 상황을 만났을 때 행동을 고르는 데 관여합니다."),
-                    easy=("If the same button on a vending machine keeps giving you the drink you like, "
-                          "you learn to press it again. The striatum contributes to that learning." if en else
-                          "자판기에서 어떤 버튼을 누르니 좋아하는 음료가 나왔다면 다음에도 그 버튼을 고르기 쉽습니다. "
-                          "이처럼 행동과 결과를 연결해서 배우는 과정에 선조체가 관여합니다."))
+                    definition=("The striatum is a major input region of the basal ganglia. It receives signals "
+                                "from the cerebral cortex and helps link actions to their outcomes." if en else
+                                "선조체는 대뇌피질의 신호를 받는 기저핵의 주요 입력 부위로, 행동과 결과의 관계를 학습하는 데 관여합니다."),
+                    easy=("Different parts of the striatum receive signals from different areas of the cortex. "
+                          "A change confined to one part can be hard to detect in an average across the whole region." if en else
+                          "선조체는 위치에 따라 신호를 받는 대뇌피질 영역이 다릅니다. 일부에서만 나타난 변화는 "
+                          "선조체 전체의 평균을 내면 잘 드러나지 않을 수 있습니다."))
     result = []
     for entry in entries:
         role = regions[entry["id"]]

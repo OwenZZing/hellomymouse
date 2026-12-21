@@ -1,7 +1,7 @@
 from collections import Counter
 
 from .analysis import clean
-from .connections import connections, overview as connection_overview
+from .connections import STATISTICS_TITLE, connections, overview as connection_overview
 from .software import METHOD_GROUPS, method_group
 from .word import link, run
 
@@ -32,12 +32,12 @@ def method_pages(doc, methods, pid, ready):
     p.paragraph_format.keep_with_next = True
     for i, (page, entries) in enumerate(sorted(pages.items())):
         if i:
-            run(p, "   /   ", size=10.5)
-        run(p, doc.t(f"{page}쪽  ", f"p. {page}  "), size=10.5)
+            run(p, "   /   ")
+        run(p, doc.t(f"{page}쪽  ", f"p. {page}  "))
         for j, (key, name) in enumerate(entries):
             if j:
-                run(p, ", ", size=10.5)
-            doc.reference(p, ("03", key), name, size=10.5)
+                run(p, ", ")
+            doc.reference(p, ("03", key), name)
 
 
 def references(doc, data, ready):
@@ -106,11 +106,14 @@ def lab(doc, data, ready):
         doc.paragraph(explanation)
     doc.section("timeline", t("논문에서 확인한 연구 흐름", "Research in the papers"), t("연구 흐름", "Timeline"))
     sequence = sorted(data["labs"], key=lambda p: p["year"] or "9999")
+    compact = len(sequence) <= 5 and sum(len(p["finding"]) for p in sequence) <= 1200
     for paper in sequence:
         pid = paper["id"]
         title = join([paper["year"], paper["topic"] or paper["question"]])
         doc.cite(doc.heading(pid, title), [pid])
-        doc.paragraph(paper["finding"])
+        finding = doc.paragraph(paper["finding"])
+        if compact and finding is not None:
+            finding.paragraph_format.keep_with_next = True
     doc.index([(t("주제별", "By theme"), [(v["id"], v["name"]) for v in projects]),
                (t("논문별", "By paper"), [(p["id"], doc.citations[p["id"]]) for p in sequence])])
 
@@ -137,34 +140,44 @@ def concepts(doc, data, ready):
     shown = {edge.sentence for edge in featured}
     topics = list(dict.fromkeys(v["group"] for v in entries if v.get("group")))
     anchors = {title: f"topic{i}" for i, title in enumerate(topics, 1)}
+    stats = STATISTICS_TITLE[doc.en]
+    if stats in anchors and any(v.get("group") != stats for v in entries):
+        anchors[stats] = "statistics"
     if len(anchors) > 1:
         doc.links([(key, title) for title, key in anchors.items()]).paragraph_format.keep_with_next = True
     current = None
     for v in entries:
         topic = v.get("group")
         if topic and topic != current:
-            doc.heading(anchors[topic], topic, 2)
+            if anchors[topic] == "statistics":
+                concept_index(doc, entries)
+            doc.heading(anchors[topic], topic, 1 if anchors[topic] == "statistics" else 2)
         current = topic
         name = names[v["id"]]
+        level = 3 if topic and anchors[topic] != "statistics" else 2
         if v.get("display"):
             full = v["en"]
             heading = v["abbr"] if full.casefold() == v["abbr"].casefold() else join([v["abbr"], full])
-            doc.heading(v["id"], heading, 3 if topic else 2)
+            doc.heading(v["id"], heading, level)
             doc.korean_gloss(v["ko"])
         else:
             heading = join([name, v["abbr"]])
-            doc.heading(v["id"], heading, 3 if topic else 2)
+            doc.heading(v["id"], heading, level)
             other = v["ko"] if doc.en else v["en"]
             if other and other.casefold() not in (v["definition"] + " " + heading).casefold():
                 doc.paragraph(other, compact=True).paragraph_format.keep_with_next = True
         seen.add(v["id"])
+        source = v.get("definition_source")
+        label = t("[배경지식]", "[Background]") if v.get("background") and not source else ""
+        definition = doc.paragraph(v.get("definition"), label, literal=True, sources=[source] if source else ())
+        if definition is not None and v.get("easy"):
+            definition.paragraph_format.keep_with_next = True
         if v.get("background"):
-            doc.paragraph(v["definition"], t("[배경지식]", "[Background]"), literal=True)
             doc.paragraph(v["easy"], literal=True)
             continue
-        used = set()
+        used = {v.get("definition")}
         paragraphs = []
-        for group in (("definition", "easy"), ("example", "precise"), ("confusion", "importance")):
+        for group in (("easy", "example"), ("precise",), ("confusion", "importance")):
             sentences = []
             for key in group:
                 text = v.get(key)
@@ -179,7 +192,7 @@ def concepts(doc, data, ready):
         related = [edge for edge in edges if v["id"] in edge.terms and seen.issuperset(edge.terms)
                    and edge.sentence not in shown and edge.sentence not in used]
         if paragraphs:
-            doc.paragraph(paragraphs[-1], sources=() if related else list(uses)[:3])
+            doc.paragraph(paragraphs[-1], sources=() if related or source else list(uses)[:3])
         for edge in related:
             doc.connection(edge, current=v["id"])
             shown.add(edge.sentence)
@@ -199,6 +212,15 @@ def concepts(doc, data, ready):
             for i, edge in enumerate(featured):
                 p = doc.connection(edge)
                 p.paragraph_format.keep_with_next = i + 1 < len(featured)
+    if "statistics" in doc.headings:
+        doc.links([("idx", t("용어·약어 찾아보기", "Term and abbreviation index")),
+                   (("02", "top"), t("배경지식과 용어", "Concepts and Terms"))])
+    else:
+        concept_index(doc, entries)
+
+
+def concept_index(doc, entries):
+    t = doc.t
     abbreviations = Counter(v["abbr"].casefold() for v in entries if v["abbr"])
 
     def aliases(keys):

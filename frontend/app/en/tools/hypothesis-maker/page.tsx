@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata = pageMetadata(
   "en", "/tools/hypothesis-maker", "Research Starter Kit",
-  "A Personalized Research Onboarding Guide for New Graduate Students. Create Your Lab Handbook from your lab’s papers. Get key concepts, methods and tools, a project overview, a paper reading guide and references in one Word document.",
+  "A Personalized Research Onboarding Guide for New Graduate Students. Your Lab Handbook explains how your lab’s papers define and measure key concepts. One Word document covers methods, interpretation, projects, a paper reading guide and references.",
 );
 
 export default function Page() {

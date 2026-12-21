@@ -146,6 +146,33 @@ Reuse a simple hypothetical example for related ideas where helpful and show how
 "groups":[{"title":"","members":["exact term","another term"]}]}""",
 }
 TASKS = {kind: _PROSE + body for kind, body in _TASK_BODIES.items()}
+_DEFINITIONS = """Write for graduate students who need accurate terminology for discussing the papers.
+Begin definition with the technical meaning in this study. State what the concept denotes and, when
+available, the criterion, measurement or assumption that distinguishes it. Do not universalize one study.
+Use a passage only if it supports the definition. Put its ID in paper_id and copy a short exact
+supporting phrase (12–160 characters) into evidence. No citations or quotes in prose. With no support,
+give the standard definition as background, leaving both source fields empty. No invented examples
+presented as data. In easy, unpack the definition using a concrete comparison and explain what the
+evidence means. Prefer the papers' variables to everyday analogies. Use natural writing in the requested
+language. In Korean use idiomatic academic prose with a clear subject and verb, avoiding literal translations.
+"""
+_RESEARCH_CONCEPTS = _PROSE + _DEFINITIONS + """For each ID choose evidence from its uses only.
+In precise explain the actual observation or reasoning. In importance distinguish a justified inference
+from a tempting misreading. Write 5–7 concise sentences total per concept. No tasks, quizzes or labels.
+Rate specialization from 1 (everyday) to 5 (narrow technical term). If needed, supply one parent concept
+and optionally its parent with the same shape, up to two levels. Define the whole before its parts.
+{"items":[{"id":"","specialization":3,"definition":"","paper_id":"","evidence":"","easy":"","precise":"",
+"importance":"","parent":{"ko":"","en":"","definition":"","paper_id":"","evidence":"","easy":""}}]}"""
+TASKS["concepts"] = _RESEARCH_CONCEPTS + """
+For Korean prose, use the supplied abbreviations as written. The headings already give both full names."""
+TASKS["foundations"] = _PROSE + _DEFINITIONS + """Add up to 10 missing prerequisite concepts only.
+Do not repeat listed terms or tools. Write 2–4 sentences per item and rank specialization from 1 to 3.
+For empirical papers explain relevant measurements and their uncertainty. For theoretical papers focus
+on definitions and assumptions. Group supplied and new terms by topic, not difficulty. Use exact names
+once only, with two or more terms per group. Keep statistical concepts under "통계 결과와 해석" or
+"Statistical Results and Interpretation" only if relevant.
+{"items":[{"ko":"","en":"","definition":"","paper_id":"","evidence":"","easy":"","specialization":2}],
+"groups":[{"title":"","members":["exact term","another term"]}]}"""
 _OLD_PROSE = _PROSE.replace("research questions", "research and\nadvisor questions")
 _OLD_OVERVIEW = _THEMES + """Suggest two specific questions for a first meeting with the advisor.
 {"intro":"","significance":"","approach":"","source_ids":[],"themes":[{"id":"J01","explanation":""}],"questions":["",""]}"""
@@ -286,24 +313,69 @@ def catalogue(labs, detected, assigned):
     return projects, list(concepts.values()), list(methods.values())
 
 
-def _background(candidate, depth=2):
+def _term_excerpt(source, term):
+    if not term:
+        return ""
+    name = re.compile(r"(?<![A-Za-z0-9])" + re.escape(term) + r"(?![A-Za-z0-9])", re.I)
+    best, excerpt = -1, ""
+    for _, section, text in source["evidence"]:
+        if section.startswith(("references", "acknowledg", "참고")):
+            continue
+        for match in name.finditer(text):
+            fragment = text[max(0, match.start()-80):match.end()+180].strip()
+            score = int(section.startswith(("method", "result", "방법", "결과")))
+            if re.search(r"defin(?:ed|ition)|refers? to|measured as|quantified|정의|측정|지표", fragment, re.I):
+                score += 2
+            if score > best:
+                best, excerpt = score, fragment
+    return excerpt
+
+
+def _passages(kind, payload, labs, sources):
+    passages = {}
+    if kind == "foundations":
+        for paper in labs[:6]:
+            quotes = [q["quote"][:240] for q in paper.get("quotes", [])[:1]]
+            if quotes:
+                passages[paper["id"]] = quotes
+    elif kind == "concepts":
+        for entry in payload["items"].values():
+            for pid in list(entry["uses"])[:2]:
+                excerpt = _term_excerpt(sources[pid], entry["source"])
+                if excerpt and excerpt not in passages.setdefault(pid, []):
+                    passages[pid].append(excerpt)
+    return passages
+
+
+def _definition_source(item, sources):
+    pid = clean(item.get("paper_id"))
+    evidence = clean(item.get("evidence"), 400)
+    if 12 <= len(evidence) <= 160 and pid in sources:
+        if any(evidence in " ".join(text.split()) for _, section, text in sources[pid]["evidence"]
+               if not section.startswith(("references", "acknowledg", "참고"))):
+            return {"definition_source": pid}
+    return {}
+
+
+def _background(candidate, depth=2, sources=None):
     if not isinstance(candidate, dict) or depth == 0:
         return None
     parent = fields(candidate, "ko en definition easy")
     if (not all(parent.values()) or max(len(parent["ko"]), len(parent["en"])) > 100
             or re.search(r"(?i)(?<!\w)P\d{2,}|\[\s*\d|\b(?:https?://|www\.)", " ".join(parent.values()))):
         return None
-    broader = _background(candidate.get("parent"), depth - 1)
+    parent.update(_definition_source(candidate, sources or {}))
+    broader = _background(candidate.get("parent"), depth - 1, sources)
     if broader:
         parent["parent"] = broader
     return parent
 
 
-def _foundation_items(raw):
+def _foundation_items(raw, sources=None):
     require(isinstance(raw.get("items"), list))
     result = []
     for item in items(raw, "items")[:10]:
-        entry = _background(item, depth=1)
+        entry = _background(item, depth=1, sources=sources)
         if entry:
             rank = item.get("specialization")
             entry["specialization"] = rank if type(rank) is int and 1 <= rank <= 3 else 2
@@ -341,7 +413,7 @@ def foundations(candidates, concepts):
     return result
 
 
-def validate(kind, raw, batch):
+def validate(kind, raw, batch, sources=None):
     if kind == "overview":
         result = fields(raw, "intro significance approach")
         ids = raw.get("source_ids")
@@ -363,7 +435,9 @@ def validate(kind, raw, batch):
             rank = item.get("specialization")
             if type(rank) is int and 1 <= rank <= 5:
                 row["specialization"] = rank
-            parent = _background(item.get("parent"))
+            available = {pid: sources[pid] for pid in batch[clean(item["id"])].get("uses", {}) if sources and pid in sources}
+            row.update(_definition_source(item, available))
+            parent = _background(item.get("parent"), sources=available)
             if parent:
                 row["parent"] = parent
     if kind == "methods":
@@ -394,14 +468,23 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
         nonlocal stopped
         prefix = f"HB:{kind}\n{system}\n"
         task_prefix = prefix + CITATION_GUIDANCE + "\n"
-        task = _PROSE + _BILINGUAL_CONCEPTS if en and kind == "concepts" else TASKS[kind]
+        task = _RESEARCH_CONCEPTS if en and kind == "concepts" else TASKS[kind]
         instruction = task_prefix + task
-        prompt = json.dumps({"student": profile, **payload}, ensure_ascii=False, separators=(",", ":"))
-        digest = fingerprint([instruction, prompt])
+        request = {"student": profile, **payload}
+        prompt = json.dumps(request, ensure_ascii=False, separators=(",", ":"))
+        model_prompt = prompt
+        if kind in ("concepts", "foundations"):
+            request["passages"] = _passages(kind, payload, labs, sources)
+            model_prompt = json.dumps(request, ensure_ascii=False, separators=(",", ":"))
+        digest = fingerprint([instruction, model_prompt])
         if digest in responses:
             return responses[digest]
         if responses:
-            old_task = _OLD_OVERVIEW if kind == "overview" else task.removeprefix(_PROSE)
+            body = _BILINGUAL_CONCEPTS if en and kind == "concepts" else _TASK_BODIES[kind]
+            previous = fingerprint([task_prefix + _PROSE + body, prompt])
+            if previous in responses:
+                return responses[previous]
+            old_task = _OLD_OVERVIEW if kind == "overview" else body
             for legacy in (_OLD_PROSE + old_task, old_task):
                 previous = fingerprint([task_prefix + legacy, prompt])
                 if previous in responses:
@@ -433,7 +516,7 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
         if stopped or client is None:
             raise RuntimeError(stopped or "provider_error")
         try:
-            raw = client.call(prompt, instruction, max_tokens=4096 if kind in ("paper", "concepts", "methods") else 3072)
+            raw = client.call(model_prompt, instruction, max_tokens=4096 if kind in ("paper", "concepts", "methods") else 3072)
             raw = re.sub(r"^```(?:json)?\s*|```$", "", raw.strip(), flags=re.I)
             obj = json.loads(raw)
             require(isinstance(obj, dict))
@@ -498,13 +581,14 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
                 review=options.get("review") or {}, papers=papers, labs=labs, reading=valid, focus=focus,
                 projects=projects, concepts=concepts, methods=methods, overview={})
     summaries = {p["id"]: {k: p[k][:240] for k in ("topic", "question", "finding", "subject")} for p in labs}
+    lab_sources = {p["id"]: sources[p["id"]] for p in labs}
 
     def section(number, kind, payload, batch):
         digest = fingerprint([kind, payload])
         split_batches = cache.setdefault("split_batches", [])
         if digest not in split_batches:
             try:
-                return ask(kind, payload, lambda raw: validate(kind, raw, batch))
+                return ask(kind, payload, lambda raw: validate(kind, raw, batch, lab_sources))
             except RuntimeError as exc:
                 if (kind not in ("concepts", "methods") or len(batch) <= 1
                         or str(exc) not in ("json_parse_failure", "context_length")):
@@ -548,7 +632,7 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
             "methods": [m["name"][:90] for m in methods[:24]],
         }
         try:
-            supplement = ask("foundations", context, _foundation_items)
+            supplement = ask("foundations", context, lambda raw: _foundation_items(raw, lab_sources))
             extra = foundations(supplement["items"], concepts)
             groups = supplement["groups"]
         except RuntimeError as exc:

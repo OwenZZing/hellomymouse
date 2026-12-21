@@ -15,8 +15,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import handbook
 from handbook import analysis
 from handbook.analysis import catalogue, parse_paper
+from handbook.connections import STATISTICS_TITLE
 from handbook.word import TITLES
 from handbook_samples import Reader, example, sample_pdf
+
+
+def previous_prompt(prompt):
+    data = json.loads(prompt)
+    data.pop("passages", None)
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
 
 
 class HandbookTests(unittest.TestCase):
@@ -41,6 +48,13 @@ class HandbookTests(unittest.TestCase):
         self.assertEqual(file["filename"], "Your Lab Handbook.docx" if en else "우리 연구실 사용설명서.docx")
         doc = Document(self.root / file["filename"])
         self.assertEqual(len(doc.sections), 1)
+        section = doc.sections[0]
+        self.assertAlmostEqual(section.page_width.mm, 210, places=1)
+        self.assertAlmostEqual(section.page_height.mm, 297, places=1)
+        for margin in (section.top_margin, section.bottom_margin, section.left_margin, section.right_margin):
+            self.assertEqual(margin.inches, 1)
+        self.assertEqual(doc.styles["Normal"].font.size.pt, 11)
+        self.assertEqual(doc.styles["Normal"].paragraph_format.line_spacing, 1.0)
         self.assertIn("Research Starter Kit", doc.sections[0].header.paragraphs[0].text)
         with ZipFile(self.root / file["filename"]) as z:
             root = etree.fromstring(z.read("word/document.xml"))
@@ -61,8 +75,13 @@ class HandbookTests(unittest.TestCase):
         self.assertEqual(links.count("introduction"), 1)
         toc = doc.paragraphs[1]._p.xpath("w:hyperlink/@w:anchor")
         self.assertEqual([a for a in toc if a.endswith("_top")], [f"ch{key}_top" for key in expected])
-        self.assertEqual([p.text for p in doc.paragraphs if p.style.name == "Heading 1"],
-                         ["Introduction" if en else "서론"] + [TITLES[en][int(n)] for n in expected])
+        headings = [p for p in doc.paragraphs if p.style.name == "Heading 1"]
+        titles = ["Introduction" if en else "서론"] + [TITLES[en][int(n)] for n in expected]
+        if "ch02_statistics" in names:
+            titles.insert(2, STATISTICS_TITLE[en])
+            self.assertIn("ch02_statistics", toc)
+        self.assertEqual([p.text for p in headings], titles)
+        self.assertTrue(all(p.paragraph_format.page_break_before for p in headings[1:]))
         self.assertNotIn(" · 00", " ".join(self.messages))
         self.assertIn(references, " ".join(self.messages))
         for n in expected:
@@ -331,13 +350,60 @@ class HandbookTests(unittest.TestCase):
         self.assertFalse(restored["needs_api"])
         self.assertEqual([stage for stage, *_ in self.reader.calls], ["HB:foundations"])
 
+    def test_definition_cites_a_verified_lab_passage_before_the_interpretation(self):
+        args = example(self.root / "definition", 1)
+        original = self.reader.call
+        claim = "연구진은 타일의 대표 길이로 측정값의 중앙값을 사용했습니다."
+        finding = "The median measured length was 81 pixels"
+        previous = {}
+
+        def answer(prompt, system, max_tokens):
+            raw = json.loads(original(prompt, system, max_tokens))
+            kind = system.splitlines()[0].split(":")[1]
+            if kind in ("concepts", "foundations"):
+                self.assertIn("technical meaning", system)
+                passages = json.loads(prompt)["passages"]
+                self.assertEqual(set(passages), {"P01"})
+                self.assertIn(finding, " ".join(passages["P01"]))
+                old = system.replace(analysis.TASKS[kind], analysis._PROSE + analysis._TASK_BODIES[kind])
+                previous[analysis.fingerprint([system, prompt])] = analysis.fingerprint([old, previous_prompt(prompt)])
+            if kind == "concepts":
+                raw["items"][0].update(definition=claim, paper_id="P01", evidence=finding)
+            elif kind == "foundations":
+                raw["items"] = [dict(ko="길이", en="Length", definition="타일의 한 변을 잰 값입니다.",
+                                     easy="자료에서 단위는 픽셀입니다.", paper_id="P01", evidence=finding)]
+            return json.dumps(raw)
+
+        with patch.object(self.reader, "call", answer):
+            body = self.verify(self.run_job(*args))["02"]
+        self.assertIn("타일의 한 변을 잰 값입니다.\xa0[1]", body)
+        self.assertIn(claim + "\xa0[1]\n다섯 명이", body)
+        self.assertNotIn(finding, body)
+        self.assertEqual(len(self.reader.calls), 6)
+        cache = self.cache["responses"]
+        for key, old in previous.items():
+            cache[old] = cache.pop(key)
+        with patch("handbook.analysis._read_pages", side_effect=AssertionError):
+            self.assertEqual(self.verify(self.run_job(*args, local=True))["02"], body)
+
+    def test_definition_evidence_excludes_unrelated_papers_and_reference_lists(self):
+        fragment = "The median was defined as the middle value."
+        source = {"evidence": [(1, "preamble", "Median length in images"), (2, "methods", fragment),
+                               (3, "references", "Median in other papers")]}
+        self.assertEqual(analysis._term_excerpt(source, "median"), fragment)
+        batch = {"C01": {"uses": {"P01": {}}}}
+        for pid, quote in [("P02", fragment), ("P01", "Median in other papers"), ("P01", "A fictitious phrase.")]:
+            raw = dict(items=[dict(id="C01", definition="D", easy="E", precise="P", paper_id=pid, evidence=quote)])
+            result = analysis.validate("concepts", raw, batch, {"P01": source, "P02": source})
+            self.assertNotIn("definition_source", result["C01"])
+
     def test_topic_headings_and_cached_fallback_in_both_languages(self):
         for en in (False, True):
             with self.subTest(en=en):
                 self.reader, self.cache = Reader(), {}
                 args = example(self.root / str(en), 1, en)
                 call = self.reader.call
-                stats = "Statistics and interpretation" if en else "통계와 결과 해석"
+                stats = "Statistical Results and Interpretation" if en else "통계 결과와 해석"
                 subject = "Paths and edges" if en else "영상의 구조"
                 keys = {}
 
@@ -347,7 +413,7 @@ class HandbookTests(unittest.TestCase):
                         return json.dumps(value)
                     keys["current"] = analysis.fingerprint([system, prompt])
                     previous = system.replace(analysis.TASKS["foundations"], analysis._UNGROUPED_FOUNDATIONS)
-                    keys["previous"] = analysis.fingerprint([previous, prompt])
+                    keys["previous"] = analysis.fingerprint([previous, previous_prompt(prompt)])
                     pairs = [("집단 평균과 개인차", "Group mean and individual differences"),
                              ("변", "Edge") if en else ("픽셀", "Pixel"),
                              ("오차막대", "Error bar"),
@@ -368,9 +434,10 @@ class HandbookTests(unittest.TestCase):
                 self.assertNotRegex(body, "Duplicate|Unknown|Invalid")
                 doc = Document(self.root / manifest["files"][0]["filename"])
                 headings = [(p.style.name, p.text) for p in doc.paragraphs if p.style.name.startswith("Heading")]
-                self.assertLess(headings.index(("Heading 2", subject)), headings.index(("Heading 2", stats)))
-                self.assertIn(("Heading 3", "Error bar" if en else "오차막대"), headings)
-                self.assertEqual(len(doc.element.xpath('//w:hyperlink[starts-with(@w:anchor,"ch02_topic")]')), 2)
+                self.assertLess(headings.index(("Heading 2", subject)), headings.index(("Heading 1", stats)))
+                self.assertIn(("Heading 2", "Error bar" if en else "오차막대"), headings)
+                self.assertEqual(len(doc.element.xpath('//w:hyperlink[starts-with(@w:anchor,"ch02_topic")]')), 1)
+                self.assertEqual(len(doc.element.xpath('//w:hyperlink[@w:anchor="ch02_statistics"]')), 2)
                 self.assertEqual(sum(k == "HB:foundations" for k, *_ in self.reader.calls), 1)
                 self.assertEqual(self.verify(self.run_job(*args, local=True), en)["02"], body)
                 cache = self.cache["responses"]
@@ -390,7 +457,7 @@ class HandbookTests(unittest.TestCase):
                    dict(id="F", en="p-value")]
         rows = reading_order(records, groups={"Cells": ["Spike", "Signal", "SEM"]}, en=True)
         self.assertEqual([v["id"] for v in rows if v.get("group") == "Cells"], ["D", "B01", "E"])
-        self.assertEqual([v["id"] for v in rows if v.get("group") == "Statistics and interpretation"],
+        self.assertEqual([v["id"] for v in rows if v.get("group") == "Statistical Results and Interpretation"],
                          ["A", "C", "F"])
         self.assertEqual(len(rows), 7)
         self.assertNotIn("group", next(v for v in rows if v["id"] == "B"))
@@ -700,7 +767,7 @@ class HandbookTests(unittest.TestCase):
                 keys["new"] = analysis.fingerprint([system, prompt])
                 for name, task in (("old", analysis._PLAIN_CONCEPTS), ("ranked", analysis._RANKED_CONCEPTS),
                                    ("parent", analysis._PARENT_CONCEPTS), ("bilingual", analysis._BILINGUAL_CONCEPTS)):
-                    keys[name] = analysis.fingerprint([system.replace(analysis.TASKS["concepts"], task), prompt])
+                    keys[name] = analysis.fingerprint([system.replace(analysis.TASKS["concepts"], task), previous_prompt(prompt)])
             return call(prompt, system, max_tokens)
 
         with patch.object(self.reader, "call", capture):
@@ -752,7 +819,8 @@ class HandbookTests(unittest.TestCase):
                 target = self.root / manifest["files"][0]["filename"]
                 doc = Document(target)
                 self.assertEqual(len(doc.inline_shapes), 1)
-                headings = [p.text.split("\xa0[")[0] for p in doc.paragraphs if p.style.name == "Heading 2"]
+                headings = [p.text.split("\xa0[")[0] for p in doc.paragraphs
+                            if p._p.xpath("w:bookmarkStart[starts-with(@w:name,'ch02_C')]")]
                 self.assertEqual(headings[:2], ["Tree", "Cycle"] if en else ["픽셀", "중앙값"])
                 picture = next(i for i, p in enumerate(doc.paragraphs) if p._p.xpath(".//w:drawing"))
                 self.assertGreater(picture, next(i for i, p in enumerate(doc.paragraphs) if p.text == headings[1]))
@@ -808,7 +876,7 @@ class HandbookTests(unittest.TestCase):
                 prefix = system.split(analysis.CITATION_GUIDANCE, 1)[0]
                 old = (prefix + analysis.READING_GUIDANCE + "\n" + analysis.CITATION_GUIDANCE
                        + "\n" + analysis._PREVIOUS_TASKS["concepts"])
-                keys["old"] = analysis.fingerprint([old, prompt])
+                keys["old"] = analysis.fingerprint([old, previous_prompt(prompt)])
                 keys["new"] = analysis.fingerprint([system, prompt])
             return json.dumps(value)
 
@@ -857,10 +925,11 @@ class HandbookTests(unittest.TestCase):
                     self.assertNotIn("advisor questions", system)
                     self.assertNotIn("first meeting", system)
                     self.assertNotIn('"questions"', system)
-                    old = system.replace(analysis._PROSE, analysis._OLD_PROSE, 1)
-                    if system.startswith("HB:overview"):
-                        old = old.replace(analysis._TASK_BODIES["overview"], analysis._OLD_OVERVIEW)
-                    keys[analysis.fingerprint([system, prompt])] = analysis.fingerprint([old, prompt])
+                    kind = system.splitlines()[0].split(":")[1]
+                    body = analysis._BILINGUAL_CONCEPTS if en and kind == "concepts" else analysis._TASK_BODIES[kind]
+                    old = system.split(analysis._PROSE, 1)[0] + analysis._OLD_PROSE + (
+                        analysis._OLD_OVERVIEW if kind == "overview" else body)
+                    keys[analysis.fingerprint([system, prompt])] = analysis.fingerprint([old, previous_prompt(prompt)])
                     raw = json.loads(call(prompt, system, max_tokens))
                     kind = system.splitlines()[0]
                     if kind == "HB:overview":
@@ -906,13 +975,13 @@ class HandbookTests(unittest.TestCase):
                 return call(prompt, system, max_tokens)
             prefix = system.split(analysis.CITATION_GUIDANCE, 1)[0]
             previous = prefix + analysis._PREVIOUS_TASKS.get(kind, analysis.TASKS[kind])
-            previous_keys[analysis.fingerprint([system, prompt])] = analysis.fingerprint([previous, prompt])
+            previous_keys[analysis.fingerprint([system, prompt])] = analysis.fingerprint([previous, previous_prompt(prompt)])
             task = analysis._PREVIOUS_TASKS.get(kind, analysis.TASKS[kind])
             if kind == "paper":
                 self.assertNotIn("tier", system)
                 task = analysis._TIERED_PAPER
             recent = prefix + analysis.READING_GUIDANCE + "\n" + task
-            recent_keys[analysis.fingerprint([system, prompt])] = analysis.fingerprint([recent, prompt])
+            recent_keys[analysis.fingerprint([system, prompt])] = analysis.fingerprint([recent, previous_prompt(prompt)])
             return call(prompt, system, max_tokens)
 
         with patch.object(self.reader, "call", collect):
@@ -1058,7 +1127,7 @@ class HandbookTests(unittest.TestCase):
         self.reader.calls.clear()
         body = self.verify(self.run_job(*args, local=True))
         self.assertNotIn("출처 목록", body["04"])
-        self.assertIn("참고문헌", body["00"])
+        self.assertIn("참고 문헌", body["00"])
         self.assertEqual(self.reader.calls, [])
 
     def test_partial_chapter_and_atomic_recovery_are_local(self):

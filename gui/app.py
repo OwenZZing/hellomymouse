@@ -517,8 +517,8 @@ class HypothesisMakerApp:
         self._open_btn = self._retry_btn = None
         self._chapter_labels = {}
         if not self._manifest:
-            self._note(frame, tr('여기에서 사용설명서를 열고 장별 진행 상황을 확인할 수 있습니다.',
-                                 'Open your handbook here and check the status of each chapter.'))
+            self._note(frame, tr('여기에서 사용설명서를 열고 분석 항목별 진행 상황을 확인할 수 있습니다.',
+                                 'Open your handbook here and check the analysis status by topic.'))
             if self._job and not self._running:
                 self._retry_button()
             return
@@ -529,10 +529,10 @@ class HypothesisMakerApp:
         ready = {item['id'] for item in chapters if item['status'] == 'ready'}
         available = document['status'] == 'ready'
         if available and '02' in ready:
-            guide = tr('서론에서 연구실의 핵심 질문과 그 질문이 중요한 이유를 살펴보세요. 배경지식과 용어에서는 기초 개념이 전문 용어와 어떻게 연결되는지 설명합니다.',
-                       'Start with the introduction to see what the lab studies and why it matters. The Concepts and Terms chapter connects familiar ideas to specialized terms.')
+            guide = tr('서론에서는 연구실의 핵심 질문과 그 질문이 중요한 이유를 소개합니다. ‘배경지식과 용어’에서는 연구진이 각 개념을 어떻게 정의하거나 측정했는지 먼저 짚고, 그 의미를 예와 함께 풀이합니다.',
+                       'The introduction explains what the lab studies and why it matters. The Concepts and Terms chapter shows how researchers define or measure each concept, then illustrates its meaning with examples.')
             if '00' in ready:
-                guide += tr(' 본문의 [1] 같은 번호는 맨 뒤 참고문헌과 연결됩니다.',
+                guide += tr(' 본문의 [1] 같은 번호는 맨 뒤 ‘참고 문헌’과 연결됩니다.',
                             ' Numbers such as [1] point to the references at the end.')
             self._note(frame, guide, '#285d71')
         row = ttk.Frame(frame)

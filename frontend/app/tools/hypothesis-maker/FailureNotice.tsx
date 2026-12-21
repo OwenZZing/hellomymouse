@@ -35,7 +35,7 @@ const stages: Labels = {
   concepts: ["배경지식과 용어", "Concepts and Terms"],
   foundations: ["배경지식과 용어", "Concepts and Terms"],
   methods: ["연구 방법과 분석 도구", "Methods and Tools"],
-  reading: ["논문 읽기 길잡이", "Paper Reading Guide"],
+  reading: ["논문 읽기 길라잡이", "Paper Reading Guide"],
   practice: ["논문 읽기 연습", "Reading practice"],
   report: ["Word 문서 제작", "Word document generation"],
   zip: ["ZIP 만들기", "Creating the ZIP"],

@@ -8,11 +8,13 @@ and too big to tackle alone.
 
 ## Your Lab Handbook
 
-Knowing what your lab is trying to find out helps you spot the findings that matter to your project. `Your Lab Handbook.docx` opens with an Introduction that explains the lab’s main question, why it matters and how the researchers approached it.
+`Your Lab Handbook.docx` connects the concepts in your lab’s papers to the questions the researchers asked, what they measured and how they interpreted the results. Each chapter starts on a new page.
 
 | Chapter | Contents |
 |---|---|
-| Concepts and Terms | Related concepts appear together, starting with the prerequisites. Means, error bars and statistical significance belong to “Statistics and interpretation.” |
+| Introduction | The lab’s main question, why it matters and how the researchers approached it. |
+| Concepts and Terms | Each entry starts with how the papers define or measure a concept, then explains its meaning with examples. The handbook labels general background separately when the papers provide no direct evidence. |
+| Statistical Results and Interpretation | This chapter appears only when the papers involve statistical concepts. It explains what means, error bars and statistical significance can tell us about the results. |
 | Methods and Tools | Each entry explains how a technique, test or program works and what the results mean. Citations beside the paper count link to the original PDF page and any reported version. |
 | Lab Research and Projects | This chapter explains the questions the lab has explored and how your project connects to that work. |
 | Paper Reading Guide | Each research question has a numbered link to the corresponding reference. |
@@ -22,7 +24,9 @@ The handbook introduces up to two levels of background concepts, starting with t
 
 In Korean handbooks, headings pair abbreviations from the papers with their full English names. The Korean translation appears once in smaller type underneath. When an abbreviation has multiple meanings, the full English names distinguish them.
 
-Choose a heading in Word’s Navigation pane to jump to a section. Each citation, such as `[1]`, points to the matching entry in the reference list at the end. Page counts vary with the number of topics and papers, available fonts and print settings.
+Word’s Navigation pane lists chapter and section headings. Each citation, such as `[1]`, links to the matching entry in the reference list at the end.
+
+The document uses A4 pages with 2.54 cm (1 inch) margins on all sides and single-spaced, 11-point body text. Page counts vary with the number of topics and papers, available fonts and print settings.
 
 ## Getting started
 
@@ -30,7 +34,7 @@ Choose a heading in Word’s Navigation pane to jump to a section. Each citation
 2. Choose your language, API provider and model. Enter your own key. Select **?** beside the model to estimate the cost of one report for 1, 5 or 10 lab papers. Once you select files, the estimate uses the counts of lab and external papers.
 3. Choose at least one lab PDF with readable text. Put external recommendations in the separate reference group. Web uploads allow up to 20 files per group, 50 MB per file and 500 MB in total. The desktop app searches subfolders and treats papers in both selections as external.
 4. On the web, select **Identify Projects** and choose your document language. On desktop, you can use **Find projects** and **Choose from list**. Select a topic or type an assigned project to see it first, alongside the broader research.
-5. Beginners start with plain explanations and prerequisites. Students with some background start with papers and data. Experienced readers start with comparisons to familiar methods. You may leave lab name, major, experience, known skills, goal, project and supervisor’s instructions blank. The lab name appears only if you provide it.
+5. Explanations emphasize prerequisites and examples for beginners, interpreting papers and data for students with some background, and comparisons to familiar methods for experienced readers. You may leave lab name, major, experience, known skills, goal, project and supervisor’s instructions blank. The lab name appears only if you provide it.
 6. On the web, check the cost notice and select **Create my handbook**. On desktop, choose a destination folder and select **Create Your Lab Handbook**. A review entered in the desktop app appears only in your handbook.
 
 ## Saving and retrying
