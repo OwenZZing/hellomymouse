@@ -224,6 +224,14 @@ def render_report(data, path) -> None:
                                "The excerpts do not establish a difference from prior work."),
                 "impact": t("제안한 차이가 어느 정도의 영향을 줄지 판단할 근거가 부족합니다.",
                             "There is insufficient evidence for the proposed impact."),
+                "magnitude": t("예상한 효과의 크기를 뒷받침할 근거가 부족합니다.",
+                               "The evidence does not support the predicted effect size."),
+                "indicator": t("제안한 지표로 이 예측을 판단할 수 있는지 확인하기 어렵습니다.",
+                               "It is unclear whether the proposed measure captures the prediction."),
+                "alternative": t("다른 결과가 나왔을 때 무엇을 의미하는지 설명이 부족합니다.",
+                                 "The interpretation of a different outcome remains unclear."),
+                "scope": t("예상한 연구 효과가 제시한 근거의 범위를 넘어섭니다.",
+                           "The proposed impact goes beyond what the evidence supports."),
             }
             run(p, t("평가 보류   ", "Rating pending   "), True, BLUE, 10.5)
             run(p, reasons[h["review"]], size=10.5)

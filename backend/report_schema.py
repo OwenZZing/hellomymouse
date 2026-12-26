@@ -1,5 +1,9 @@
+def strings(fields):
+    return {key: {"type": "string"} for key in fields.split()}
+
+
 def record(fields="", *, optional=(), **nested):
-    properties = {key: {"type": "string"} for key in fields.split()}
+    properties = strings(fields)
     properties.update(nested)
     return {"type": "object", "properties": properties,
             "required": [key for key in properties if key not in optional]}
@@ -39,11 +43,12 @@ REPORT_SCHEMAS = {
     "HM:paper": record("title field paper_type summary limitation_for_hypo",
                        key_results=_strings, limitations=_strings, quotes=_quotes),
     "HM:hypotheses": record("field lab_overview", hypotheses=array(record(
-        "id name prior_evidence prior_phrase statement rationale novelty uncertainty "
-        "impact_desc feasibility period estimated_cost baseline fallback_plan",
-        source_ids=_strings,
+        "id", source_ids=_strings,
+        **strings("prior_evidence prior_phrase rationale novelty name baseline indicator statement "
+                  "interpretation alternative_explanation uncertainty"),
         overlap={"type": "string", "enum": ["extension", "reported", "uncertain"]},
+        impact_desc={"type": "string"},
         impact_stars={"type": "string", "enum": ["★" * i + "☆" * (5-i) for i in range(1, 6)]},
-        evaluation_metrics=array(record("metric target measurement_method")),
+        **strings("feasibility period estimated_cost"),
     ))),
 }

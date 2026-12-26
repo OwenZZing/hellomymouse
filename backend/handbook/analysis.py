@@ -196,6 +196,32 @@ For beginners supply 4–6 such ideas if supported, including missing broad cate
 For papers using statistical tests include relevant interpretation of variability, uncertainty and significance.
 Keep each item compact: one definition and one short example, at most 60 words total. Omit optional
 groups if space is short. Finish the items array first."""
+_BEFORE_CASES = dict(TASKS)
+_VOICE = """
+Use a consistent natural voice. In Korean use 합니다/입니다 and short questions ending in 까요?
+Explain the distinction directly. Avoid grand claims, decorative analogies and generic statements about importance.
+"""
+TASKS["overview"] += _VOICE + """Open with one everyday scene connected to the papers: a person, an
+action and a surprising detail. What two causes could account for that same observation? For abstract
+topics use a tiny concrete puzzle instead. Treat the opening as an illustration, never a reported event.
+In significance explain which distinction matters and what we would misunderstand by ignoring it.
+In approach name the actual comparison or argument that helps separate the possibilities and its limit.
+Carry the same question through all three paragraphs. Do not start with a general statement about life or science."""
+_CONCEPT_CASE = _VOICE + """Build one example across the fields. After the technical definition,
+show what would change in a familiar case if just one relevant feature differed. In precise connect
+this to one paper's observed variable, comparison or assumption. In importance explain how the same
+observation could be misread and why. Use only the item's own uses and passages. Study questions are
+context, never evidence. Avoid restating the definition or adding generic parent terms."""
+TASKS["concepts"] += _CONCEPT_CASE
+TASKS["methods"] += _VOICE + """In purpose ask a single short question about what can be distinguished.
+In principle name the specific quantity or argument from one use. In output show how its value or
+conclusion would change the interpretation. In caution explain what else could produce that reading.
+For statistics distinguish the tested comparison from a stronger claim the test cannot establish.
+For theory name the assumption the argument depends on. Study questions give context only: do not
+attribute a result or a use to a tool unless supported by that item's evidence."""
+TASKS["foundations"] += _VOICE + """Illustrate a prerequisite with a concrete distinction needed to
+read the supplied passages. For statistics use the quantities the paper actually reports. Explain why
+two different interpretations might fit a single observation. Never invent numerical results."""
 _LOCALIZE = """
 Some paper summaries are in the wrong language. Also return a localized array for these IDs only: %s.
 Each entry has id, topic (short phrase), question (one neutral question), and finding (one short sentence).
@@ -557,27 +583,38 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
         nonlocal stopped
         prefix = f"HB:{kind}\n{system}\n"
         task_prefix = prefix + CITATION_GUIDANCE + "\n"
-        task = _RESEARCH_CONCEPTS if en and kind == "concepts" else TASKS[kind]
+        localization = ""
         if kind == "overview":
             repairs = [pid for pid, summary in payload["papers"].items()
                        if any(not matches_language(summary[k], en) for k in ("question", "finding"))]
             repairs = repairs[:max(0, min(6, 10 - len(payload["themes"])))]
             if repairs:
-                task += _LOCALIZE % (", ".join(repairs), language)
-        instruction = task_prefix + task
+                localization = _LOCALIZE % (", ".join(repairs), language)
+        task = _RESEARCH_CONCEPTS + _CONCEPT_CASE if en and kind == "concepts" else TASKS[kind]
+        instruction = task_prefix + task + localization
         request = {"student": profile, **payload}
         prompt = json.dumps(request, ensure_ascii=False, separators=(",", ":"))
         model_prompt = prompt
         if kind in ("concepts", "foundations"):
             request["passages"] = _passages(kind, payload, labs, sources)
             model_prompt = json.dumps(request, ensure_ascii=False, separators=(",", ":"))
+        previous_prompt = model_prompt
+        if kind in ("concepts", "methods"):
+            representatives = [next(iter(item["uses"])) for item in payload["items"].values() if item["uses"]]
+            request["study_questions"] = {pid: summaries[pid]["question"][:140] for pid in representatives}
+            model_prompt = json.dumps(request, ensure_ascii=False, separators=(",", ":"))
         digest = fingerprint([instruction, model_prompt])
         if digest in responses:
             return responses[digest]
-        if kind == "foundations" and cache.get("partial_foundations", {}).get("digest") != digest:
-            cache.pop("partial_foundations", None)
+        if TASKS[kind] != _BEFORE_CASES[kind]:
+            earlier_task = _RESEARCH_CONCEPTS if en and kind == "concepts" else _BEFORE_CASES[kind]
+            previous = fingerprint([task_prefix + earlier_task + localization, previous_prompt])
+            if previous in responses:
+                return responses[previous]
+            if kind == "foundations" and cache.get("partial_foundations", {}).get("digest") not in (digest, previous):
+                cache.pop("partial_foundations", None)
         if responses and kind != "method_tail":
-            previous = fingerprint([task_prefix + _PRIOR_TASKS[kind], model_prompt])
+            previous = fingerprint([task_prefix + _PRIOR_TASKS[kind], previous_prompt])
             if previous in responses:
                 return responses[previous]
             body = _BILINGUAL_CONCEPTS if en and kind == "concepts" else _TASK_BODIES[kind]

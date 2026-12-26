@@ -56,7 +56,7 @@ The document uses A4 pages with 2.54 cm (1 inch) margins on all sides and single
 
 Choose [Hypothesis Maker](https://hellomymouse.com/en/tools/hypotheses) directly below Research Starter Kit on the homepage. Upload lab and reference papers separately, then optionally select a project. The `Hypothesis Report.docx` compares H1–H7 with the original impact ratings, source papers and supporting evidence.
 
-Each hypothesis is compared with findings from the uploaded excerpts. If predictions repeat earlier findings, one additional request asks for replacements for those predictions only. If overlap remains or the evidence cannot support a rating, the report shows **Rating pending** and explains why. The comparison covers only the uploaded excerpts.
+Each hypothesis is compared with findings in the uploaded excerpts. The report connects a prediction to an indicator and explains what a different outcome could mean. One additional request groups only flagged items, such as repeated findings or unsupported predictions of effect size. If the issue remains, the report shows **Rating pending** with a reason. Ratings do not establish novelty or predict success.
 
 Each tool runs its own analysis and makes separate model calls. Retries within a job reuse saved paper analyses and completed hypotheses. If only Word rendering fails, you can retry without another model call.
 

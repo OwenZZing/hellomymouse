@@ -1,4 +1,5 @@
 import re
+from unicodedata import normalize
 
 if __package__.startswith("backend."):
     from ..parser.section_splitter import split_sections
@@ -158,7 +159,9 @@ def _local_method(name, en):
     stats = name in {"ANOVA", "Tukey"}
     if name == "ANOVA":
         purpose = tr("집단 평균이 서로 다를까?", "Do the group means differ?")
-        principle = tr("분산분석은 집단 사이의 변동을 집단 안의 변동과 비교합니다.",
+        principle = tr("두 집단의 평균 차이가 같아도 집단 안에서 측정값이 서로 비슷할수록 그 차이가 더 뚜렷해집니다. "
+                       "분산분석은 집단 사이의 변동을 집단 안의 변동과 비교합니다.",
+                       "The same gap between two means stands out more when values within each group cluster tightly. "
                        "ANOVA compares variation between groups with variation within groups.")
         output = tr("집단 안의 변동에 비해 집단 사이의 변동이 클수록 F값이 커집니다.",
                     "The F statistic rises as between-group variation grows relative to within-group variation.")
@@ -177,8 +180,24 @@ def _local_method(name, en):
                        "The software summarizes pixel values within each image region.")
         output = tr("예를 들어 영역별 평균 밝기를 구하면 영상의 어느 부분이 더 밝은지 비교할 수 있습니다.",
                     "For example, mean pixel intensity shows which region is brighter.")
-        caution = tr("영상마다 축척이나 측정 기준이 다르면 같은 대상도 측정값이 달라질 수 있습니다.",
-                     "Different image scales or measurement criteria can change the values for the same object.")
+        caution = tr("같은 대상도 노출 시간이 길면 더 밝게 보일 수 있습니다. 밝기 차이에 촬영 조건의 영향이 섞일 수 있는 이유입니다.",
+                     "A longer exposure can make the same object look brighter. A difference in intensity can therefore reflect imaging conditions.")
+    elif name == "MATLAB":
+        purpose = tr("기록한 값에서 어떤 패턴을 찾을 수 있을까요?", "What patterns are present in the measurements?")
+        principle = tr("MATLAB은 여러 관측값을 배열에 담아 계산하고 그래프로 나타낼 수 있는 프로그램입니다.",
+                       "MATLAB stores observations in arrays for calculations and plotting.")
+        output = tr("예를 들어 시간에 따른 변화는 선 그래프에 나타나지만, 전체 평균 하나로 요약하면 변화가 일어난 시점은 사라집니다.",
+                    "For example, a line plot can show when a signal changed, while a single average loses that timing.")
+        caution = tr("같은 자료라도 코드를 어떻게 작성했는지에 따라 결과가 달라집니다. 프로그램 이름만으로 계산 방식을 알 수는 없습니다.",
+                     "The same data can yield different results depending on the code. The program name does not identify the calculation.")
+    elif name in {"Prism", "SigmaStat", "SPSS"}:
+        purpose = tr("집단 간 차이를 어떻게 해석할 수 있을까요?", "How can differences between groups be interpreted?")
+        principle = tr("여러 집단의 자료를 요약하고 통계 검정 결과를 계산하는 프로그램입니다.",
+                       "This program summarizes observations and computes statistical tests.")
+        output = tr("예를 들어 집단별 평균은 차이의 방향을, 평균 차이의 신뢰구간은 그 추정의 불확실성을 보여 줍니다.",
+                    "For instance, group means show the direction of a difference. A confidence interval for that difference conveys uncertainty.")
+        caution = tr("프로그램 이름은 같아도 자료의 구조와 연구 질문에 따라 적절한 검정은 달라집니다.",
+                     "Which test fits depends on the research question and the structure of the data.")
     elif name == "Microsoft Excel":
         purpose = tr("표에서 무엇을 비교할까?", "What is compared in the table?")
         principle = tr("행과 열로 관측값과 변수를 구분합니다.", "Rows and columns organize observations and variables.")
@@ -205,6 +224,39 @@ _USES = {
     "ImageJ": ("영상 분석에 사용했습니다.", "Used for image analysis."),
     "CellProfiler": ("영상 분석에 사용했습니다.", "Used for image analysis."),
 }
+
+
+_EXAMPLES = {
+    "ANOVA": (
+        (r"repeated[- ]measures?\s+(?:(?:one|two|three)[- ]way\s+)?ANOVA\b|반복\s*측정\s*분산분석",
+         "이 논문의 반복측정 분산분석에서는 같은 대상에서 여러 차례 얻은 값들이 서로 연관될 수 있다는 점을 고려합니다.",
+         "The repeated-measures ANOVA in this paper allows for observations from the same subject to be related."),
+        (r"\btwo[- ]way ANOVA\b|이원\s*분산분석",
+         "이 논문에 나온 이원 분산분석에서 상호작용은 한 요인에 따른 평균 차이가 다른 요인의 조건에 따라 달라지는지를 나타냅니다.",
+         "In the two-way ANOVA used here, an interaction means that the mean difference for one factor varies across levels of the other."),
+    ),
+    "Tukey": (
+        (r"\bANOVA\s+(?:followed by|with)\s+Tukey\b",
+         "이 논문에서는 분산분석에 이어 Tukey 검정을 사용했습니다. 집단 평균이 모두 같은지 살핀 뒤, 어느 두 집단이 얼마나 다른지 비교한 것입니다.",
+         "Here, Tukey’s test follows ANOVA. The question shifts from whether the means differ overall to which pairs differ and by how much."),
+    ),
+    "ImageJ": (
+        (r"relative fluorescence.{0,55}using (?:NIH )?Image\s*J\b|상대\s*형광.{0,24}Image\s*J\b",
+         "이 논문은 ImageJ로 상대 형광 값을 구했습니다. 상대값은 무엇을 기준으로 삼았는지에 따라 같은 밝기에서도 달라집니다.",
+         "This paper reports relative fluorescence measured with ImageJ. The same intensity can give different relative values depending on the reference."),
+    ),
+}
+
+
+def _illustrate(entry, en):
+    for pattern, korean, english in _EXAMPLES.get(entry["name"], ()):
+        for pid, usage in entry["uses"].items():
+            if re.search(pattern, normalize("NFKC", usage["evidence"]), re.I):
+                if entry["name"] == "ANOVA":
+                    entry["principle"] += " " + entry["output"]
+                entry["output"] = english if en else korean
+                entry["example_source"] = pid
+                return
 
 
 def _verified_usage(source, usage):
@@ -235,15 +287,19 @@ def supplement_methods(methods, labs, sources, en):
                 usage = dict(usage, spec=hits[name]["spec"])
             target["uses"].setdefault(pid, usage)
     next_id = len(methods) + 1
+    fallback = []
     for paper in labs:
         pid = paper["id"]
         for name, evidence in sources[pid].get("usage", {}).items():
             if name not in merged:
                 merged[name] = dict(_local_method(name, en), id=f"M{next_id:02}")
+                fallback.append(merged[name])
                 next_id += 1
             entry = merged[name]
             uses = entry["uses"]
             if pid not in uses:
                 description = _USES.get(name, ("자료 처리에 사용했습니다.", "Used in data processing."))
                 uses[pid] = dict(evidence, use=description[en])
+    for entry in fallback:
+        _illustrate(entry, en)
     methods[:] = [entry for entry in merged.values() if entry["uses"]]

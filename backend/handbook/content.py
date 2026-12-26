@@ -277,7 +277,9 @@ def methods(doc, data, ready):
             sources = [pid for pid in doc.citations if pid in v["uses"]]
             doc.paragraph(join([category, frequency]), compact=True, sources=sources).paragraph_format.keep_with_next = True
             if not v["output"] or v["output"].endswith((".", "!", "?", "。")):
-                explanation = doc.paragraph(" ".join(dict.fromkeys([v["principle"], v["output"]])).strip())
+                example = v.get("example_source")
+                explanation = doc.paragraph(" ".join(dict.fromkeys([v["principle"], v["output"]])).strip(),
+                                            sources=[example] if example in sources else ())
             else:
                 doc.paragraph(v["principle"])
                 explanation = doc.paragraph(v["output"], t("결과 형태", "Output"))

@@ -247,6 +247,102 @@ class HypothesisPipelineTests(unittest.TestCase):
         self.build()
         self.assertFalse(self.reader.calls)
 
+    def test_one_observable_per_prediction_and_no_extra_request_in_either_language(self):
+        from report_schema import REPORT_SCHEMAS
+
+        schema = REPORT_SCHEMAS["HM:hypotheses"]["properties"]["hypotheses"]["items"]
+        self.assertTrue({"indicator", "interpretation", "alternative_explanation"} <= set(schema["required"]))
+        self.assertNotIn("evaluation_metrics", schema["properties"])
+        for lang in ("ko", "en"):
+            self.cache = {}
+            self.reader = IdeaReader()
+            self.options["language"] = lang
+            original = self.reader.call
+            ko = lang == "ko"
+
+            def write(*args, **kwargs):
+                result = json.loads(original(*args, **kwargs))
+                for i, row in enumerate(result.get("hypotheses", [])):
+                    row.pop("evaluation_metrics")
+                    row.pop("fallback_plan")
+                    row.update(name="오차가 줄어들까?" if ko else "Will the error decrease?",
+                               statement=f"모델 V{i}의 길이 오차는 더 작을 것이다." if ko else
+                               f"Length error should be smaller for model V{i}.",
+                               indicator="길이오차" if ko else "length error",
+                               interpretation="길이 차이가 작을수록 추정이 정확하다." if ko else "Smaller gaps imply better estimates.",
+                               alternative_explanation="차이가 작다면 반올림의 영향일 수 있다." if ko else
+                               "Rounding could account for similar errors.")
+                return json.dumps(result)
+
+            self.reader.call = write
+            result = self.build()
+            self.assertEqual(len(self.synthesis()), 1)
+            self.assertEqual(len(self.reader.calls), 4)
+            doc = Document(self.root / result["files"][0]["filename"])
+            body = "\n".join(p.text for p in doc.paragraphs)
+            self.assertEqual(body.count("판단 지표" if ko else "Indicator"), 7)
+            self.assertEqual(body.count("반올림" if ko else "Rounding"), 7)
+            self.assertNotIn("평가 보류" if ko else "Rating pending", body)
+            self.assertNotIn("service time", body)
+            self.assertFalse(any(v.get("review") for v in self.cache["ideas"].values()))
+
+    def test_quality_corrections_share_one_rewrite_and_preserve_good_claims(self):
+        original = self.reader.call
+
+        def write(*args, **kwargs):
+            result = json.loads(original(*args, **kwargs))
+            if "hypotheses" in result:
+                rows = result["hypotheses"]
+                if len(self.synthesis()) == 1:
+                    rows[0]["statement"] = "속도가 배가될 것이다."
+                    rows[1]["evaluation_metrics"][0]["target"] = "30% 증가"
+                    rows[2].update(indicator="평균 거리", interpretation="경로의 길이",
+                                   alternative_explanation="혼잡도 차이로 설명할 수 있다.")
+                    rows[3]["fallback_plan"] = "추가 실험을 진행한다."
+                    rows[4]["impact_desc"] = "A revolutionary breakthrough."
+                    rows[5]["overlap"] = "reported"
+                else:
+                    rows[5]["statement"] = "A different prediction for H6"
+            return json.dumps(result)
+
+        self.reader.call = write
+        self.build()
+        first, second = self.synthesis()
+        self.assertNotIn("revision_reasons", first)
+        self.assertEqual(second["requested_ids"], list(hm.IDS[:6]))
+        self.assertEqual(list(second["revision_reasons"]), list(hm.IDS[:6]))
+        self.assertEqual(len(self.reader.calls), 5)
+        self.assertFalse(any(v.get("review") for v in self.cache["ideas"].values()))
+        self.assertEqual(self.cache["ideas"]["H7"]["statement"], "Edge sensitivity at scale H7")
+
+    def test_unsupported_predictions_are_not_reprinted_when_repair_fails(self):
+        original = self.reader.call
+
+        def fail(*args, **kwargs):
+            result = json.loads(original(*args, **kwargs))
+            if "hypotheses" in result:
+                if len(self.synthesis()) > 1:
+                    raise TimeoutError()
+                rows = result["hypotheses"]
+                rows[0].update(name="속도가 두 배로 증가할까?", statement="속도가 두 배로 증가한다.")
+                rows[1]["evaluation_metrics"][0]["target"] = "60％ 이상 감소"
+                rows[2]["fallback_plan"] = "Conduct another experiment."
+                rows[3].update(indicator="무관한 수치", interpretation="시간", alternative_explanation="차이가 작다.")
+                rows[4]["statement"] = "모델 성능이 완전히 정상 수준으로 회복될 것이다."
+                rows[5]["impact_desc"] = "패러다임을 바꾼다."
+            return json.dumps(result)
+
+        self.reader.call = fail
+        result = self.build()
+        self.assertEqual(result["files"][0]["status"], "ready")
+        doc = Document(self.root / result["files"][0]["filename"])
+        self.assertEqual([r.cells[1].text for r in doc.tables[0].rows[1:]], ["평가 보류"] * 6 + ["★★★★☆"])
+        for phrase in ("두 배", "60％", "another experiment", "무관한 수치", "완전히 정상", "패러다임"):
+            self.assertNotIn(phrase, doc._element.xml)
+        self.cache = json.loads(json.dumps(self.cache))
+        self.reader = None
+        self.assertEqual(self.build()["files"][0]["status"], "ready")
+
     def test_optional_rewrite_cannot_lose_a_report_when_quota_runs_out(self):
         original = self.reader.call
 

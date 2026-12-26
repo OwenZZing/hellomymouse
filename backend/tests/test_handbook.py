@@ -23,6 +23,7 @@ from handbook_samples import Reader, example, sample_pdf
 def previous_prompt(prompt):
     data = json.loads(prompt)
     data.pop("passages", None)
+    data.pop("study_questions", None)
     return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
 
 
@@ -162,6 +163,69 @@ class HandbookTests(unittest.TestCase):
         fallback = handbook.introduction(dict(overview={}, reading=[{"lab": False}, paper]))
         self.assertEqual([text for text, ids in fallback], [paper["question"], paper["importance"], paper["connection"]])
         self.assertTrue(all(ids == ["P01"] for _, ids in fallback))
+
+    def test_teaching_prompts_use_only_the_relevant_lab_and_restore_earlier_responses(self):
+        for en in (False, True):
+            with self.subTest(en=en):
+                self.cache, self.reader = {}, Reader()
+                args = example(self.root / f"cases-{en}", 2, en)
+                call, previous, questions = self.reader.call, {}, {}
+
+                def capture(prompt, system, max_tokens):
+                    raw = call(prompt, system, max_tokens)
+                    data, kind = json.loads(prompt), system.splitlines()[0].split(":")[1]
+                    if kind == "paper":
+                        if data["lab"]:
+                            questions[data["id"]] = json.loads(raw)["question"]
+                        return raw
+                    if kind == "overview":
+                        self.assertIn("one everyday scene", system)
+                    if kind in ("concepts", "methods"):
+                        context = data.pop("study_questions")
+                        self.assertEqual(context, {"P01": questions["P01"]})
+                        self.assertNotIn("CellProfiler", prompt)
+                        self.assertIn("Study questions", system)
+                    old_task = analysis._RESEARCH_CONCEPTS if en and kind == "concepts" else analysis._BEFORE_CASES[kind]
+                    old = system.removesuffix(analysis._CONCEPT_CASE) if en and kind == "concepts" else system.replace(analysis.TASKS[kind], old_task)
+                    before = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+                    previous[analysis.fingerprint([system, prompt])] = analysis.fingerprint([old, before])
+                    return raw
+
+                with patch.object(self.reader, "call", capture):
+                    body = self.verify(self.run_job(*args), en)
+                self.assertEqual(len(self.reader.calls), 6 + len(args[1]))
+                self.assertEqual(len(previous), 4)
+                self.cache["responses"] = {previous.get(k, k): v for k, v in self.cache["responses"].items()}
+                self.assertEqual(self.verify(self.run_job(*args, local=True), en), body)
+
+    def test_local_method_examples_need_a_specific_passage_and_cite_that_paper(self):
+        names = ["one.pdf", "two.pdf"]
+        base = "Measuring tile edges in simulated images with 1 percent noise\nMethods\n"
+        pages = {names[0]: [base + "We used ImageJ. One-way ANOVA was used."],
+                 names[1]: [base + "Relative ﬂuorescence values were determined using Image J. "
+                            "Two-way repeated-measures ANOVA followed by Tukey’s multiple comparisons test."]}
+        for en in (False, True):
+            with self.subTest(en=en):
+                self.cache, self.reader = {}, Reader()
+                call = self.reader.call
+
+                def omitted(prompt, system, max_tokens):
+                    row = json.loads(call(prompt, system, max_tokens))
+                    if system.startswith("HB:paper"):
+                        row["methods"] = []
+                    return json.dumps(row)
+
+                opts = dict(language="en" if en else "ko")
+                with patch("handbook.analysis._read_pages", side_effect=pages.__getitem__), patch.object(self.reader, "call", omitted):
+                    result = self.run_job(names, [], opts)
+                self.verify(result, en)
+                doc = Document(self.root / result["files"][0]["filename"])
+                for needle in (["reports relative fluorescence", "repeated-measures ANOVA in this paper", "Tukey’s test follows"] if en else
+                               ["상대 형광 값", "반복측정", "분산분석에 이어"]):
+                    matches = [p for p in doc.paragraphs if needle in p.text]
+                    self.assertEqual(len(matches), 1)
+                    self.assertEqual(matches[0]._p.xpath("w:hyperlink/@w:anchor"), ["ch00_P02"])
+                self.assertNotIn("HB:methods", [stage for stage, *_ in self.reader.calls])
 
     def test_project_prose_keeps_assigned_theme_and_sources_without_repeated_lists(self):
         paths, refs, opts = example(self.root / "themes", 2)
@@ -1144,7 +1208,7 @@ class HandbookTests(unittest.TestCase):
             if system.startswith("HB:methods"):
                 self.assertNotIn('"difficulty"', system)
                 old = system.replace(analysis.TASKS["methods"], analysis._GROUPED_METHODS)
-                keys["old"] = analysis.fingerprint([old, prompt])
+                keys["old"] = analysis.fingerprint([old, previous_prompt(prompt)])
                 keys["new"] = analysis.fingerprint([system, prompt])
             return json.dumps(data)
 
@@ -1185,7 +1249,7 @@ class HandbookTests(unittest.TestCase):
                                            for name in names]
                     if system.startswith("HB:methods"):
                         old = system.replace(analysis.TASKS["methods"], analysis._UNGROUPED_METHODS)
-                        old_keys[analysis.fingerprint([system, prompt])] = analysis.fingerprint([old, prompt])
+                        old_keys[analysis.fingerprint([system, prompt])] = analysis.fingerprint([old, previous_prompt(prompt)])
                         for row in data["items"]:
                             row["family"] = "experimental" if row["id"] in ("M03", "M07") else "statistics"
                     return json.dumps(data)

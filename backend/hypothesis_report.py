@@ -22,55 +22,57 @@ papers. Do not invent authors, numbers, references, available equipment or curre
 Limit discussion to published evidence, interpretation, and high-level research questions. For sensitive
 domains use only literature appraisal, evidence quality and uncertainty. Never provide operational
 instructions, experimental procedures, hazardous optimization or assistance with harmful activity."""
-PAPER = """Read this paper and identify its main question, findings and limitations. Include secondary
+PAPER = """Read this paper and identify its main question, findings and limitations. In key_results
+name what was compared, what was measured and the direction of the difference. In limitation_for_hypo
+explain which competing interpretations remain possible given the measurement or assumption. Include secondary
 conditions, replications, null findings and supplemental comparisons in key_results, even when they
 are absent from the abstract. Separate measured outcomes from interpretations. A missing detail in
 an excerpt is not a limitation. Preserve the exact title and one short verbatim result sentence.
 {"title":"","field":"","paper_type":"","summary":"","key_results":[""],"limitations":[""],
 "limitation_for_hypo":"","quotes":[{"page":1,"quote":""}]}"""
-SYNTHESIS = """Generate only the requested IDs. The task is to PROPOSE new predictions, not extract
-the papers' own hypotheses. Each statement must predict a specific unresolved relationship or contrast
-that is different from the evidence. Use conditional language. Put published results only in rationale.
-Across the full report H1-H6 each address a distinct gap
-in the papers with one feasible, falsifiable step beyond the reported evidence. H7 is an ambitious
-alternative supported by the papers, with its uncertainty stated. If a project is assigned prioritize
-its topic and focus_sources for H1-H4 and use other supported themes for H5-H7 when possible. Avoid cosmetic combinations,
-repetitions and restating known findings. Explicitly separate the proposed prediction from observations.
-Use at least one lab source for each hypothesis. External papers are comparison sources only.
-Compare every prediction against ALL papers, including their page excerpts and secondary findings.
-If another paper already reports it, propose a different prediction before returning the item.
-In prior_evidence give the ID of the closest passage from evidence_by_id. Copy 3-8 consecutive words
-about the finding verbatim into prior_phrase without translation. Include its paper in source_ids.
-In rationale describe the observed finding, in novelty the specific additional prediction,
-and in uncertainty what the excerpts cannot establish. Set overlap for the prediction, not the rationale.
-Use extension if the prediction goes beyond the evidence, reported if already observed, uncertain if unclear.
-Never infer an exclusive scope, a first discovery or absence of prior work from these excerpts.
-Ground evaluation metrics, baselines and counterevidence in the supplied material. When no quantitative
-baseline is given, use qualitative criteria. Cost and period are rough estimates, including learning
-overhead. State uncertainty where evidence is insufficient. Respect the supplied impact rubric exactly,
-including all five star positions. Assess impact independently of difficulty, cost and ID, including H7.
-Justify the rating in impact_desc by explaining what would change relative to the closest result if
-the prediction held. Four or five stars need a concrete advance commensurate with that rubric.
-Do not reward speculative novelty or use the legend itself as a justification. Keep each field short.
-Use one metric per hypothesis and one short sentence per explanation. Copy requested IDs exactly.
-The title language exception applies only to published paper titles. Write each hypothesis name as
-a concise topic in the requested language (in Korean use a Korean noun phrase). Use only abbreviations
-copied exactly from that hypothesis's statement, including all letters and digits.
-Keep the shown JSON keys unchanged in every language.
-{"field":"","lab_overview":"","hypotheses":[{"id":"H1","name":"","source_ids":["P1"],
-"prior_evidence":"P1.1","prior_phrase":"","overlap":"extension","uncertainty":"",
-"statement":"","rationale":"","novelty":"","impact_stars":"★★★☆☆","impact_desc":"",
-"feasibility":"Easy & Fast or Medium or Hard","period":"","estimated_cost":"",
-"evaluation_metrics":[{"metric":"","target":"","measurement_method":"how to interpret the reported measure"}],
-"baseline":"","fallback_plan":"alternative interpretation if the prediction does not hold"}]}"""
+SYNTHESIS = """Write a critical reading of the papers for a new graduate student. In lab_overview
+open with a concrete question. Explain why two similar observations can have different meanings.
+Use the requested language for field, name and all prose. Preserve the original paper titles and quotes.
+Write only requested_ids. H1-H6 explore distinct unresolved contrasts one step beyond the results.
+H7 connects findings to ask a harder question, with no automatic increase in stars. Prioritize
+focus_sources for H1-H4 when assigned. Include a lab paper for each idea. External work is for comparison.
+Check ALL papers, including secondary findings, before claiming a gap. Never claim a first or an absence.
+Use these moves, each in one short sentence:
+- prior_evidence is the closest key in evidence_by_id. Copy 3-8 consecutive words on the finding into
+prior_phrase verbatim and include that paper in source_ids. In rationale, say what was observed there.
+- novelty explains what the observation cannot distinguish and why that matters. No protocols.
+- name is a brief, specific question in the requested language. Use only abbreviations in the statement.
+- baseline is the comparison. indicator is ONE short outcome phrase, or one property in theoretical work.
+In statement copy indicator exactly and predict how it differs between comparable cases. No arbitrary
+targets, effect sizes, guarantees or claims of complete success. Keep observation and prediction separate.
+- interpretation explains how this indicator separates the explanations. alternative_explanation says
+what a DIFFERENT result would mean, never a follow-up action. uncertainty names a limit of this comparison.
+Example of reasoning ONLY, never import its topic: Longer queues can reflect more arrivals or slower service.
+At comparable arrival rates, service time should be longer in the busiest periods. If service time is
+similar, the timing of arrivals could explain the queue. Apply this logic to the uploaded evidence only.
+Compare your prediction to the evidence. Replace repeats. Mark overlap extension, reported or uncertain.
+Justify impact_desc with the specific interpretation that would change and its scope. No promises of
+clinical benefit or breakthroughs. Apply the supplied rubric exactly, independently of difficulty, cost
+and ID. Cost and period are rough estimates including learning. Copy IDs and JSON keys exactly.
+{"field":"","lab_overview":"","hypotheses":[{"id":"H1","source_ids":["P1"],
+"prior_evidence":"P1.1","prior_phrase":"","rationale":"","novelty":"","name":"",
+"baseline":"","indicator":"","statement":"","interpretation":"","alternative_explanation":"",
+"uncertainty":"","overlap":"extension","impact_desc":"","impact_stars":"★★★☆☆",
+"feasibility":"Easy & Fast or Medium or Hard","period":"","estimated_cost":""}]}"""
 
 REVISION = """
-The previous draft repeated observations. Write replacements for requested_ids only. Treat every
-already_covered statement as excluded, including its translations and paraphrases. For each replacement
-identify two plausible interpretations of a finding and predict a difference between them that the
-supplied papers have not resolved. Use an existing evidence_by_id passage as the comparison point.
-Explain the difference in novelty. Do not change a label to obtain a score. If the evidence remains
-ambiguous say so. Do not include protocols or operational recommendations."""
+Revise only requested_ids. The reasons are in revision_reasons. For overlap, exclude all already_covered
+predictions including paraphrases. For other issues keep the question and repair its reasoning.
+Keep the outcome identical in indicator and statement. Predict a direction only, without numeric targets.
+Give a competing interpretation, never an action. Preserve uncertainty. Never relabel old findings to score."""
+
+_REVISIONS = {
+    "overlap": "Replace a prediction already reported by the papers.",
+    "magnitude": "Remove the unsupported effect size or absolute claim. Predict a direction.",
+    "indicator": "Use one indicator and copy its short name exactly into the prediction.",
+    "alternative": "Explain what would account for a different outcome. Do not suggest an action.",
+    "scope": "Limit the impact to the interpretation of the measured outcome.",
+}
 
 
 def _secondary_finding(evidence):
@@ -248,6 +250,64 @@ def _rating(value):
     return ("★" * int(match[1])).ljust(5, "☆") if match else ""
 
 
+_MAGNITUDE = re.compile(
+    r"(?i)(?<![a-z0-9])\d+(?:[.,]\d+)?\s*(?:%|퍼센트|배(?![치열경])|percent\b|[- ]?fold\b|times\b)|"
+    r"(?:두|세|네)\s*배(?:가|로|나|만큼|[ .]|$)|배가(?:되|된|될)|\b(?:double[ds]?|tripled?|halved?)\b(?!-)|"
+    r"완전(?:히|한)?\s*(?:정상|차단|회복|제거|교정|상쇄)|\b(?:fully|completely)\s+(?:restore|recover|block|eliminate)\w*")
+_NEXT_STEP = re.compile(
+    r"(?i)\b(?:we (?:should|will)|future (?:work|studies)|follow[- ]up (?:study|experiment)|"
+    r"(?:repeat|perform|conduct|run) (?:a|an|the|another))\b|"
+    r"(?:추가|후속)\s*(?:연구|실험|분석)(?:을|를|이|가|으로)|"
+    r"(?:실시|수행|검증|적용|투여|시도|병행|추가|진행)(?:한다|합니다|해야|하자)[.!?]?$")
+_HYPE = re.compile(r"(?i)패러다임을?\s*(?:바꾸|바꾼|바꿀|전환|확립)|획기적|혁명적|근본적\s*치료|"
+                   r"\b(?:breakthrough|revolutioni[sz]\w+|paradigm[- ]shift|game[- ]chang\w+)\b")
+
+
+def _compact(text):
+    return re.sub(r"\s+", "", normalize("NFKC", text)).casefold()
+
+
+def _check_reasoning(h, item):
+    problems = []
+    if "indicator" in item:
+        result = fields(item, "indicator interpretation alternative_explanation")
+        indicator, meaning = result["indicator"], result["interpretation"]
+        h["fallback_plan"] = result["alternative_explanation"]
+        h["evaluation_metrics"] = []
+        if indicator and meaning and _compact(indicator) in _compact(h["statement"]):
+            h["evaluation_metrics"].append(dict(metric=indicator, target="", measurement_method=meaning))
+        else:
+            problems.append("indicator")
+    if any(_MAGNITUDE.search(normalize("NFKC", value))
+           for metric in h["evaluation_metrics"] for value in metric.values()):
+        h["evaluation_metrics"] = []
+        problems.append("magnitude")
+    for key in ("name", "statement", "novelty", "fallback_plan", "impact_desc"):
+        if _MAGNITUDE.search(normalize("NFKC", h[key])):
+            problems.append("magnitude")
+            if key not in ("name", "statement"):
+                h[key] = ""
+    if _NEXT_STEP.search(h["fallback_plan"]) or ("indicator" in item and not h["fallback_plan"]):
+        h["fallback_plan"] = ""
+        problems.append("alternative")
+    if _HYPE.search(h["impact_desc"]):
+        problems.append("scope")
+    if problems:
+        h.setdefault("review", problems[0])
+
+
+def _display_idea(idea, en):
+    h = dict(idea, name=_heading(idea, en))
+    if h.get("review"):
+        for key in ("name", "statement"):
+            if _MAGNITUDE.search(normalize("NFKC", h[key])):
+                h[key] = ""
+        h["name"] = h["name"] or h["statement"] or ("Effect size unresolved" if en else "효과 크기 미확인")
+        if not h["statement"]:
+            h.update(statement=h["name"], evaluation_metrics=[], fallback_plan="")
+    return h
+
+
 def _hypothesis(item, papers, passages, findings):
     h = fields(item, "name statement novelty rationale feasibility period estimated_cost impact_desc baseline fallback_plan uncertainty")
     stars = _rating(item.get("impact_stars"))
@@ -270,6 +330,7 @@ def _hypothesis(item, papers, passages, findings):
                if isinstance(m, dict) and clean(m.get("metric"))] if isinstance(raw, list) else []
     h.update(id=item["id"], source_ids=ids, impact_stars=stars, evaluation_metrics=metrics)
     _review(h, item, passages, findings)
+    _check_reasoning(h, item)
     return h
 
 
@@ -315,13 +376,16 @@ def _generate(client, papers, options, system, cache, progress):
     def request(missing, percent, revise=False):
         message = "Evaluating evidence for " if en else "가설과 논문 근거 연결 중 · "
         if revise:
-            message = "Revising overlapping predictions · " if en else "선행 결과와 겹친 가설 보완 중 · "
+            message = "Checking predictions against evidence · " if en else "가설과 판단 근거 보완 중 · "
         progress(message + ", ".join(missing), percent)
         prior = {k: v["statement"] for k, v in found.items()}
-        excluded = {s.casefold().rstrip(".!?") for s in prior.values()}
+        excluded = {_compact(s).rstrip(".!?") for s in prior.values()}
+        request_data = dict(payload, requested_ids=missing, already_covered=prior)
+        if revise:
+            request_data["revision_reasons"] = {hid: _REVISIONS[found[hid]["review"]] for hid in missing}
         try:
             result = _ask(client, "hypotheses", system + SYNTHESIS + (REVISION if revise else ""),
-                          dict(payload, requested_ids=missing, already_covered=prior), min(8192, 900+1150*len(missing)))
+                          request_data, min(8192, 900+1150*len(missing)))
         except RuntimeError as exc:
             if revise or str(exc) == "json_parse_failure":
                 return
@@ -331,13 +395,15 @@ def _generate(client, papers, options, system, cache, progress):
                 cache["overview"].setdefault(key, value)
         for item in items(result, "hypotheses"):
             hid = _identifier(item.get("id", item.get("hypothesis_id")), "H")
-            if hid not in missing or (hid in found and (not revise or found[hid].get("review") != "overlap")):
+            if hid not in missing or (hid in found and (not revise or found[hid].get("review") not in _REVISIONS)):
                 continue
             h = _hypothesis(dict(item, id=hid), by_id, passages, findings)
             if not h or (revise and h.get("review")):
                 continue
-            prediction = h["statement"].casefold().rstrip(".!?")
-            if prediction not in excluded:
+            prediction = _compact(h["statement"]).rstrip(".!?")
+            same_claim = (revise and found[hid]["review"] != "overlap"
+                          and prediction == _compact(prior[hid]).rstrip(".!?"))
+            if same_claim or prediction not in excluded:
                 found[hid] = h
                 excluded.add(prediction)
 
@@ -355,12 +421,12 @@ def _generate(client, papers, options, system, cache, progress):
         request(missing, 82)
     if len(found) != len(IDS):
         raise RuntimeError("json_parse_failure")
-    repeated = [hid for hid in IDS if found[hid].get("review") == "overlap"]
-    if generating and repeated and passages:
-        request(repeated, 89, revise=True)
+    repairs = [hid for hid in IDS if found[hid].get("review") in _REVISIONS]
+    if generating and repairs and passages:
+        request(repairs, 89, revise=True)
     report = dict(cache["overview"], language="en" if en else "ko", lab_name=clean(options.get("lab_name"), 120),
                   assigned_project=profile.get("assigned_project", ""),
-                  hypotheses=[dict(found[k], name=_heading(found[k], en)) for k in IDS])
+                  hypotheses=[_display_idea(found[k], en) for k in IDS])
     return starter_kit.attach_sources(report, papers)
 
 
