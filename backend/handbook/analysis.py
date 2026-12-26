@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 from .circuit import circuit_context, pair_msn_terms
-from .connections import equivalent_names, reading_order
+from .connections import concept_key, equivalent_names, reading_order
 from .foundations import background_for
 from .software import METHOD_GROUPS, scan_usage, supplement_methods
 from .terminology import matches_language
@@ -176,6 +176,12 @@ once only, with two or more terms per group. Keep statistical concepts under "�
 {"items":[{"ko":"","en":"","definition":"","paper_id":"","evidence":"","easy":"","specialization":2}],
 "groups":[{"title":"","members":["exact term","another term"]}]}"""
 _PRIOR_TASKS = dict(TASKS)
+TASKS["method_tail"] = """The methods list was interrupted. Return only additional distinct methods,
+tools, statistics and instruments actually used in this paper, excluding listed names and related work.
+Copy a short literal name, a short verbatim evidence phrase containing the name, and a spec only if
+printed. Summarize the role in a few words in the requested language. No procedures or instructions.
+If none remain return an empty methods array.
+{"methods":[{"name":"","category":"","use":"","spec":"","evidence":""}]}"""
 TASKS["paper"] += """
 Write topic, question, subject, finding, prerequisite, sense, category and use in the requested language,
 even if all source text is English. In a Korean guide, question must be a natural Korean question ending
@@ -273,14 +279,28 @@ def extract(path, filename):
 def parse_paper(raw, src):
     card = fields(raw, "topic question importance subject finding difficulty prerequisite")
     require(card["question"] and card["finding"])
-    require(isinstance(raw.get("terms"), list) and isinstance(raw.get("methods"), list))
+    require(isinstance(raw.get("terms"), list))
     text = " ".join(x[2] for x in src["evidence"])
     title = clean(raw.get("title"), 280)
     card.update(title=title if title and title in text else src["title"],
-                quotes=verified_quotes(src["evidence"], raw.get("quotes")), methods=[], terms=[])
+                quotes=verified_quotes(src["evidence"], raw.get("quotes")), terms=[])
     card["quotes"] = [q for q in card["quotes"] if clean(q["quote"]) == q["quote"]]
     if card["difficulty"] not in ("intro", "core", "advanced"):
         card["difficulty"] = "core"
+    card["methods"] = _verified_methods(raw, src)
+    for item in items(raw, "terms"):
+        t = fields(item, "source ko en abbr sense")
+        if contains(text, t["source"]) and t["sense"] and (t["ko"] or t["en"]):
+            if not contains(text, t["abbr"]):
+                t["abbr"] = ""
+            card["terms"].append(t)
+    return card
+
+
+def _verified_methods(raw, src):
+    require(isinstance(raw.get("methods"), list))
+    text = " ".join(x[2] for x in src["evidence"])
+    verified = []
     for item in items(raw, "methods"):
         m = fields(item, "name category use spec evidence")
         if not contains(text, m["name"]) or not m["use"]:
@@ -292,14 +312,8 @@ def parse_paper(raw, src):
         if not passage:
             continue
         m["page"] = passage[0]
-        card["methods"].append(m)
-    for item in items(raw, "terms"):
-        t = fields(item, "source ko en abbr sense")
-        if contains(text, t["source"]) and t["sense"] and (t["ko"] or t["en"]):
-            if not contains(text, t["abbr"]):
-                t["abbr"] = ""
-            card["terms"].append(t)
-    return card
+        verified.append(m)
+    return verified
 
 
 def catalogue(labs, detected, assigned):
@@ -315,7 +329,7 @@ def catalogue(labs, detected, assigned):
         for group, bag, prefix in (("terms", concepts, "C"), ("methods", methods, "M")):
             for item in paper[group]:
                 if group == "terms":
-                    key = (item["en"] or item["ko"]).casefold()
+                    key = concept_key(item["en"] or item["ko"])
                     if not item["en"] or key == item["abbr"].casefold():
                         key += "|" + (item["ko"] or item["sense"])
                 else:
@@ -454,7 +468,6 @@ def _model_object(raw, kind):
             obj = json.loads(raw[:start.start()] + "}")
             require(isinstance(obj, dict) and "methods" not in obj)
             rows, complete = _complete_items(raw, start.end())
-            require(rows or complete)
             return dict(obj, methods=rows), complete
         start = re.match(r'^\{\s*"items"\s*:\s*\[\s*', raw)
         if not start:
@@ -532,6 +545,7 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
     cache.update(warnings=warnings, analysis_complete=False)
     responses = cache.setdefault("responses", {})
     include_foundations = cache.setdefault("include_foundations", not responses)
+    lite = getattr(client, "model", "") == "gemini-3.5-flash-lite"
     sources = cache.setdefault("sources", {})
     stopped = ""
 
@@ -558,7 +572,7 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
             return responses[digest]
         if kind == "foundations" and cache.get("partial_foundations", {}).get("digest") != digest:
             cache.pop("partial_foundations", None)
-        if responses:
+        if responses and kind != "method_tail":
             previous = fingerprint([task_prefix + _PRIOR_TASKS[kind], model_prompt])
             if previous in responses:
                 return responses[previous]
@@ -575,7 +589,7 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
             previous = fingerprint([task_prefix + _UNGROUPED_FOUNDATIONS, prompt])
             if previous in responses:
                 return {"items": responses[previous], "groups": {}}
-        elif responses:
+        elif responses and kind != "method_tail":
             guidance = prefix + READING_GUIDANCE + "\n"
             current = guidance + CITATION_GUIDANCE + "\n"
             prior = _TIERED_PAPER if kind == "paper" else _PREVIOUS_TASKS.get(kind, _TASK_BODIES[kind])
@@ -598,8 +612,13 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
         if stopped or client is None:
             raise RuntimeError(stopped or "provider_error")
         try:
-            raw = client.call(model_prompt, instruction, max_tokens=4096 if kind in ("paper", "concepts", "methods") else 3072)
+            limit = 4096 if kind in ("paper", "concepts", "methods", "method_tail") else 3072
+            if lite and kind in ("paper", "foundations"):
+                limit = 6144 if kind == "paper" else 5120
+            raw = client.call(model_prompt, instruction, max_tokens=limit)
             obj, complete = _model_object(raw, kind)
+            if kind == "method_tail":
+                require(complete)
             if not complete and kind == "foundations":
                 cache["partial_foundations"] = {"digest": digest, "items": check(obj)["items"]}
                 raise ValueError("json_parse_failure")
@@ -619,7 +638,6 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
                     raise ValueError("json_parse_failure")
             value = check(obj)
             if not complete and kind == "paper":
-                require(value["methods"])
                 value["partial_methods"] = True
         except Exception as exc:
             reason = failure_reason(exc)
@@ -658,8 +676,28 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
                                  lambda obj: parse_paper(obj, source)))
             except RuntimeError as exc:
                 paper["error"] = str(exc)
-            if paper.get("partial_methods"):
-                warnings.append({"paper": i, "stage": "methods", "reason": "partial_methods"})
+            if lab and paper.get("partial_methods"):
+                cache["stage"] = "methods"
+                progress(("Recovering methods" if en else "누락된 연구 방법 확인 중") +
+                         f" ({i}/{len(paths)})", 5 + 50 * i // len(paths))
+                names = [m["name"] for m in paper["methods"]]
+                try:
+                    def validate_tail(obj):
+                        verified = _verified_methods(obj, source)
+                        require(verified or not obj["methods"])
+                        return verified
+
+                    extra = ask("method_tail", {"id": pid, "listed": names, "text": source["excerpt"]}, validate_tail)
+                    seen = {name.casefold() for name in names}
+                    paper["methods"] = list(paper["methods"])
+                    for method in extra:
+                        if method["name"].casefold() not in seen:
+                            seen.add(method["name"].casefold())
+                            paper["methods"].append(method)
+                    paper.pop("partial_methods")
+                except RuntimeError as exc:
+                    warnings.append({"paper": i, "stage": "methods", "reason": "partial_methods"})
+                    warnings.append({"paper": i, "stage": "methods", "reason": str(exc)})
             for key, reason in (("blank", "unreadable_pages"), ("partial", "partial_excerpt")):
                 if paper[key]:
                     warnings.append({"paper": i, "stage": "paper", "reason": reason})
@@ -728,7 +766,7 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
     concepts, data["circuit_terms"] = circuit_context(concepts, en)
     supplement_methods(methods, labs, sources, en)
     methods.sort(key=lambda v: (not focus.intersection(v["uses"]), -len(v["uses"])))
-    candidates, groups, missing = [], {}, False
+    candidates, groups, missing = [], {}, any(p.get("partial_methods") for p in labs)
     if include_foundations:
         cache["stage"] = "foundations"
         progress("Explaining prerequisites and evidence" if en else "선수 개념과 결과 해석 정리 중", 79)
@@ -739,7 +777,15 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
             "methods": [m["name"][:90] for m in methods[:24]],
         }
         try:
-            supplement = ask("foundations", context, lambda raw: _foundation_items(raw, lab_sources))
+            def get_supplement():
+                return ask("foundations", context, lambda raw: _foundation_items(raw, lab_sources))
+
+            try:
+                supplement = get_supplement()
+            except RuntimeError as exc:
+                if not lite or str(exc) != "json_parse_failure":
+                    raise
+                supplement = get_supplement()
             candidates = supplement["items"]
             groups = supplement["groups"]
             cache.pop("partial_foundations", None)

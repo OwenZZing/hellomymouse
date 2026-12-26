@@ -150,6 +150,7 @@ export default function HandbookFiles(props: Props) {
   const missing = chapters.filter(item => item.status === "failed").map(item => chapterLabel(item.id));
   const conceptsReady = !legacy && chapters.some(item => item.id === "02" && item.status === "ready");
   const backgroundMissing = conceptsReady && props.warnings?.some(item => item.stage === "foundations");
+  const methodsMissing = props.warnings?.some(item => item.reason === "partial_methods");
   const referencesReady = chapters.some(item => item.id === "00" && item.status === "ready");
   return (
     <section className="mb-6 space-y-4 rounded-xl border border-violet-500/40 bg-violet-500/5 p-5">
@@ -195,7 +196,7 @@ export default function HandbookFiles(props: Props) {
         <button onClick={() => onDownload(report)}
           className="w-full rounded-lg bg-violet-600 px-4 py-3 text-sm font-semibold text-white hover:bg-violet-500">
           {ko ? "Word 문서 다운로드" : "Download Word document"}
-          {(papersMissing || missing.length > 0 || backgroundMissing) && (ko ? " (부분 결과)" : " (partial report)")}
+          {(papersMissing || missing.length > 0 || backgroundMissing || methodsMissing) && (ko ? " (부분 결과)" : " (partial report)")}
           <span className="mt-1 block break-all text-xs font-normal text-violet-100">{report.filename}</span>
         </button>
       ) : (
@@ -214,7 +215,7 @@ export default function HandbookFiles(props: Props) {
                 </span>
                 {chapter.status === "failed" ? (
                   <span className="text-xs text-amber-200">{ko ? "누락" : "Missing"}</span>
-                ) : backgroundMissing && chapter.id === "02" ? (
+                ) : (backgroundMissing && chapter.id === "02") || (methodsMissing && chapter.id === "03") ? (
                   <span className="text-xs text-amber-200">{ko ? "보완 필요" : "Incomplete"}</span>
                 ) : (
                   <span className="text-xs text-zinc-400">

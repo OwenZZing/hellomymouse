@@ -59,7 +59,8 @@ class GeminiReportTests(unittest.TestCase):
         self.assertEqual(self.generate.call_count, 4)
 
     def test_reports_request_json_while_key_checks_accept_text(self):
-        for prompt, field in (("HB:paper", "methods"), ("HB:concepts", "items"), ("HB:foundations", "items"),
+        for prompt, field in (("HB:paper", "methods"), ("HB:method_tail", "methods"),
+                              ("HB:concepts", "items"), ("HB:foundations", "items"),
                               ("HB:methods", "items"), ("HM:paper", "key_results"), ("HM:hypotheses", "hypotheses")):
             self.client.call("test", prompt + "\nWrite in Korean")
             config = self.generate.call_args.kwargs["config"]

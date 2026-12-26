@@ -11,6 +11,7 @@ def array(item):
 
 _strings = array({"type": "string"})
 _quotes = array(record("quote", page={"type": "integer"}))
+_methods = array(record("name category use spec evidence"))
 _background = record("ko en definition easy paper_id evidence", optional=("paper_id", "evidence"))
 _parent = record("ko en definition easy paper_id evidence", optional=("parent", "paper_id", "evidence"),
                  parent=_background)
@@ -21,8 +22,9 @@ REPORT_SCHEMAS = {
         "title topic question importance subject finding difficulty prerequisite",
         quotes=_quotes,
         terms=array(record("source ko en abbr sense")),
-        methods=array(record("name category use spec evidence")),
+        methods=_methods,
     ),
+    "HB:method_tail": record(methods=_methods),
     "HB:concepts": record(items=array(record(
         "id definition easy precise importance paper_id evidence", optional=("parent", "paper_id", "evidence"),
         specialization=_rank, parent=_parent,

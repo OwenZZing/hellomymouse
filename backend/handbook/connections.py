@@ -5,8 +5,14 @@ from typing import NamedTuple
 
 from .circuit import circuit_prerequisites
 
+_ENT1_NAMES = ("equilibrative nucleoside transporter 1", "type 1 equilibrative nucleoside transporter")
 _SYNONYMS = ({"astrocyte", "astrocytes", "성상교세포", "성상세포", "별세포"},
-             {"neuron", "neurons", "신경세포", "신경원", "뉴런"})
+             {"neuron", "neurons", "신경세포", "신경원", "뉴런"}, set(_ENT1_NAMES))
+
+
+def concept_key(name):
+    key = name.casefold()
+    return _ENT1_NAMES[0] if key in _ENT1_NAMES else key
 
 
 def equivalent_names(entry):
@@ -74,7 +80,7 @@ def _mentions(entry, fields, aliases, pattern):
 
 def _parent_entries(entries):
     def names(entry):
-        return {entry[k].casefold().replace("-", " ") for k in ("ko", "en") if entry.get(k)}
+        return {concept_key(entry[k].replace("-", " ")) for k in ("ko", "en") if entry.get(k)}
 
     by_name = defaultdict(set)
     for entry in entries:

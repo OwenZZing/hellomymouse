@@ -49,6 +49,9 @@ Justify the rating in impact_desc by explaining what would change relative to th
 the prediction held. Four or five stars need a concrete advance commensurate with that rubric.
 Do not reward speculative novelty or use the legend itself as a justification. Keep each field short.
 Use one metric per hypothesis and one short sentence per explanation. Copy requested IDs exactly.
+The title language exception applies only to published paper titles. Write each hypothesis name as
+a concise topic in the requested language (in Korean use a Korean noun phrase). Use only abbreviations
+copied exactly from that hypothesis's statement, including all letters and digits.
 Keep the shown JSON keys unchanged in every language.
 {"field":"","lab_overview":"","hypotheses":[{"id":"H1","name":"","source_ids":["P1"],
 "prior_evidence":"P1.1","prior_phrase":"","overlap":"extension","uncertainty":"",
@@ -258,6 +261,16 @@ def _hypothesis(item, papers, passages, findings):
     return h
 
 
+def _heading(idea, en):
+    name, statement = idea["name"], idea["statement"]
+    abbreviations = re.findall(r"(?<![A-Za-z0-9])[A-Za-z]*[A-Z][A-Za-z]*[A-Z0-9][A-Za-z0-9]*(?![A-Za-z0-9])", name)
+    tokens = set(re.findall(r"[A-Za-z0-9]+", statement))
+    if any(word not in tokens for word in abbreviations) or (
+            not en and re.search("[가-힣]", statement) and not re.search("[가-힣]", name)):
+        return statement
+    return name
+
+
 def _generate(client, papers, options, system, cache, progress):
     en = options.get("language") == "en"
     profile = {k: clean(options.get(k), 900) for k in PERSONAL if clean(options.get(k))}
@@ -323,7 +336,8 @@ def _generate(client, papers, options, system, cache, progress):
     if len(found) != len(IDS):
         raise RuntimeError("json_parse_failure")
     report = dict(cache["overview"], language="en" if en else "ko", lab_name=clean(options.get("lab_name"), 120),
-                  assigned_project=profile.get("assigned_project", ""), hypotheses=[dict(found[k]) for k in IDS])
+                  assigned_project=profile.get("assigned_project", ""),
+                  hypotheses=[dict(found[k], name=_heading(found[k], en)) for k in IDS])
     return starter_kit.attach_sources(report, papers)
 
 

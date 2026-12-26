@@ -84,6 +84,16 @@ for (const locale of ["ko", "en"]) {
     assert.equal(buttonCount(snippet), 1);
   });
 
+  test(locale + " partial methods keep the document available and identify the failed step", () => {
+    const warnings = [{ stage: "methods", paper: 2, reason: "partial_methods" },
+      { stage: "methods", paper: 2, reason: "quota_day" }];
+    const snippet = render(Files, { files: [handbook], chapters: readyChapters, locale, onDownload: assert.fail, warnings });
+    assert.ok(snippet.includes(ko ? "보완 필요" : "Incomplete"));
+    assert.ok(snippet.includes(ko ? "부분 결과" : "partial report"));
+    assert.equal(buttonCount(snippet), 1);
+    assert.equal(retryPlan({ status: "done", files: [handbook], warnings, needs_api: true }).issue.reason, "quota_day");
+  });
+
   test(locale + " home links the two tools in order and each route keeps its own language switch", () => {
     const prefix = ko ? "" : "/en";
     const routeRoot = compiled + (ko ? "/(ko)" : "");

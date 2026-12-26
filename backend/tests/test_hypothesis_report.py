@@ -58,6 +58,25 @@ class HypothesisPipelineTests(unittest.TestCase):
         self.assertEqual(list(third["already_covered"]), list(hm.IDS[:4]))
         self.assertEqual(len(self.reader.calls), 6)
 
+    def test_headings_match_report_language_and_statement_abbreviations(self):
+        self.build()
+        one = self.cache["ideas"]["H1"]
+        one.update(name="EXT1 and Extinction", statement="ENT1 결손은 소거 학습과 관련이 있다.")
+        self.assertEqual(hm._heading(one, False), one["statement"])
+        self.assertEqual(hm._heading(dict(one, name="EXT1과 소거"), False), one["statement"])
+        self.assertEqual(hm._heading(dict(one, name="ENT1 and Extinction"), False), one["statement"])
+        self.assertEqual(hm._heading(dict(one, name="ENT1과 소거"), False), "ENT1과 소거")
+        self.assertEqual(hm._heading(dict(one, name="ENT1 and Extinction"), True), "ENT1 and Extinction")
+        self.assertEqual(hm._heading(dict(one, statement="ENT11 결손"), True), "ENT11 결손")
+        self.reader.calls.clear()
+        result = self.build()
+        self.assertFalse(self.reader.calls)
+        doc = Document(self.root / result["files"][0]["filename"])
+        self.assertIn(one["statement"], doc.tables[0].rows[1].cells[0].text)
+        body = "\n".join(p.text for p in doc.paragraphs)
+        self.assertNotIn("EXT1", body)
+        self.assertEqual(body.count(one["statement"]), 1)
+
     def test_flat_list_with_unambiguous_ids_and_scores_needs_one_call(self):
         original = self.reader.call
 

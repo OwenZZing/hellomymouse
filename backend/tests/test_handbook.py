@@ -1338,8 +1338,14 @@ class HandbookTests(unittest.TestCase):
         paths, _, opts = example(self.root / "partial-tail", 1)
         call = self.reader.call
         requests = []
+        tails = []
 
         def respond(prompt, system, max_tokens):
+            if system.startswith("HB:method_tail"):
+                tails.append(json.loads(prompt)["listed"])
+                if len(tails) == 1:
+                    return '{"methods":[{"name":"CellProfiler","use":"unknown","evidence":"CellProfiler"}]}'
+                return '{"methods":[]}'
             data = json.loads(call(prompt, system, max_tokens))
             if system.startswith("HB:paper"):
                 data["terms"].append(dict(source="pixels", ko="픽셀", en="Pixels", sense="길이 단위"))
@@ -1354,13 +1360,57 @@ class HandbookTests(unittest.TestCase):
 
         with patch.object(self.reader, "call", respond):
             result = self.run_job(paths, [], opts)
-        self.assertFalse(result["needs_api"])
+        self.assertTrue(result["needs_api"])
         self.assertIn(dict(stage="methods", paper=1, reason="partial_methods"), result["warnings"])
         self.assertEqual(requests, [["C01", "C02"], ["C02"]])
         self.assertEqual(sum(stage == "HB:paper" for stage, *_ in self.reader.calls), 1)
         body = self.verify(result)
         self.assertIn("ImageJ", body["03"])
         self.assertNotIn("CellProfiler", body["03"])
+        self.cache = json.loads(json.dumps(self.cache))
+        self.reader.calls.clear()
+        with patch.object(self.reader, "call", respond):
+            restored = self.run_job(paths, [], opts)
+        self.assertFalse(restored["needs_api"])
+        self.assertEqual(tails, [["ImageJ"], ["ImageJ"]])
+        self.assertFalse(self.reader.calls)
+        self.assertEqual(body, self.verify(self.run_job(paths, [], opts, local=True)))
+
+    def test_flash_lite_recovers_only_missing_methods_and_malformed_background(self):
+        paths, _, opts = example(self.root / "lite-tail", 1)
+        self.reader.model = "gemini-3.5-flash-lite"
+        call = self.reader.call
+        attempts = []
+
+        def respond(prompt, system, max_tokens):
+            stage = system.splitlines()[0]
+            attempts.append(stage)
+            if stage == "HB:method_tail":
+                return json.dumps({"methods": [
+                    dict(name="ImageJ", use="영상 분석", category="프로그램", evidence="We used ImageJ"),
+                    dict(name="median", use="측정값의 대표값", category="통계", evidence="The median measured length"),
+                    dict(name="Missing", use="unknown", evidence="Missing"),
+                ]})
+            raw = call(prompt, system, max_tokens)
+            if stage == "HB:paper":
+                data = json.loads(raw)
+                data.pop("methods")
+                return json.dumps(data)[:-1] + ', "methods": [{"name":"med'
+            if stage == "HB:foundations" and attempts.count(stage) == 1:
+                return '{"items":[{"ko":"unfinished'
+            return raw
+
+        with patch.object(self.reader, "call", respond):
+            result = self.run_job(paths, [], opts)
+        self.assertFalse(result["needs_api"])
+        self.assertEqual(attempts.count("HB:paper"), 1)
+        self.assertEqual(attempts.count("HB:method_tail"), 1)
+        self.assertEqual(attempts.count("HB:foundations"), 2)
+        self.assertFalse(any(w["reason"] == "partial_methods" for w in result["warnings"]))
+        body = self.verify(result)
+        self.assertIn("ImageJ", body["03"])
+        self.assertIn("median", body["03"])
+        self.assertNotIn("Missing", body["03"])
         self.cache = json.loads(json.dumps(self.cache))
         self.assertEqual(body, self.verify(self.run_job(paths, [], opts, local=True)))
 
@@ -1400,6 +1450,27 @@ class HandbookTests(unittest.TestCase):
         self.assertIn("P01", body["01"])
         self.assertNotIn("Can two vertices in a tree have two different simple paths?", body["04"])
         self.assertEqual(body["04"].count("연구진은 ‘순환’에 관해 무엇을 알아보려 했을까?"), 1)
+
+    def test_catalogue_merges_ent1_names_but_keeps_ambiguous_acronyms(self):
+        def term(abbr, en, ko):
+            return dict(source=abbr, abbr=abbr, en=en, ko=ko, sense=ko)
+
+        first = term("ENT1", "equilibrative nucleoside transporter 1", "평형형 아데노신 수송체 1")
+        second = term("ENT1", "Type 1 equilibrative nucleoside transporter", "제1형 균등화 뉴클레오사이드 수송체")
+        papers = [
+            dict(id="P01", filename="one.pdf", topic="A", methods=[], terms=[
+                first, term("SEM", "standard error of the mean", "평균의 표준오차")]),
+            dict(id="P02", filename="two.pdf", topic="B", methods=[], terms=[
+                second, term("SEM", "scanning electron microscope", "주사 전자 현미경"),
+                term("ENT2", "equilibrative nucleoside transporter 2", "수송체 2")]),
+        ]
+        _, concepts, _ = catalogue(papers, {}, "")
+        self.assertEqual([c["abbr"] for c in concepts], ["ENT1", "SEM", "SEM", "ENT2"])
+        self.assertEqual(concepts[0]["uses"], {"P01": {"sense": first["sense"]}, "P02": {"sense": second["sense"]}})
+        alias = dict(en=second["en"], ko=second["ko"])
+        self.assertFalse(analysis.foundations([alias], concepts))
+        concepts[-1]["parent"] = alias
+        self.assertEqual(len(analysis.reading_order(concepts)), 4)
 
     def test_aliases_and_fabricated_evidence(self):
         src = {"title": "Verified title", "evidence": [(4, "results", "The ABC value was unchanged in the diagram.")]}

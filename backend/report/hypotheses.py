@@ -196,7 +196,8 @@ def render_report(data, path) -> None:
         h = hypotheses[key]
         start = len(doc.paragraphs)
         heading(key, f"{key}  {_text(h['name'])}", 2)
-        paragraph("", h["statement"])
+        if _text(h["name"]) != _text(h["statement"]):
+            paragraph("", h["statement"])
         prior = h.get("prior_source")
         if prior in papers:
             page = h["prior_page"]
