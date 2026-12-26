@@ -90,6 +90,10 @@ def method_group(entry):
     name = _canonical(entry["name"])
     if name in _PROGRAMS or re.fullmatch(r"CoLocali[sz]er(?: Pro)?|EthoVision(?: XT)?|Fiji|Python", name, re.I):
         return "software"
+    if (re.search(r"\b(?:thermal cycler|thermocycler|(?:q|rt[- ])?pcr (?:detection )?(?:system|instrument)|"
+                  r"confocal microscope)\b", name, re.I)
+            and not re.search(r"\b(?:software|driver|plugin|library|package)\b|소프트웨어|프로그램", name, re.I)):
+        return "equipment"
     if re.search(r"\bkit(?:s)?\b|키트", name, re.I):
         if _DEV_KIT.search(name):
             return "software"

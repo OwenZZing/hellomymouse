@@ -52,7 +52,7 @@ class RegionTests(unittest.TestCase):
         self.assertFalse(diagram)
 
     def test_preserves_original_sources_and_normalizes_korean_prose(self):
-        paper = dict(question="외부담창구(GPe)와 배측내측선조체의 관계는?", finding="외부 창백핵의 신호",
+        paper = dict(question="외부담창구(GPe)와 배측내측선조체의 관계는?", finding="외창백핵의 신호",
                      title="외부 창백핵", quotes=[dict(quote="외부 창백핵")])
         source = dict(id="C01", ko="외부 창백핵", en="external globus pallidus", abbr="GPe", uses={"P01": {}})
         terms, _ = circuit_context([source], False, {"P01": {"evidence": [(1, "results", PAIRS)]}})

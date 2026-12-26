@@ -1221,10 +1221,22 @@ class HandbookTests(unittest.TestCase):
                 self.assertFalse(restored["needs_api"])
                 self.assertEqual(body["03"], self.verify(restored, en)["03"])
 
+    def test_transport_system_translation_depends_on_context(self):
+        term = dict(ko="이동 수단", en="Transport system", definition="이동 수단은 세포막을 통한 물질 이동에 관여한다.",
+                    easy="이동 수단은 세포 안팎을 연결한다.")
+        entry = analysis._background(term)
+        self.assertEqual(entry["ko"], "막 수송 시스템")
+        self.assertTrue(entry["definition"].startswith("막 수송 시스템은 "))
+        self.assertTrue(entry["easy"].startswith("막 수송 시스템은 "))
+        self.assertEqual(analysis._background(dict(term, definition="대중교통과 도로를 포함한다."))["ko"], "이동 수단")
+
     def test_method_family_normalization_and_unknown_categories(self):
         from handbook.software import method_group
 
         for name, category, family, expected in [
+            ("iCycler IQ Real-Time PCR detection system", "software", "software", "equipment"),
+            ("Real-time PCR system software", "software", "software", "software"),
+            ("Confocal microscope", "실험", "experimental", "equipment"),
             ("EthoVision XT", "행동 분석", "", "software"), ("Image J", "영상 분석", "", "software"),
             ("CoLocalizer Pro", "영상 분석", "", "software"), ("measurement", "실험 기법", "", "experimental"),
             ("A package", "Statistical software", "", "software"), ("a proof", "Proof", "", "theory"),

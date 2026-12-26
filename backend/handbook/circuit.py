@@ -91,7 +91,7 @@ _PAIRED_REGIONS = {
                 "DLS는 등쪽 선조체 가운데 뇌의 중심선에서 먼 바깥쪽 부위입니다.",
                 "The DLS is the part of the dorsal striatum farther from the brain’s midline."),
     "pallidum": ("GPe", "external globus pallidus",
-                 ("외측 창백핵", "외부 창백핵", "외측 담창구", "외부 담창구", "창백핵 외절", "외측 창상구"),
+                 ("외측 창백핵", "외창백핵", "외부 창백핵", "외측 담창구", "외부 담창구", "창백핵 외절", "외측 창상구"),
                  "GPe는 기저핵에 속하는 창백핵의 바깥 부분으로, 선조체에서 신호를 받습니다.",
                  "The GPe is the outer part of the globus pallidus, a basal ganglia structure that receives input from the striatum."),
 }

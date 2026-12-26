@@ -396,6 +396,10 @@ def _background(candidate, depth=2, sources=None):
     if not isinstance(candidate, dict) or depth == 0:
         return None
     parent = fields(candidate, "ko en definition easy")
+    if (parent["en"].casefold() == "transport system" and parent["ko"] == "이동 수단"
+            and "세포막" in parent["definition"]):
+        for key in ("ko", "definition", "easy"):
+            parent[key] = parent[key].replace("이동 수단", "막 수송 시스템")
     if (not all(parent.values()) or max(len(parent["ko"]), len(parent["en"])) > 100
             or re.search(r"(?i)(?<!\w)P\d{2,}|\[\s*\d|\b(?:https?://|www\.)", " ".join(parent.values()))):
         return None
