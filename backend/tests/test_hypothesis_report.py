@@ -47,14 +47,68 @@ class HypothesisPipelineTests(unittest.TestCase):
 
         self.reader.call = first_response
         self.assertEqual(self.build()["files"][0]["status"], "ready")
-        first, second = self.synthesis()
+        first, second, third = self.synthesis()
         self.assertEqual(first["impact_rubric"], [list(pair) for pair in hm.STAR_LEGEND])
         self.assertEqual(first["student"]["assigned_project"], "영상 측정")
         self.assertEqual(first["focus_sources"], ["P1", "P2"])
         self.assertEqual([p["is_reference"] for p in first["papers"]], [False, False, True])
-        self.assertEqual(second["requested_ids"], list(hm.IDS[1:]))
+        self.assertEqual(second["requested_ids"], list(hm.IDS[1:4]))
+        self.assertEqual(third["requested_ids"], list(hm.IDS[4:]))
         self.assertEqual(list(second["already_covered"]), ["H1"])
-        self.assertEqual(len(self.reader.calls), 5)
+        self.assertEqual(list(third["already_covered"]), list(hm.IDS[:4]))
+        self.assertEqual(len(self.reader.calls), 6)
+
+    def test_flat_list_with_unambiguous_ids_and_scores_needs_one_call(self):
+        original = self.reader.call
+
+        def variable(*args, **kwargs):
+            result = json.loads(original(*args, **kwargs))
+            if "hypotheses" not in result:
+                return json.dumps(result)
+            rows = result["hypotheses"]
+            for i, value in enumerate((4, "4/5", "★★★★", "4", "⭐⭐⭐⭐", "★★★★☆", "★ ★ ★ ★ ☆")):
+                rows[i].update(id=i+1 if i % 2 else f"h0{i+1}", impact_stars=value, source_ids="P01, p02")
+            return "```json\n" + json.dumps(rows) + "\n```"
+
+        self.reader.call = variable
+        self.assertEqual(self.build()["files"][0]["status"], "ready")
+        self.assertEqual(len(self.synthesis()), 1)
+        for h in self.cache["ideas"].values():
+            self.assertEqual(h["impact_stars"], "★★★★☆")
+            self.assertEqual(h["source_ids"], ["P1", "P2"])
+        for value in (0, True, 6, "4.5", "★★☆★", "4/6"):
+            self.assertFalse(hm._rating(value))
+
+    def test_truncated_array_retries_only_incomplete_rows(self):
+        original = self.reader.call
+
+        def truncated(*args, **kwargs):
+            result = json.loads(original(*args, **kwargs))
+            if "hypotheses" in result and len(self.synthesis()) == 1:
+                return '{"hypotheses":' + json.dumps(result["hypotheses"][:2])[:-1] + ',{"id":"H3","name":"cut'
+            return json.dumps(result)
+
+        self.reader.call = truncated
+        self.assertEqual(self.build()["files"][0]["status"], "ready")
+        self.assertEqual([r["requested_ids"] for r in self.synthesis()],
+                         [list(hm.IDS), ["H3", "H4", "H5"], ["H6", "H7"]])
+
+    def test_malformed_replies_split_once_and_resume_without_repeating_full_batch(self):
+        original = self.reader.call
+
+        def broken(*args, **kwargs):
+            data = original(*args, **kwargs)
+            return "invalid private-text" if "requested_ids" in json.loads(args[0]) else data
+
+        self.reader.call = broken
+        with self.assertRaisesRegex(RuntimeError, "^json_parse_failure$"):
+            self.build()
+        self.assertEqual([len(r["requested_ids"]) for r in self.synthesis()], [7, 4, 3])
+        self.assertNotIn("private-text", json.dumps(self.cache))
+        self.reader = IdeaReader()
+        self.assertEqual(self.build()["files"][0]["status"], "ready")
+        self.assertEqual([len(r["requested_ids"]) for r in self.synthesis()], [4, 3])
+        self.assertEqual(len(self.reader.calls), 2)
 
     def test_retry_after_restart_only_requests_unfinished_hypothesis(self):
         original = self.reader.call

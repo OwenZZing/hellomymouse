@@ -55,6 +55,7 @@ const reasons: Labels = {
   zip_failed: ["ZIP으로 묶지 못했습니다. 완성된 파일은 개별로 받을 수 있습니다.", "The ZIP could not be created. Download the ready files individually."],
   no_lab_papers: ["분석에 성공한 연구실 논문이 없습니다. 텍스트를 선택할 수 있는 연구실 PDF를 한 편 이상 올려 주세요.", "No lab paper could be analyzed. Upload at least one lab PDF with selectable text."],
   partial_excerpt: ["긴 PDF는 여러 쪽에서 나눠 발췌했습니다. 빠진 맥락은 원문에서 확인하세요.", "Excerpts from different pages were used for this long PDF. Consult the original for the full context."],
+  partial_methods: ["응답이 도중에 끝나 원문에서 확인한 방법만 수록했어요. 일부 방법이 빠졌을 수 있습니다.", "The response ended early. Only verified methods are included, so some may be missing."],
   unreadable_pages: ["텍스트를 추출할 수 없는 쪽은 분석에서 제외했습니다.", "Pages without readable text were excluded from the analysis."],
   invalid_request: ["요청 형식이 올바르지 않습니다. 페이지를 새로 고친 뒤 설정을 확인하세요.", "The request was invalid. Refresh the page and check your settings."],
   invalid_api_key: ["제공자가 API 키를 거부했습니다. 선택한 제공자의 키가 맞는지 확인하고 다시 입력하세요.", "The provider rejected the API key. Check that the key belongs to the selected provider and enter it again."],

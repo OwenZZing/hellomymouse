@@ -78,5 +78,12 @@ def gemini_options(model: str, max_tokens: int, system_prompt: str = '') -> dict
     if model == 'gemini-helium':
         options['thinking_config'] = {'thinking_level': 'MINIMAL' if max_tokens <= 10 else 'LOW'}
     if system_prompt.startswith(('HB:', 'HM:')) and model in ('gemini-helium', 'gemini-3.5-flash-lite'):
+        if __package__:
+            from .report_schema import REPORT_SCHEMAS
+        else:
+            from report_schema import REPORT_SCHEMAS
         options['response_mime_type'] = 'application/json'
+        stage = system_prompt.partition('\n')[0]
+        if stage in REPORT_SCHEMAS:
+            options['response_json_schema'] = REPORT_SCHEMAS[stage]
     return options

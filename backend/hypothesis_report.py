@@ -48,6 +48,8 @@ including all five star positions. Assess impact independently of difficulty, co
 Justify the rating in impact_desc by explaining what would change relative to the closest result if
 the prediction held. Four or five stars need a concrete advance commensurate with that rubric.
 Do not reward speculative novelty or use the legend itself as a justification. Keep each field short.
+Use one metric per hypothesis and one short sentence per explanation. Copy requested IDs exactly.
+Keep the shown JSON keys unchanged in every language.
 {"field":"","lab_overview":"","hypotheses":[{"id":"H1","name":"","source_ids":["P1"],
 "prior_evidence":"P1.1","prior_phrase":"","overlap":"extension","uncertainty":"",
 "statement":"","rationale":"","novelty":"","impact_stars":"★★★☆☆","impact_desc":"",
@@ -73,13 +75,48 @@ def _secondary_finding(evidence):
     return max(candidates, key=lambda c: c[0])[1] if candidates else None
 
 
+def _idea_response(text):
+    start = re.search(r"[\[{]", text)
+    if not start:
+        raise ValueError("json_parse_failure")
+    decoder = json.JSONDecoder()
+    try:
+        result, _ = decoder.raw_decode(text, start.start())
+    except json.JSONDecodeError:
+        array = re.search(r'"(?:hypotheses|items)"\s*:\s*\[', text)
+        if start.group() != "[" and not array:
+            return _parse_json_response(text)
+        pos = start.end() if start.group() == "[" else array.end()
+        result = []
+        separator = re.compile(r"[\s,]*")
+        for _ in IDS:
+            pos = separator.match(text, pos).end()
+            try:
+                row, pos = decoder.raw_decode(text, pos)
+            except json.JSONDecodeError:
+                break
+            result.append(row)
+    if isinstance(result, list):
+        return {"hypotheses": result}
+    if not isinstance(result, dict):
+        raise ValueError("json_parse_failure")
+    if "id" in result and "statement" in result:
+        return {"hypotheses": [result]}
+    rows = result.get("hypotheses", result.get("items", result))
+    if isinstance(rows, dict):
+        rows = [{"id": key, **row} for key, row in rows.items()
+                if isinstance(row, dict) and re.fullmatch(r"[Hh]?0?[1-7]", key)]
+    return {**result, "hypotheses": rows}
+
+
 def _ask(client, stage, system, payload, budget):
     if client is None:
         raise RuntimeError("provider_error")
     try:
         response = client.call(json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
                                f"HM:{stage}\n{system}", max_tokens=budget)
-        result = _parse_json_response(response) if isinstance(response, str) else None
+        parse = _idea_response if stage == "hypotheses" else _parse_json_response
+        result = parse(response) if isinstance(response, str) else None
         if not isinstance(result, dict):
             raise ValueError("json_parse_failure")
         return result
@@ -179,15 +216,36 @@ def _review(h, item, passages, findings):
         h["review"] = "impact"
 
 
+def _identifier(value, prefix):
+    text = str(value) if type(value) is int else clean(value).upper()
+    match = re.fullmatch(prefix + r"?\s*0*([1-9][0-9]*)", text)
+    return prefix + match[1] if match else ""
+
+
+def _rating(value):
+    number = str(value) if type(value) is int else "".join(clean(value).split())
+    number = number.replace("⭐", "★").replace("\ufe0f", "")
+    if number in STARS:
+        return number
+    if re.fullmatch(r"★{1,5}", number):
+        return number.ljust(5, "☆")
+    match = re.fullmatch(r"([1-5])(?:/5)?", number)
+    return ("★" * int(match[1])).ljust(5, "☆") if match else ""
+
+
 def _hypothesis(item, papers, passages, findings):
     h = fields(item, "name statement novelty rationale feasibility period estimated_cost impact_desc baseline fallback_plan uncertainty")
-    stars = "".join(clean(item.get("impact_stars")).split())
+    stars = _rating(item.get("impact_stars"))
     refs = item.get("source_ids")
+    if isinstance(refs, str):
+        refs = re.split(r"\s*[,;·]\s*|\s+", refs.strip())
+    elif type(refs) is int:
+        refs = [refs]
     if stars not in STARS or not isinstance(refs, list):
         return None
-    if not all(isinstance(v, str) and v in papers for v in refs):
+    ids = list(dict.fromkeys(_identifier(v, "P") for v in refs))
+    if not all(key in papers for key in ids):
         return None
-    ids = list(dict.fromkeys(refs))
     if not any(not papers[key]["is_reference"] for key in ids):
         return None
     if not all(h[k] for k in ("name", "statement", "rationale", "impact_desc", "feasibility", "period")):
@@ -229,31 +287,39 @@ def _generate(client, papers, options, system, cache, progress):
         cache.update(context=key, ideas={}, overview={})
     found = cache["ideas"]
     cache["stage"] = "hypotheses"
-    for attempt in range(2):
-        missing = [hid for hid in IDS if hid not in found]
-        if not missing:
-            break
+    def request(missing, percent):
         progress(("Evaluating evidence for " if en else "가설과 논문 근거 연결 중 · ") + ", ".join(missing),
-                 62 if not attempt else 82)
+                 percent)
         prior = {k: v["statement"] for k, v in found.items()}
         try:
             result = _ask(client, "hypotheses", system + SYNTHESIS,
                           dict(payload, requested_ids=missing, already_covered=prior), min(8192, 900+1150*len(missing)))
         except RuntimeError as exc:
-            if str(exc) == "json_parse_failure" and not attempt:
-                continue
+            if str(exc) == "json_parse_failure":
+                return
             raise
-        if not cache["overview"]:
-            cache["overview"] = fields(result, "lab_overview field")
+        for key, value in fields(result, "lab_overview field").items():
+            if value:
+                cache["overview"].setdefault(key, value)
         for item in items(result, "hypotheses"):
-            if item.get("id") not in missing:
+            hid = _identifier(item.get("id", item.get("hypothesis_id")), "H")
+            if hid not in missing or hid in found:
                 continue
-            hid = item["id"]
-            if hid in found:
-                continue
-            h = _hypothesis(item, by_id, passages, findings)
+            h = _hypothesis(dict(item, id=hid), by_id, passages, findings)
             if h and not any(h["statement"].casefold() == v["statement"].casefold() for v in found.values()):
                 found[hid] = h
+
+    missing = [hid for hid in IDS if hid not in found]
+    if missing and (len(missing) <= 4 or cache.get("split_context") != key):
+        request(missing, 62)
+    missing = [hid for hid in missing if hid not in found]
+    if len(missing) > 4:
+        cache["split_context"] = key
+        middle = (len(missing) + 1) // 2
+        request(missing[:middle], 74)
+        request(missing[middle:], 85)
+    elif missing:
+        request(missing, 82)
     if len(found) != len(IDS):
         raise RuntimeError("json_parse_failure")
     report = dict(cache["overview"], language="en" if en else "ko", lab_name=clean(options.get("lab_name"), 120),

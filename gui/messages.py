@@ -1,4 +1,6 @@
 REASONS = {
+    'partial_methods': ('응답이 도중에 끝나 일부 연구 방법이 빠졌을 수 있습니다.',
+                        'The response ended early. Some methods may be missing.'),
     'partial_excerpt': ('긴 원문은 여러 쪽에서 일부만 발췌했습니다.',
                         'Only selected passages across the long PDF were analyzed.'),
     'unreadable_pages': ('일부 페이지에서 텍스트를 읽지 못했습니다.',

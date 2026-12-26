@@ -54,7 +54,7 @@ export function retryPlan(result: JobStatus) {
     return { needsKey, issue: { stage: "zip", reason: reasonCode(legacyZip.error || "zip_failed") } };
   }
   if (needsKey) {
-    const warning = result.warnings?.find(item => !["partial_excerpt", "unreadable_pages", "pdf_unreadable"].includes(item.reason));
+    const warning = result.warnings?.find(item => !["partial_excerpt", "unreadable_pages", "pdf_unreadable", "partial_methods"].includes(item.reason));
     return { needsKey, issue: { stage: warning?.stage || "paper", reason: reasonCode(warning?.reason) } };
   }
 }

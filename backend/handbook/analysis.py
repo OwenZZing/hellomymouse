@@ -416,23 +416,52 @@ def _foundation_items(raw, sources=None):
     return {"items": result, "groups": groups}
 
 
-def _complete_items(raw):
-    start = re.match(r'^\{\s*"items"\s*:\s*\[\s*', raw)
-    if not start:
-        return [], False
-    rows, pos = [], start.end()
+def _complete_items(raw, pos):
+    rows = []
     decoder = json.JSONDecoder()
+    comma = re.compile(r"\s*,\s*")
     while pos < len(raw) and raw[pos] == "{":
         try:
             item, pos = decoder.raw_decode(raw, pos)
         except json.JSONDecodeError:
             break
         rows.append(item)
-        separator = re.compile(r"\s*,\s*").match(raw, pos)
+        separator = comma.match(raw, pos)
         if not separator:
             break
         pos = separator.end()
     return rows, raw[pos:].lstrip().startswith("]")
+
+
+def _model_object(raw, kind):
+    require(isinstance(raw, str))
+    raw = raw.strip().lstrip("\ufeff").lstrip()
+    if not raw.startswith(("{", "[")):
+        start = re.search(r"[\[{]", raw)
+        require(start)
+        raw = raw[start.start():]
+    try:
+        obj, _ = json.JSONDecoder().raw_decode(raw)
+        if isinstance(obj, list) and kind in ("concepts", "methods", "foundations"):
+            obj = {"items": obj}
+        require(isinstance(obj, dict))
+        return obj, True
+    except json.JSONDecodeError:
+        if kind == "paper":
+            start = re.search(r',\s*"methods"\s*:\s*\[\s*', raw)
+            if not start:
+                raise
+            obj = json.loads(raw[:start.start()] + "}")
+            require(isinstance(obj, dict) and "methods" not in obj)
+            rows, complete = _complete_items(raw, start.end())
+            require(rows or complete)
+            return dict(obj, methods=rows), complete
+        start = re.match(r'^\{\s*"items"\s*:\s*\[\s*', raw)
+        if not start:
+            raise
+        rows, complete = _complete_items(raw, start.end())
+        require(rows)
+        return {"items": rows}, complete
 
 
 def foundations(candidates, concepts):
@@ -570,22 +599,28 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
             raise RuntimeError(stopped or "provider_error")
         try:
             raw = client.call(model_prompt, instruction, max_tokens=4096 if kind in ("paper", "concepts", "methods") else 3072)
-            raw = re.sub(r"^```(?:json)?\s*|```$", "", raw.strip(), flags=re.I)
-            try:
-                obj = json.loads(raw)
-            except json.JSONDecodeError:
-                rows, complete = _complete_items(raw)
-                if rows and kind in ("foundations", "concepts", "methods"):
-                    obj = {"items": rows}
-                    if kind == "foundations" and not complete:
-                        cache["partial_foundations"] = {"digest": digest, "items": check(obj)["items"]}
-                        raise
-                elif raw.endswith("]"):
-                    obj = json.loads(raw + "}")
-                else:
-                    raise
-            require(isinstance(obj, dict))
+            obj, complete = _model_object(raw, kind)
+            if not complete and kind == "foundations":
+                cache["partial_foundations"] = {"digest": digest, "items": check(obj)["items"]}
+                raise ValueError("json_parse_failure")
+            if not complete and kind in ("concepts", "methods"):
+                accepted = {}
+                for row in items(obj, "items"):
+                    key = clean(row.get("id"))
+                    if key not in payload["items"]:
+                        continue
+                    try:
+                        accepted.update(validate(kind, {"items": [row]}, {key: payload["items"][key]}, lab_sources))
+                    except ValueError:
+                        continue
+                if accepted and len(accepted) < len(payload["items"]):
+                    key = fingerprint([system, profile, kind, payload])
+                    cache.setdefault("partial_sections", {})[key] = accepted
+                    raise ValueError("json_parse_failure")
             value = check(obj)
+            if not complete and kind == "paper":
+                require(value["methods"])
+                value["partial_methods"] = True
         except Exception as exc:
             reason = failure_reason(exc)
             if reason in STOP:
@@ -623,6 +658,8 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
                                  lambda obj: parse_paper(obj, source)))
             except RuntimeError as exc:
                 paper["error"] = str(exc)
+            if paper.get("partial_methods"):
+                warnings.append({"paper": i, "stage": "methods", "reason": "partial_methods"})
             for key, reason in (("blank", "unreadable_pages"), ("partial", "partial_excerpt")):
                 if paper[key]:
                     warnings.append({"paper": i, "stage": "paper", "reason": reason})
@@ -661,6 +698,11 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
                     warnings.append({"stage": kind, "reason": str(exc)})
                     return None
                 split_batches.append(digest)
+        recovered = cache.get("partial_sections", {}).get(fingerprint([system, profile, kind, payload]))
+        if recovered:
+            missing = {k: v for k, v in batch.items() if k not in recovered}
+            rest = section(number, kind, {"items": missing}, missing)
+            return {**recovered, **rest} if rest else None
         parts = list(batch.items())
         mid = len(parts) // 2
         results = [section(number, kind, {"items": dict(part)}, dict(part)) for part in (parts[:mid], parts[mid:])]

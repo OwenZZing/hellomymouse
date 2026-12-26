@@ -1334,6 +1334,43 @@ class HandbookTests(unittest.TestCase):
         self.assertEqual([v[0] for v in self.reader.calls], ["HB:concepts"])
         self.assertIn("배경지식과 용어", restored["02"])
 
+    def test_truncated_method_tail_and_partial_concepts_keep_verified_work(self):
+        paths, _, opts = example(self.root / "partial-tail", 1)
+        call = self.reader.call
+        requests = []
+
+        def respond(prompt, system, max_tokens):
+            data = json.loads(call(prompt, system, max_tokens))
+            if system.startswith("HB:paper"):
+                data["terms"].append(dict(source="pixels", ko="픽셀", en="Pixels", sense="길이 단위"))
+                records = data.pop("methods")
+                return ('\ufeff\nHere is your answer:\n``` JSON\n' + json.dumps(data)[:-1] +
+                        ', "methods": [ ' + json.dumps(records[0]) + ', {"name":"CellProfiler", "evidence":"')
+            if system.startswith("HB:concepts"):
+                requests.append(list(json.loads(prompt)["items"]))
+                if len(requests) == 1:
+                    return '{"items": [' + json.dumps(data["items"][0]) + ', {"id": "C02", "easy": "cut'
+            return "\n``` json\n" + json.dumps(data) + "\n```\nDone."
+
+        with patch.object(self.reader, "call", respond):
+            result = self.run_job(paths, [], opts)
+        self.assertFalse(result["needs_api"])
+        self.assertIn(dict(stage="methods", paper=1, reason="partial_methods"), result["warnings"])
+        self.assertEqual(requests, [["C01", "C02"], ["C02"]])
+        self.assertEqual(sum(stage == "HB:paper" for stage, *_ in self.reader.calls), 1)
+        body = self.verify(result)
+        self.assertIn("ImageJ", body["03"])
+        self.assertNotIn("CellProfiler", body["03"])
+        self.cache = json.loads(json.dumps(self.cache))
+        self.assertEqual(body, self.verify(self.run_job(paths, [], opts, local=True)))
+
+    def test_incomplete_paper_is_not_replaced_with_a_nested_method_or_missing_fields(self):
+        for raw in ('{"methods":[{"name":"test"}', '{"finding":"missing", "methods":[{"name":',
+                    '{"question":"How?", "methods":[{"name":"A"}', '{"items":'):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                obj, _ = analysis._model_object(raw, "paper")
+                parse_paper(obj, {})
+
     def test_no_usable_lab_source_and_broken_paper(self):
         bad = self.root / "unreadable.pdf"
         bad.write_bytes(b"broken")
