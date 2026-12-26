@@ -3,6 +3,7 @@ from collections import Counter
 from .analysis import clean
 from .connections import STATISTICS_TITLE, connections, overview as connection_overview
 from .software import METHOD_GROUPS, method_group
+from .terminology import matches_language
 from .word import link, run
 
 
@@ -269,7 +270,10 @@ def methods(doc, data, ready):
             doc.heading(v["id"], v["name"])
             count, total = len(v["uses"]), len(data["labs"])
             frequency = t(f"연구실 논문 {total}편 중 {count}편", f"{count} of {total} lab papers")
-            category = v["category"] if v["category"].casefold() != title.casefold() else ""
+            category = v["category"]
+            if (not matches_language(category, doc.en) or category.casefold() == title.casefold()
+                    or method_group({"name": "", "category": category}) not in (key, "other")):
+                category = ""
             sources = [pid for pid in doc.citations if pid in v["uses"]]
             doc.paragraph(join([category, frequency]), compact=True, sources=sources).paragraph_format.keep_with_next = True
             if not v["output"] or v["output"].endswith((".", "!", "?", "。")):

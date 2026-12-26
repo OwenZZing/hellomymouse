@@ -1,8 +1,9 @@
 """Unified AI API client supporting Claude, OpenAI, Gemini, and OpenRouter."""
 from __future__ import annotations
 import time
+from gemini_limits import request as gemini_request
 from config import MODEL_OUTPUT_CAP, OPENROUTER_FREE_MODELS, gemini_options, resolve_model
-from provider_errors import ProviderQuotaError, check_gemini_quota, openai_limit_error
+from provider_errors import ProviderQuotaError, openai_limit_error
 
 # Safety fallback order. We skip the current model so the "fallback" path
 # always tries a genuinely different model instead of repeating the same call.
@@ -16,6 +17,7 @@ class APIClient:
     def __init__(self, provider: str, api_key: str, model: str = ''):
         self.provider = provider.lower()
         self.api_key = api_key
+        self.on_rate_wait = None
         self.model = resolve_model(self.provider, model)
 
         if self.provider == 'claude':
@@ -218,7 +220,7 @@ class APIClient:
             )
         raise RuntimeError(
             f'OpenRouter 무료 모델이 모두 응답하지 않습니다. '
-            f'잠시 후 다시 시도하거나, Gemini Helium을 사용해보세요. '
+            f'잠시 후 다시 시도하거나, Gemini Flash Lite를 사용해보세요. '
             f'(마지막 오류: {last_error})'
         )
 
@@ -236,7 +238,7 @@ class APIClient:
             return True
         return False
 
-    def _gemini_generate(self, model: str, contents, max_tokens: int):
+    def _gemini_generate(self, model: str, contents, max_tokens: int, system_prompt: str = ''):
         """Low-level Gemini generate_content call with 503/overload retry.
         Gemini Flash 무료 티어는 가끔 503 UNAVAILABLE을 던지는데, 보통 일시적이라
         exponential backoff로 재시도하면 대부분 성공함."""
@@ -245,17 +247,16 @@ class APIClient:
         # 5회 재시도: 1s, 3s, 7s, 15s, 30s (총 ~56초)
         for attempt, wait_s in enumerate([1, 3, 7, 15, 30]):
             try:
-                return self._client.models.generate_content(
+                return gemini_request(self.api_key, model, lambda: self._client.models.generate_content(
                     model=model,
                     contents=contents,
                     config=types.GenerateContentConfig(
                         max_output_tokens=max_tokens,
                         safety_settings=self._safety_settings,
-                        **gemini_options(model, max_tokens),
+                        **gemini_options(model, max_tokens, system_prompt),
                     ),
-                )
+                ), self.on_rate_wait)
             except Exception as e:
-                check_gemini_quota(e)
                 err = str(e).lower()
                 # 503/UNAVAILABLE/overloaded — 재시도 가능
                 if '503' in err or 'unavailable' in err or 'overloaded' in err or 'high demand' in err:
@@ -293,7 +294,7 @@ class APIClient:
 
         # Attempt 1: original model
         try:
-            response = self._gemini_generate(self.model, contents, max_tokens)
+            response = self._gemini_generate(self.model, contents, max_tokens, system_prompt)
             if not self._is_safety_blocked(response):
                 return response.text
         except ProviderQuotaError:
@@ -333,7 +334,7 @@ class APIClient:
 
         try:
             time.sleep(1)
-            response = self._gemini_generate(self.model, contents_v2, max_tokens)
+            response = self._gemini_generate(self.model, contents_v2, max_tokens, system_prompt)
             if not self._is_safety_blocked(response):
                 return response.text
         except ProviderQuotaError:
@@ -342,13 +343,13 @@ class APIClient:
             pass  # Fall through to model fallback
 
         # Attempt 3: fallback to a different model
-        if self.model in {'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-pro-preview'}:
+        if self.model in {'gemini-3.6-flash', 'gemini-3.1-pro-preview'}:
             for fallback_model in _GEMINI_FALLBACK_MODELS:
                 if fallback_model == self.model:
                     continue
                 try:
                     time.sleep(1)
-                    response = self._gemini_generate(fallback_model, contents_v2, max_tokens)
+                    response = self._gemini_generate(fallback_model, contents_v2, max_tokens, system_prompt)
                     if not self._is_safety_blocked(response):
                         return response.text
                 except ProviderQuotaError:

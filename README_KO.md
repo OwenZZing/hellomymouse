@@ -56,6 +56,8 @@ Word 탐색 창에서 장과 절을 바로 찾을 수 있습니다. 본문의 `[
 
 홈페이지에서 Research Starter Kit 바로 아래의 [Hypothesis Maker](https://hellomymouse.com/tools/hypotheses)를 선택하세요. 연구실 논문과 외부 참고 논문을 나누어 올리고 원하는 프로젝트를 고르면 `가설 보고서.docx`에서 H1~H7과 기존 임팩트 별점, 관련 논문과 근거를 비교할 수 있습니다.
 
+가설마다 가까운 선행 결과와 제안한 차이를 대조합니다. 이미 보고된 결과와 겹치거나 근거를 확인할 수 없으면 별점 대신 **평가 보류**와 이유를 표시합니다. 검토 범위는 업로드한 논문의 발췌문입니다.
+
 두 도구의 분석은 별개입니다. 각각 시작하면 모델 호출이 발생합니다. 같은 작업에서 재시도할 때는 저장된 논문 분석과 완성된 가설을 재사용합니다. Word 저장만 실패한 경우에는 추가 호출 없이 복구할 수 있습니다.
 
 ## API 비용과 키 보호
@@ -70,10 +72,12 @@ Word 탐색 창에서 장과 절을 바로 찾을 수 있습니다. 본문의 `[
 |---|---|---|---|
 | Anthropic | Claude Sonnet 5.6 | [키 발급](https://platform.claude.com/keys/api-keys) | [요금표](https://platform.claude.com/docs/en/about-claude/pricing) |
 | OpenAI | GPT-6.1 Terra | [키 발급](https://platform.openai.com/api-keys) | [요금표](https://developers.openai.com/api/docs/pricing) |
-| Google | Gemini Helium | [키 발급](https://aistudio.google.com/apikey) | [요금표](https://aistudio.google.com/docs/pricing) |
+| Google | Gemini 3.5 Flash Lite | [키 발급](https://aistudio.google.com/apikey) | [요금표](https://aistudio.google.com/docs/pricing) |
 | OpenRouter | `openrouter/free` | [키 발급](https://openrouter.ai/settings/keys) | [무료 모델 선택 방식](https://openrouter.ai/openrouter/free) |
 
 API 비용은 모델과 입출력 토큰 수에 따라 달라집니다. Gemini의 무료 사용 가능 여부와 [요청 한도](https://aistudio.google.com/docs/rate-limits)는 모델과 프로젝트의 요금 등급에 따라 다릅니다. OpenRouter는 요청마다 사용 가능한 무료 모델을 선택하므로 응답 품질과 대기 시간이 달라질 수 있으며 [사용 한도](https://openrouter.ai/docs/api_reference/limits)가 적용됩니다.
+
+논문 분석과 항목별 설명은 각각 요청으로 집계됩니다. Gemini로 보고서를 만들 때 일시적인 분당 한도에 걸리면 잠시 기다린 뒤 해당 요청을 한 번 더 시도합니다. 일일 한도에 도달하면 자동 재시도를 멈춥니다. 웹에서 다른 Gemini 모델을 쓰다가 일일 한도에 걸리면 **Flash Lite로 이어서 만들기**를 선택할 수 있습니다. 데스크톱에서는 모델을 바꾼 뒤 **실패한 항목 재시도**를 누르세요. 새 모델의 한도와 요금이 적용됩니다.
 
 데스크톱 앱은 `keyring`을 통해 제공사별 API 키를 운영체제의 자격 증명 저장소에 보관합니다. 설정 파일에는 키를 비워 둡니다. 저장소를 사용할 수 없으면 다음 실행 때 키를 다시 입력하세요. 공용 컴퓨터에서는 사용 후 저장소의 `HypothesisMaker` 항목을 삭제하세요.
 

@@ -5,6 +5,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from docx import Document
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import hypothesis_report as hm
@@ -97,3 +99,98 @@ class HypothesisPipelineTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "pdf_unreadable"):
             self.build()
         self.assertEqual(self.reader.calls, [])
+
+    def test_secondary_result_blocks_exclusive_claim_without_an_extra_call(self):
+        original = self.reader.call
+        extract = hm.extract
+        result_sentence = "We found a similar effect using an ethanol-containing reward (Supplementary Figs. 6a, 12b)."
+
+        def source(path, name):
+            data = extract(path, name)
+            if path == self.labs[1]:
+                data["evidence"].append((9, "discussion", "Another condition was examined. " + result_sentence))
+            return data
+
+        def misleading(*args, **kwargs):
+            result = json.loads(original(*args, **kwargs))
+            if "hypotheses" in result:
+                passages = self.synthesis()[0]["evidence_by_id"]
+                key = next(k for k, v in passages.items() if v == {"page": 9, "text": result_sentence})
+                self.assertTrue(key.startswith("P2."))
+                result["hypotheses"][3].update(
+                    source_ids=["P2"], prior_evidence=key, prior_phrase="an ethanol-containing reward",
+                    novelty="설탕물 모델에 국한되었던 연구를 에탄올로 확장한다.",
+                    rationale="설탕물만 다뤘다.", impact_stars="★★★★★", impact_desc="독보적인 성과다.")
+            return json.dumps(result)
+
+        self.reader.call = misleading
+        with patch.object(hm, "extract", side_effect=source):
+            output = self.build()
+        self.assertEqual(len(self.reader.calls), 4)
+        self.assertEqual(output["files"][0]["status"], "ready")
+        doc = Document(self.root / output["files"][0]["filename"])
+        self.assertEqual(doc.tables[0].rows[4].cells[1].text, "평가 보류")
+        self.assertNotIn("설탕물", doc._element.xml)
+        self.assertNotIn("독보적인 성과", doc._element.xml)
+        self.assertIn("P2 원문 9쪽", doc._element.xml)
+        self.assertEqual(doc.tables[0].rows[7].cells[1].text, "★★★★☆")
+
+    def test_secondary_evidence_never_splices_blocks(self):
+        self.assertIsNone(hm._secondary_finding([
+            (4, "discussion", "We also observed a difference\n\nA different paragraph starts here.")
+        ]))
+
+    def test_unsupported_or_repeated_claims_do_not_receive_high_stars(self):
+        self.options["language"] = "en"
+        original = self.reader.call
+
+        def review(*args, **kwargs):
+            result = json.loads(original(*args, **kwargs))
+            if "hypotheses" in result:
+                h = result["hypotheses"]
+                h[0]["prior_evidence"] = "P9.1"
+                h[1]["prior_evidence"] = "P2.1"
+                h[2]["statement"] = "Edge lengths varied."
+                h[3]["overlap"] = "reported"
+                h[4]["uncertainty"] = ""
+                h[5]["novelty"] = "Previous studies were limited to one camera."
+                h[6]["impact_stars"] = "★★★★★"
+            return json.dumps(result)
+
+        self.reader.call = review
+        output = self.build()
+        self.assertEqual(len(self.reader.calls), 4)
+        self.assertEqual(output["files"][0]["status"], "ready")
+        doc = Document(self.root / output["files"][0]["filename"])
+        self.assertEqual([row.cells[1].text for row in doc.tables[0].rows[1:]], ["Pending"] * 6 + ["★★★★★"])
+        self.assertNotIn("Previous studies were limited", doc._element.xml)
+        self.assertIn("overlaps with a reported finding", doc._element.xml)
+        self.assertIn("Prior result · P1 PDF p. 2", doc._element.xml)
+
+    def test_invented_finding_at_a_real_source_is_not_evidence(self):
+        original = self.reader.call
+
+        def invented(*args, **kwargs):
+            result = json.loads(original(*args, **kwargs))
+            if "hypotheses" in result:
+                result["hypotheses"][0].update(
+                    prior_phrase="testing four alternative cameras", rationale="Four cameras were tested.")
+            return json.dumps(result)
+
+        self.reader.call = invented
+        output = self.build()
+        doc = Document(self.root / output["files"][0]["filename"])
+        self.assertEqual(doc.tables[0].rows[1].cells[1].text, "평가 보류")
+        self.assertNotIn("Four cameras were tested", doc._element.xml)
+
+    def test_legacy_completed_review_still_rebuilds_without_a_model(self):
+        self.build()
+        for idea in self.cache["ideas"].values():
+            for key in ("prior_source", "prior_page", "uncertainty"):
+                idea.pop(key, None)
+        self.reader = None
+        self.cache = json.loads(json.dumps(self.cache))
+        result = self.build()
+        self.assertEqual(result["files"][0]["status"], "ready")
+        doc = Document(self.root / result["files"][0]["filename"])
+        self.assertEqual(doc.tables[0].rows[1].cells[1].text, "★★★★☆")

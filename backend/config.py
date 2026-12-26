@@ -18,13 +18,13 @@ MODEL_CAPS = {
         'gpt-4o': 16384,
     },
     'gemini': {
+        'gemini-3.5-flash-lite': 65536,
         'gemini-helium': 65536,
         'gemini-4-hydrogen': 65536,
         'gemini-4-neon': 65536,
         'gemini-4-carbon': 65536,
         'gemini-3.8-flash': 65536,
         'gemini-3.6-flash': 65536,
-        'gemini-3.5-flash-lite': 65536,
         'gemini-3.1-pro-preview': 65536,
     },
     'openrouter': {
@@ -73,7 +73,10 @@ def resolve_model(provider: str, model: str) -> str:
     return MODEL_REPLACEMENTS.get(provider, {}).get(model, model)
 
 
-def gemini_options(model: str, max_tokens: int) -> dict:
-    if model != 'gemini-helium':
-        return {}
-    return {'thinking_config': {'thinking_level': 'MINIMAL' if max_tokens <= 10 else 'LOW'}}
+def gemini_options(model: str, max_tokens: int, system_prompt: str = '') -> dict:
+    options = {}
+    if model == 'gemini-helium':
+        options['thinking_config'] = {'thinking_level': 'MINIMAL' if max_tokens <= 10 else 'LOW'}
+    if system_prompt.startswith(('HB:', 'HM:')) and model in ('gemini-helium', 'gemini-3.5-flash-lite'):
+        options['response_mime_type'] = 'application/json'
+    return options

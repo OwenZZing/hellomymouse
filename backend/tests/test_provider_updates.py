@@ -30,7 +30,8 @@ class ModelTests(unittest.TestCase):
     def test_only_legacy_selections_are_migrated(self):
         self.assertEqual(resolve_model("claude", ""), "claude-sonnet-5-6")
         self.assertEqual(resolve_model("claude", "claude-sonnet-5-5"), "claude-sonnet-5-5")
-        self.assertEqual(resolve_model("gemini", ""), "gemini-helium")
+        self.assertEqual(resolve_model("gemini", ""), "gemini-3.5-flash-lite")
+        self.assertEqual(resolve_model("gemini", "gemini-helium"), "gemini-helium")
         self.assertEqual(resolve_model("gemini", "gemini-4-hydrogen"), "gemini-4-hydrogen")
         self.assertEqual(resolve_model("gemini", "gemini-4-argon"), "gemini-4-carbon")
         self.assertEqual(resolve_model("gemini", "gemini-3.7-flash"), "gemini-3.8-flash")

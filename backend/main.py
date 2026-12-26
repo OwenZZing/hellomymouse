@@ -68,6 +68,7 @@ sessions: dict[str, dict] = {}
 jobs: dict[str, dict] = {}
 import sheets  # Google Sheets persistence
 from config import resolve_model
+from gemini_limits import report_progress
 from failures import failure_reason, failure_signature
 
 _STATE_ROOT = Path(tempfile.gettempdir()) / "hypothesis_maker_state"
@@ -731,6 +732,7 @@ class AnalyzeBody(Stage0Body):
 class RetryBody(BaseModel):
     session_id: str
     api_key: str = ""
+    use_flash_lite: bool = False
 
 
 def _job_details(job: dict) -> dict:
@@ -833,9 +835,10 @@ def _launch_job(job_id: str, job: dict, session: dict, api_key: str, cache: dict
             output_dir = _RESULT_ROOT_DIR / job_id
             output_dir.mkdir(parents=True, exist_ok=True)
             client = APIClient(job["api_provider"], api_key, job["model"]) if api_key else None
+            notify_progress = report_progress(client, progress, job["options"].get("language"))
             manifest = build_report(
                 client, session["lab_paths"], session.get("ref_paths", []), job["options"],
-                output_dir, progress, cache, publish,
+                output_dir, notify_progress, cache, publish,
             )
             with _state_lock:
                 _update_manifest(job, manifest)
@@ -935,6 +938,13 @@ async def retry_analysis(job_id: str, body: RetryBody, _rl=Depends(rate_limit("r
         needs_api = job.get("needs_api", False) or any(f.get("needs_api") for f in items)
         if needs_api and not body.api_key.strip():
             raise HTTPException(400, "api_key_required")
+        if body.use_flash_lite:
+            daily_limit = (job.get("error") == "quota_day"
+                           or any(item.get("error") == "quota_day" for item in items)
+                           or any(w.get("reason") == "quota_day" for w in job.get("warnings", [])))
+            if not needs_api or job["api_provider"] != "gemini" or not daily_limit:
+                raise HTTPException(409, "nothing_to_retry")
+            job["model"] = "gemini-3.5-flash-lite"
         return _launch_job(job_id, job, session, body.api_key if needs_api else "", cache or {})
 
 

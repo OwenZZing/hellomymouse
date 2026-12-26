@@ -1,5 +1,7 @@
 import json
+import re
 from pathlib import Path
+from unicodedata import normalize
 
 import starter_kit
 from analyzer.processor import _parse_json_response
@@ -20,8 +22,10 @@ papers. Do not invent authors, numbers, references, available equipment or curre
 Limit discussion to published evidence, interpretation, and high-level research questions. For sensitive
 domains use only literature appraisal, evidence quality and uncertainty. Never provide operational
 instructions, experimental procedures, hazardous optimization or assistance with harmful activity."""
-PAPER = """Read this paper and identify its main question, findings and limitations. Distinguish explicit
-limitations from reader interpretations. Preserve exact original title and one short verbatim passage.
+PAPER = """Read this paper and identify its main question, findings and limitations. Include secondary
+conditions, replications, null findings and supplemental comparisons in key_results, even when they
+are absent from the abstract. Separate measured outcomes from interpretations. A missing detail in
+an excerpt is not a limitation. Preserve the exact title and one short verbatim result sentence.
 {"title":"","field":"","paper_type":"","summary":"","key_results":[""],"limitations":[""],
 "limitation_for_hypo":"","quotes":[{"page":1,"quote":""}]}"""
 SYNTHESIS = """Generate only the requested IDs. Across the full report H1-H6 each address a distinct gap
@@ -30,15 +34,43 @@ alternative supported by the papers, with its uncertainty stated. If a project i
 its topic and focus_sources for H1-H4 and use other supported themes for H5-H7 when possible. Avoid cosmetic combinations,
 repetitions and restating known findings. Explicitly separate the proposed prediction from observations.
 Use at least one lab source for each hypothesis. External papers are comparison sources only.
+Compare every prediction against ALL papers, including their page excerpts and secondary findings.
+If another paper already reports it, propose a different prediction before returning the item.
+In prior_evidence give the ID of the closest passage from evidence_by_id. Copy 3-8 consecutive words
+about the finding verbatim into prior_phrase without translation. Include its paper in source_ids.
+In rationale describe the observed finding, in novelty the specific additional prediction,
+and in uncertainty what the excerpts cannot establish. Set overlap to extension, reported or uncertain.
+Never infer an exclusive scope, a first discovery or absence of prior work from these excerpts.
 Ground evaluation metrics, baselines and counterevidence in the supplied material. When no quantitative
 baseline is given, use qualitative criteria. Cost and period are rough estimates, including learning
 overhead. State uncertainty where evidence is insufficient. Respect the supplied impact rubric exactly,
-including all five star positions. Do not confuse impact with feasibility. Keep each field short.
+including all five star positions. Assess impact independently of difficulty, cost and ID, including H7.
+Justify the rating in impact_desc by explaining what would change relative to the closest result if
+the prediction held. Four or five stars need a concrete advance commensurate with that rubric.
+Do not reward speculative novelty or use the legend itself as a justification. Keep each field short.
 {"field":"","lab_overview":"","hypotheses":[{"id":"H1","name":"","source_ids":["P1"],
+"prior_evidence":"P1.1","prior_phrase":"","overlap":"extension","uncertainty":"",
 "statement":"","rationale":"","novelty":"","impact_stars":"★★★☆☆","impact_desc":"",
 "feasibility":"Easy & Fast or Medium or Hard","period":"","estimated_cost":"",
 "evaluation_metrics":[{"metric":"","target":"","measurement_method":"how to interpret the reported measure"}],
 "baseline":"","fallback_plan":"alternative interpretation if the prediction does not hold"}]}"""
+
+
+def _secondary_finding(evidence):
+    candidates = []
+    for page, section, text in evidence:
+        if not section.startswith(("results", "discussion", "conclusion", "full", "결과", "논의", "고찰", "결론")):
+            continue
+        for sentence in re.split(r"\n\n|(?<=[.!?。！？])\s+(?=[A-Z가-힣])", text):
+            if not 25 <= len(sentence) <= 360 or sentence[-1] not in ".!?。！？":
+                continue
+            if not re.search(r"(?i)\b(found|observed|reported|replicated|confirmed|showed|results)\b|발견|관찰|확인|보고|결과", sentence):
+                continue
+            supplement = re.search(r"(?i)\b(supplementary|supplemental|appendix)\b|부록|추가 자료", sentence)
+            contrast = re.search(r"(?i)\b(also|likewise|similarly|same|however|did not|in contrast)\b|그러나|역시|추가로|반면", sentence)
+            if supplement or contrast:
+                candidates.append(((bool(supplement), bool(contrast)), dict(page=page, text=clean(sentence))))
+    return max(candidates, key=lambda c: c[0])[1] if candidates else None
 
 
 def _ask(client, stage, system, payload, budget):
@@ -78,6 +110,9 @@ def _read(client, path, filename, reference, system, source):
             if isinstance(values, list):
                 record[key] = [clean(v, 400) for v in values[:4] if clean(v)]
         source["record"] = starter_kit.paper_record(record, filename, title, reference, quotes)
+        secondary = _secondary_finding(source["evidence"])
+        if secondary and not any(q["quote"] == secondary["text"] for q in quotes):
+            source["record"]["secondary_finding"] = secondary
     return source["record"]
 
 
@@ -115,8 +150,37 @@ def _collect(client, labs, refs, options, system, cache, progress):
     return papers, any(e != "pdf_unreadable" for e in errors)
 
 
-def _hypothesis(item, papers):
-    h = fields(item, "name statement novelty rationale feasibility period estimated_cost impact_desc baseline fallback_plan")
+_EXCLUSIVE = re.compile(
+    r"(?i)\b(?:the first (?:to|study|time)|never (?:been|tested|studied|reported)|no (?:prior|previous) "
+    r"(?:work|studies|research)|(?:limited|restricted|confined) to|only (?:tested|examined|studied)|"
+    r"(?:tested|examined|studied) only|exclusively)\b|최초|처음으로|국한(?:되|됐|된|돼|했)|"
+    r"(?:연구|보고|검증|시도)된 적이? 없|(?:만을?|에만)\s*(?:대상으로|다루|다뤘|사용했|연구했|검증했)"
+)
+
+
+def _review(h, item, passages, findings):
+    anchor = clean(item.get("prior_evidence"))
+    source = anchor.partition(".")[0]
+    phrase = normalize("NFKC", clean(item.get("prior_phrase"))).casefold()
+    if (source in h["source_ids"] and anchor in passages and len(phrase.split()) >= 2
+            and phrase in normalize("NFKC", passages[anchor]["text"]).casefold()):
+        h["prior_source"] = source
+        h["prior_page"] = passages[anchor]["page"]
+    overlap = clean(item.get("overlap"))
+    repeated = overlap == "reported" or any(h[k].casefold().rstrip(".!?") in findings for k in ("statement", "novelty"))
+    exclusive = any(_EXCLUSIVE.search(h[k]) for k in ("rationale", "novelty", "baseline", "impact_desc"))
+    if repeated or exclusive or overlap != "extension" or "prior_source" not in h or not h["novelty"]:
+        h["review"] = "overlap" if repeated else "uncertain"
+        h["novelty"] = ""
+        if exclusive or "prior_source" not in h:
+            h["baseline"] = h["rationale"] = ""
+    elif h["impact_stars"].count("★") >= 4 and (
+            not h["uncertainty"] or h["impact_desc"] in (h["novelty"], h["rationale"], *dict(STAR_LEGEND).values())):
+        h["review"] = "impact"
+
+
+def _hypothesis(item, papers, passages, findings):
+    h = fields(item, "name statement novelty rationale feasibility period estimated_cost impact_desc baseline fallback_plan uncertainty")
     stars = "".join(clean(item.get("impact_stars")).split())
     refs = item.get("source_ids")
     if stars not in STARS or not isinstance(refs, list):
@@ -131,7 +195,9 @@ def _hypothesis(item, papers):
     raw = item.get("evaluation_metrics")
     metrics = [fields(m, "metric target measurement_method") for m in raw
                if isinstance(m, dict) and clean(m.get("metric"))] if isinstance(raw, list) else []
-    return dict(h, id=item["id"], source_ids=ids, impact_stars=stars, evaluation_metrics=metrics)
+    h.update(id=item["id"], source_ids=ids, impact_stars=stars, evaluation_metrics=metrics)
+    _review(h, item, passages, findings)
+    return h
 
 
 def _generate(client, papers, options, system, cache, progress):
@@ -149,6 +215,16 @@ def _generate(client, papers, options, system, cache, progress):
         payload["focus_sources"] = [pid for pid, p in by_id.items()
                                     if not p["is_reference"] and p["filename"] in related]
     key = fingerprint([system, payload])
+    passages = {}
+    for i, paper in enumerate(papers, 1):
+        entries = [dict(page=q["page"], text=q["quote"]) for q in paper["quotes"]]
+        if paper.get("secondary_finding"):
+            entries.append(evidence[i - 1].pop("secondary_finding"))
+        for j, entry in enumerate(entries, 1):
+            passages[f"P{i}.{j}"] = entry
+    payload["evidence_by_id"] = passages
+    findings = {s.casefold().rstrip(".!?") for p in papers for s in [p["summary"], *p["key_results"]] if s}
+    findings.update(v["text"].casefold().rstrip(".!?") for v in passages.values())
     if cache.get("context") != key:
         cache.update(context=key, ideas={}, overview={})
     found = cache["ideas"]
@@ -175,7 +251,7 @@ def _generate(client, papers, options, system, cache, progress):
             hid = item["id"]
             if hid in found:
                 continue
-            h = _hypothesis(item, by_id)
+            h = _hypothesis(item, by_id, passages, findings)
             if h and not any(h["statement"].casefold() == v["statement"].casefold() for v in found.values()):
                 found[hid] = h
     if len(found) != len(IDS):

@@ -85,6 +85,9 @@ def cost_notice(tr, model, lab, refs, scan_model=None):
         lines = [tr('보고서 한 권 예상 비용 (연구실 논문만, 자동 탐색 제외)',
                     'Estimated cost per handbook (lab papers only, no project scan)'),
                  model, '    '.join(f'{n}  {price}' for n, price in examples(tr, model))]
+    if model.startswith('gemini-'):
+        lines.append(tr('무료 등급은 Flash Lite를 권장합니다. 논문 분석과 항목별 설명 모두 요청 한도에 포함됩니다.',
+                        'Flash Lite is recommended for free tiers. Paper analysis and section writing both count toward your quota.'))
     if not rates:
         lines.append(tr('이 모델의 비용은 제공사 공식 요금표에서 확인하세요.',
                         'Check the provider’s pricing page for this model.'))

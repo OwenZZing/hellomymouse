@@ -3,6 +3,19 @@ from collections import defaultdict
 from itertools import combinations
 from typing import NamedTuple
 
+from .circuit import circuit_prerequisites
+
+_SYNONYMS = ({"astrocyte", "astrocytes", "성상교세포", "성상세포", "별세포"},
+             {"neuron", "neurons", "신경세포", "신경원", "뉴런"})
+
+
+def equivalent_names(entry):
+    labels = {entry[k].casefold().replace("-", " ") for k in ("ko", "en", "abbr", "source") if entry.get(k)}
+    for synonyms in _SYNONYMS:
+        if labels & synonyms:
+            labels.update(synonyms)
+    return labels
+
 
 class Connection(NamedTuple):
     paper: str
@@ -20,6 +33,12 @@ def _aliases(entries, *, plurals=False):
                 aliases[label].add(entry["id"])
                 if plurals and key == "en" and not label.endswith("s") and re.fullmatch(r"[a-z -]{4,}", label):
                     aliases[label + "s"].add(entry["id"])
+    if plurals:
+        for labels in _SYNONYMS:
+            ids = set().union(*(aliases.get(name, ()) for name in labels))
+            if ids:
+                for name in labels:
+                    aliases[name].update(ids)
     if not aliases:
         return aliases, None
     names = "|".join(map(re.escape, sorted(aliases, key=len, reverse=True)))
@@ -104,7 +123,7 @@ _STATISTICS = tuple(map(re.compile, (
 )))
 
 
-def _statistic_step(entry):
+def statistic_step(entry):
     for field in ("ko", "en"):
         name = re.sub(r"\s*\([a-z]{1,5}\)$", "", entry.get(field, "").casefold())
         name = re.sub(r"[-‐‑–\s]+", "", name)
@@ -127,7 +146,7 @@ def _topic_order(entries, groups, aliases, parents, dependencies, en):
             ids = aliases.get(name.casefold(), ())
             if len(ids) == 1:
                 topics.setdefault(next(iter(ids)), title)
-    steps = {v["id"]: _statistic_step(v) for v in entries}
+    steps = {v["id"]: statistic_step(v) for v in entries}
     statistical = {key for key, step in steps.items() if step is not None or topics.get(key) == stats}
     if statistical:
         topics.update(dict.fromkeys(statistical, stats))
@@ -176,6 +195,9 @@ def reading_order(entries, *, groups=None, en=False):
     for child, parent in parents.items():
         if not _requires(dependencies, parent, child):
             dependencies[child].add(parent)
+    for child, prerequisite in circuit_prerequisites(ordered):
+        if not _requires(dependencies, prerequisite, child):
+            dependencies[child].add(prerequisite)
     for fields in (("definition", "easy", "prerequisite"), ("example", "precise", "confusion", "importance")):
         for entry in reversed(ordered):
             key = entry["id"]

@@ -1,14 +1,16 @@
 """Unified AI API client supporting Claude, OpenAI, Gemini, and OpenRouter."""
 from __future__ import annotations
 import time
+from backend.gemini_limits import request as gemini_request
 from backend.config import MODEL_OUTPUT_CAP, OPENROUTER_FREE_MODELS, gemini_options, resolve_model
-from backend.provider_errors import check_gemini_quota, openai_limit_error
+from backend.provider_errors import ProviderQuotaError, openai_limit_error
 
 
 class APIClient:
     def __init__(self, provider: str, api_key: str, model: str = ''):
         self.provider = provider.lower()
         self.api_key = api_key
+        self.on_rate_wait = None
         self.model = resolve_model(self.provider, model)
 
         if self.provider == 'claude':
@@ -161,20 +163,21 @@ class APIClient:
     def _call_gemini(self, user_prompt: str, system_prompt: str, max_tokens: int) -> str:
         try:
             full_prompt = f'{system_prompt}\n\n{user_prompt}' if system_prompt else user_prompt
-            response = self._client.models.generate_content(
+            response = gemini_request(self.api_key, self.model, lambda: self._client.models.generate_content(
                 model=self.model,
                 contents=full_prompt,
                 config={
                     'max_output_tokens': max_tokens,
                     'safety_settings': self._safety_settings,
-                    **gemini_options(self.model, max_tokens),
+                    **gemini_options(self.model, max_tokens, system_prompt),
                 },
-            )
+            ), self.on_rate_wait)
             if not response.candidates or response.candidates[0].finish_reason == 'SAFETY':
                 raise RuntimeError('Gemini 안전 필터에 의해 응답이 차단됐습니다. Claude 또는 OpenAI 모델을 사용해보세요.')
             return response.text
+        except ProviderQuotaError:
+            raise
         except Exception as e:
-            check_gemini_quota(e)
             err = str(e).lower()
             if 'api_key' in err or 'authentication' in err or 'api key not valid' in err or 'invalid api key' in err:
                 raise ValueError(

@@ -13,6 +13,7 @@ from analyzer.api_client import APIClient
 from analyzer.processor import AnalysisPipeline
 from backend.failures import failure_reason
 from backend.handbook import build_handbook
+from backend.gemini_limits import report_progress
 from backend.handbook.word import BOOK_TITLE, TITLES
 from config import load_config, resolve_model, save_config
 from gui.messages import reason_text
@@ -488,15 +489,18 @@ class HypothesisMakerApp:
         def task():
             def publish(manifest):
                 self._events.put(('publish', (deepcopy(manifest), output)))
+            progress = report_progress(client, self._progress_event, job['options']['language'])
             return build_handbook(client, job['lab'], job['refs'], job['options'], output,
-                                  self._progress_event, job['cache'], publish)
+                                  progress, job['cache'], publish)
 
         def done(manifest):
             self._publish(manifest, output)
             if manifest['files'][0]['status'] != 'ready':
                 message = tr('Word 사용설명서 저장 실패', 'Could not save the Word handbook')
-            elif any(item['status'] == 'failed' for item in manifest['chapters']):
-                message = tr('완성된 장만 담은 사용설명서를 저장했습니다.', 'Handbook saved with the completed chapters.')
+            elif (manifest.get('needs_api') or any(item['status'] == 'failed' for item in manifest['chapters'])
+                  or any(w.get('reason') == 'pdf_unreadable' for w in manifest.get('warnings', []))):
+                message = tr('부분 결과를 저장했습니다. 아래에서 빠진 내용을 확인하세요.',
+                             'Partial handbook saved. See the missing items below.')
             else:
                 message = tr('Word 사용설명서 저장 완료', 'Word handbook saved')
             self._progress.update(message, 100)
@@ -528,7 +532,8 @@ class HypothesisMakerApp:
         failed = [item['id'] for item in chapters if item['status'] == 'failed']
         ready = {item['id'] for item in chapters if item['status'] == 'ready'}
         available = document['status'] == 'ready'
-        if available and '02' in ready:
+        missing_background = any(w.get('stage') == 'foundations' for w in self._manifest.get('warnings', []))
+        if available and '02' in ready and not missing_background:
             guide = tr('서론에서는 연구실의 핵심 질문과 그 질문이 중요한 이유를 소개합니다. ‘배경지식과 용어’에서는 연구진이 각 개념을 어떻게 정의하거나 측정했는지 먼저 짚고, 그 의미를 예와 함께 풀이합니다.',
                        'The introduction explains what the lab studies and why it matters. The Concepts and Terms chapter shows how researchers define or measure each concept, then illustrates its meaning with examples.')
             if '00' in ready:
@@ -553,6 +558,8 @@ class HypothesisMakerApp:
             code, status = item['id'], item['status']
             state = {'ready': tr('완료', 'Ready'), 'pending': tr('준비 중', 'Pending'),
                      'failed': tr('실패', 'Failed')}[status]
+            if missing_background and code == '02' and status == 'ready':
+                state = tr('기초 개념 보완 필요', 'Background incomplete')
             title = titles[int(code)]
             self._chapter_labels[code] = self._note(frame, f'{title}  ·  {state}',
                                                     '#9c472b' if status == 'failed' else '#285d71')
@@ -573,6 +580,8 @@ class HypothesisMakerApp:
         label = f'[{number}]' if isinstance(number, int) else ''
         if not label and section is not None:
             label = TITLES[self._language.get() == 'en'][section]
+        if warning.get('stage') == 'foundations':
+            label += self._t(' · 선수 개념과 결과 해석', ' · Prerequisites and interpretation')
         return (label + ' · ' if label else '') + reason_text(warning.get('reason'), self._t)
 
     def _retry_button(self):

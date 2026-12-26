@@ -4,8 +4,10 @@ import re
 from pathlib import Path
 
 from .circuit import circuit_context, pair_msn_terms
-from .connections import reading_order
+from .connections import equivalent_names, reading_order
+from .foundations import background_for
 from .software import METHOD_GROUPS, scan_usage, supplement_methods
+from .terminology import matches_language
 
 if __package__.startswith("backend."):
     from ..failures import failure_reason
@@ -173,6 +175,25 @@ once only, with two or more terms per group. Keep statistical concepts under "�
 "Statistical Results and Interpretation" only if relevant.
 {"items":[{"ko":"","en":"","definition":"","paper_id":"","evidence":"","easy":"","specialization":2}],
 "groups":[{"title":"","members":["exact term","another term"]}]}"""
+_PRIOR_TASKS = dict(TASKS)
+TASKS["paper"] += """
+Write topic, question, subject, finding, prerequisite, sense, category and use in the requested language,
+even if all source text is English. In a Korean guide, question must be a natural Korean question ending
+in a question mark, with technical abbreviations preserved. Keep each field to one short sentence and each
+method's evidence to a verbatim phrase. Return only the JSON object."""
+TASKS["methods"] += """
+Reagents and laboratory assay or extraction kits are equipment. Software development kits are software.
+Use at most five brief sentences per item, with no repeated metadata."""
+TASKS["foundations"] += """
+Start with the basic ideas a student must understand before the specialized terms in this particular lab.
+For beginners supply 4–6 such ideas if supported, including missing broad categories and familiar phenomena.
+For papers using statistical tests include relevant interpretation of variability, uncertainty and significance.
+Keep each item compact: one definition and one short example, at most 60 words total. Omit optional
+groups if space is short. Finish the items array first."""
+_LOCALIZE = """
+Some paper summaries are in the wrong language. Also return a localized array for these IDs only: %s.
+Each entry has id, topic (short phrase), question (one neutral question), and finding (one short sentence).
+Translate those fields into %s from each matching paper. Keep technical names, preserve uncertainty, add no facts."""
 _OLD_PROSE = _PROSE.replace("research questions", "research and\nadvisor questions")
 _OLD_OVERVIEW = _THEMES + """Suggest two specific questions for a first meeting with the advisor.
 {"intro":"","significance":"","approach":"","source_ids":[],"themes":[{"id":"J01","explanation":""}],"questions":["",""]}"""
@@ -395,20 +416,37 @@ def _foundation_items(raw, sources=None):
     return {"items": result, "groups": groups}
 
 
-def foundations(candidates, concepts):
-    def names(item):
-        return {item[k].casefold().replace("-", " ") for k in ("ko", "en", "abbr", "source") if item.get(k)}
+def _complete_items(raw):
+    start = re.match(r'^\{\s*"items"\s*:\s*\[\s*', raw)
+    if not start:
+        return [], False
+    rows, pos = [], start.end()
+    decoder = json.JSONDecoder()
+    while pos < len(raw) and raw[pos] == "{":
+        try:
+            item, pos = decoder.raw_decode(raw, pos)
+        except json.JSONDecodeError:
+            break
+        rows.append(item)
+        separator = re.compile(r"\s*,\s*").match(raw, pos)
+        if not separator:
+            break
+        pos = separator.end()
+    return rows, raw[pos:].lstrip().startswith("]")
 
+
+def foundations(candidates, concepts):
     seen = set()
     for concept in concepts:
         while concept:
-            seen.update(names(concept))
+            seen.update(equivalent_names(concept))
             concept = concept.get("parent")
     result = []
     for entry in candidates:
-        if seen.intersection(names(entry)):
+        names = equivalent_names(entry)
+        if seen.intersection(names):
             continue
-        seen.update(names(entry))
+        seen.update(names)
         result.append(dict(entry, id=f"F{len(result)+1:02}", background=True, abbr="", source="", uses={}))
     return result
 
@@ -424,6 +462,10 @@ def validate(kind, raw, batch, sources=None):
             result["approach"], result["source_ids"] = "", []
         require(result["intro"])
         result["themes"] = {clean(t.get("id")): fields(t, "explanation importance") for t in items(raw, "themes")}
+        translated = {clean(t.get("id")): fields(t, "topic question finding") for t in items(raw, "localized")
+                      if clean(t.get("id")) in batch}
+        if translated:
+            result["localized"] = translated
         return result
     keys = ("definition easy precise importance"
             if kind == "concepts" else "purpose principle output caution contrast")
@@ -469,6 +511,12 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
         prefix = f"HB:{kind}\n{system}\n"
         task_prefix = prefix + CITATION_GUIDANCE + "\n"
         task = _RESEARCH_CONCEPTS if en and kind == "concepts" else TASKS[kind]
+        if kind == "overview":
+            repairs = [pid for pid, summary in payload["papers"].items()
+                       if any(not matches_language(summary[k], en) for k in ("question", "finding"))]
+            repairs = repairs[:max(0, min(6, 10 - len(payload["themes"])))]
+            if repairs:
+                task += _LOCALIZE % (", ".join(repairs), language)
         instruction = task_prefix + task
         request = {"student": profile, **payload}
         prompt = json.dumps(request, ensure_ascii=False, separators=(",", ":"))
@@ -479,7 +527,12 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
         digest = fingerprint([instruction, model_prompt])
         if digest in responses:
             return responses[digest]
+        if kind == "foundations" and cache.get("partial_foundations", {}).get("digest") != digest:
+            cache.pop("partial_foundations", None)
         if responses:
+            previous = fingerprint([task_prefix + _PRIOR_TASKS[kind], model_prompt])
+            if previous in responses:
+                return responses[previous]
             body = _BILINGUAL_CONCEPTS if en and kind == "concepts" else _TASK_BODIES[kind]
             previous = fingerprint([task_prefix + _PROSE + body, prompt])
             if previous in responses:
@@ -518,7 +571,19 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
         try:
             raw = client.call(model_prompt, instruction, max_tokens=4096 if kind in ("paper", "concepts", "methods") else 3072)
             raw = re.sub(r"^```(?:json)?\s*|```$", "", raw.strip(), flags=re.I)
-            obj = json.loads(raw)
+            try:
+                obj = json.loads(raw)
+            except json.JSONDecodeError:
+                rows, complete = _complete_items(raw)
+                if rows and kind in ("foundations", "concepts", "methods"):
+                    obj = {"items": rows}
+                    if kind == "foundations" and not complete:
+                        cache["partial_foundations"] = {"digest": digest, "items": check(obj)["items"]}
+                        raise
+                elif raw.endswith("]"):
+                    obj = json.loads(raw + "}")
+                else:
+                    raise
             require(isinstance(obj, dict))
             value = check(obj)
         except Exception as exc:
@@ -621,7 +686,7 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
     concepts, data["circuit_terms"] = circuit_context(concepts, en)
     supplement_methods(methods, labs, sources, en)
     methods.sort(key=lambda v: (not focus.intersection(v["uses"]), -len(v["uses"])))
-    extra, groups, missing = [], {}, False
+    candidates, groups, missing = [], {}, False
     if include_foundations:
         cache["stage"] = "foundations"
         progress("Explaining prerequisites and evidence" if en else "선수 개념과 결과 해석 정리 중", 79)
@@ -633,11 +698,15 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
         }
         try:
             supplement = ask("foundations", context, lambda raw: _foundation_items(raw, lab_sources))
-            extra = foundations(supplement["items"], concepts)
+            candidates = supplement["items"]
             groups = supplement["groups"]
+            cache.pop("partial_foundations", None)
         except RuntimeError as exc:
+            candidates = cache.get("partial_foundations", {}).get("items", [])
             missing = True
             warnings.append({"stage": "foundations", "reason": str(exc)})
+    defaults = background_for(lab_sources, methods, concepts, candidates, level, en)
+    extra = foundations(candidates + defaults, concepts)
     data["concepts"] = pair_msn_terms(reading_order(extra + concepts, groups=groups, en=en), en)
     cache["analysis_complete"] = not errors and not missing and not any(
         p.get("error") not in (None, "pdf_unreadable") for p in papers)

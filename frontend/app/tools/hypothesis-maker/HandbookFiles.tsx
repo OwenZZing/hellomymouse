@@ -149,6 +149,7 @@ export default function HandbookFiles(props: Props) {
   };
   const missing = chapters.filter(item => item.status === "failed").map(item => chapterLabel(item.id));
   const conceptsReady = !legacy && chapters.some(item => item.id === "02" && item.status === "ready");
+  const backgroundMissing = conceptsReady && props.warnings?.some(item => item.stage === "foundations");
   const referencesReady = chapters.some(item => item.id === "00" && item.status === "ready");
   return (
     <section className="mb-6 space-y-4 rounded-xl border border-violet-500/40 bg-violet-500/5 p-5">
@@ -163,7 +164,13 @@ export default function HandbookFiles(props: Props) {
             : "Compare the evidence and impact ratings for H1–H7 in the Word report. Stars indicate each idea’s potential research impact."}
         </p>
       )}
-      {ready && !updating && !papersMissing && conceptsReady && (
+      {ready && !updating && backgroundMissing && (
+        <p role="status" className="text-sm leading-relaxed text-amber-200">
+          {ko ? "배경지식 장에 선수 개념이나 결과 해석이 일부 빠졌어요. 실패한 항목을 다시 시도하면 보완할 수 있습니다."
+            : "Some prerequisites or explanations of results are missing. Retry the failed steps to complete the chapter."}
+        </p>
+      )}
+      {ready && !updating && !papersMissing && conceptsReady && !backgroundMissing && (
         <p className="text-sm text-violet-200">
           {ko ? "서론에서는 연구실의 핵심 질문과 그 질문이 중요한 이유를 소개합니다. ‘배경지식과 용어’에서는 연구진이 각 개념을 어떻게 정의하거나 측정했는지 먼저 짚고, 그 의미를 예와 함께 풀이합니다."
             : "The introduction explains what the lab studies and why it matters. The Concepts and Terms chapter shows how researchers define or measure each concept, then illustrates its meaning with examples."}
@@ -188,7 +195,7 @@ export default function HandbookFiles(props: Props) {
         <button onClick={() => onDownload(report)}
           className="w-full rounded-lg bg-violet-600 px-4 py-3 text-sm font-semibold text-white hover:bg-violet-500">
           {ko ? "Word 문서 다운로드" : "Download Word document"}
-          {(papersMissing || missing.length > 0) && (ko ? " (부분 결과)" : " (partial report)")}
+          {(papersMissing || missing.length > 0 || backgroundMissing) && (ko ? " (부분 결과)" : " (partial report)")}
           <span className="mt-1 block break-all text-xs font-normal text-violet-100">{report.filename}</span>
         </button>
       ) : (
@@ -207,6 +214,8 @@ export default function HandbookFiles(props: Props) {
                 </span>
                 {chapter.status === "failed" ? (
                   <span className="text-xs text-amber-200">{ko ? "누락" : "Missing"}</span>
+                ) : backgroundMissing && chapter.id === "02" ? (
+                  <span className="text-xs text-amber-200">{ko ? "보완 필요" : "Incomplete"}</span>
                 ) : (
                   <span className="text-xs text-zinc-400">
                     {chapter.status !== "ready" ? (ko ? "준비 중" : "Pending")

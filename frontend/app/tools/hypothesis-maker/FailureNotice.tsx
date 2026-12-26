@@ -33,7 +33,7 @@ const stages: Labels = {
   hypotheses: ["가설과 근거 정리", "Comparing hypotheses and evidence"],
   overview: ["연구실의 연구 흐름과 프로젝트", "Lab Research and Projects"],
   concepts: ["배경지식과 용어", "Concepts and Terms"],
-  foundations: ["배경지식과 용어", "Concepts and Terms"],
+  foundations: ["배경지식과 용어 · 선수 개념과 결과 해석", "Concepts and Terms · Prerequisites and interpretation"],
   methods: ["연구 방법과 분석 도구", "Methods and Tools"],
   reading: ["논문 읽기 길라잡이", "Paper Reading Guide"],
   practice: ["논문 읽기 연습", "Reading practice"],

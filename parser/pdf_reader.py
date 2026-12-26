@@ -11,28 +11,53 @@ except ImportError:
     fitz = None
 
 
-def _sort_blocks(blocks: list) -> list:
-    """Sort text blocks to handle 2-column layouts: top-to-bottom, left-to-right per row."""
-    return sorted(blocks, key=lambda b: (round(b[1] / 50), b[0]))
+def _page_blocks(page):
+    middle = page.rect.width / 2
+    blocks = []
+    for block in page.get_text("dict", flags=fitz.TEXTFLAGS_TEXT)["blocks"]:
+        lines = []
+        previous = None
+        for line in block.get("lines", []):
+            spans = line["spans"]
+            text = "".join(s["text"] for s in spans).strip()
+            if not text:
+                continue
+            font = max(spans, key=lambda s: len(s["text"]))
+            x0, y0, x1, _ = line["bbox"]
+            column = 0 if x1 <= middle else 1 if x0 >= middle else None
+            if previous:
+                side, style = previous
+                next_column = side is not None and column is not None and side != column
+                heading = (font["size"] > style["size"] + 2 or style["size"] > font["size"] + 0.3
+                           or style["flags"] & fitz.TEXT_FONT_BOLD and not font["flags"] & fitz.TEXT_FONT_BOLD)
+                if next_column or heading:
+                    blocks.append((start, top, end, "\n".join(lines)))
+                    lines = []
+            if not lines:
+                start, top, end = x0, y0, x1
+            else:
+                start, end = min(start, x0), max(end, x1)
+            lines.append(text)
+            previous = column, font
+        if lines:
+            blocks.append((start, top, end, "\n".join(lines)))
+
+    left, right = [], []
+    for start, top, end, text in sorted(blocks, key=lambda b: (b[1], b[0])):
+        if start < middle < end or top > 0.93 * page.rect.height:
+            yield from left
+            yield from right
+            left, right = [], []
+            yield text
+        else:
+            (left if start < middle else right).append(text)
+    yield from left
+    yield from right
 
 
 def extract_title_abstract(pdf_path: str) -> dict:
     """Fast mode: read only first 2 pages, return title + abstract."""
-    if fitz is None:
-        raise ImportError("PyMuPDF is not installed. Run: pip install PyMuPDF")
-
-    doc = fitz.open(pdf_path)
-    text_parts = []
-    for page_num in range(min(2, len(doc))):
-        page = doc[page_num]
-        blocks = page.get_text("blocks")
-        blocks = _sort_blocks(blocks)
-        for block in blocks:
-            if block[6] == 0:  # text block
-                text_parts.append(block[4].strip())
-    doc.close()
-
-    full_text = '\n'.join(text_parts)
+    full_text = '\n'.join(_read_pages(pdf_path, limit=2))
 
     title = _extract_title(full_text, os.path.basename(pdf_path))
     abstract = _extract_abstract(full_text)
@@ -45,18 +70,13 @@ def extract_title_abstract(pdf_path: str) -> dict:
     }
 
 
-def _read_pages(pdf_path: str) -> list[str]:
+def _read_pages(pdf_path: str, limit=None) -> list[str]:
     if fitz is None:
         raise ImportError("PyMuPDF is not installed. Run: pip install PyMuPDF")
 
     with fitz.open(pdf_path) as doc:
-        return [
-            '\n'.join(
-                block[4].strip() for block in _sort_blocks(page.get_text('blocks'))
-                if block[6] == 0 and block[4].strip()
-            )
-            for page in doc
-        ]
+        count = len(doc) if limit is None else min(limit, len(doc))
+        return ['\n\n'.join(_page_blocks(doc[i])) for i in range(count)]
 
 
 def extract_full_text(pdf_path: str) -> str:
@@ -67,7 +87,41 @@ def extract_paper_evidence(pdf_path: str) -> tuple[str, list]:
     return page_excerpts(_read_pages(pdf_path))
 
 
+_ABBREVIATION = re.compile(r'\b(?:(?i:figs?|eqs?|refs?|vs|e\.g|i\.e|et al|no|vol|dr|prof)|[A-Z])\.$')
+_FINDING = re.compile(r'\b(?:we (?:found|showed|demonstrated)|our (?:findings|results|study)|'
+                      r'(?:results|data|findings) (?:show|indicate|suggest)|(?:was|were) observed)\b|나타났다|확인했다', re.I)
+
+
+def _sentences(text):
+    start = 0
+    for end in re.finditer(r'[.!?。！？](?=\s|$)', text):
+        if _ABBREVIATION.search(text, max(start, end.end() - 8), end.end()):
+            continue
+        sentence = text[start:end.end()].strip()
+        start = end.end()
+        if not 12 <= len(sentence) <= 400 or sentence[0].islower():
+            continue
+        if (not sentence[0].isalpha() or re.search(r'[\x00-\x1f\ufffd]|-\s+\w|[a-zA-Z]{45}', sentence)
+                or sentence.count('(') != sentence.count(')')
+                or sentence.count('[') != sentence.count(']')):
+            continue
+        yield sentence
+
+
 def verified_quotes(evidence: list, candidates: list) -> list[dict]:
+    sentences = {}
+    fallback = []
+    preferred = ('result', 'discussion', 'conclusion', 'abstract', '결과', '논의', '고찰', '결론', '초록')
+    passages = sorted(evidence, key=lambda entry: not any(key in entry[1] for key in preferred))
+    for page, section, text in passages:
+        if section.startswith(('references', 'acknowledg', '참고')):
+            continue
+        for block in text.split('\n\n'):
+            for sentence in _sentences(block):
+                sentences.setdefault(sentence, []).append(page)
+                finding = bool(_FINDING.search(sentence))
+                if 20 <= len(sentence) <= 350 and (finding or section != 'preamble'):
+                    fallback.append((finding, sentence, page))
     verified = []
     for candidate in candidates if isinstance(candidates, list) else []:
         if not isinstance(candidate, dict) or not isinstance(candidate.get('quote'), str):
@@ -75,7 +129,7 @@ def verified_quotes(evidence: list, candidates: list) -> list[dict]:
         quote = ' '.join(candidate['quote'].split())
         if not 12 <= len(quote) <= 400 or any(q['quote'] == quote for q in verified):
             continue
-        matches = [page for page, _, text in evidence if quote in text]
+        matches = sentences.get(quote)
         if matches:
             page = candidate.get('page')
             actual = page if type(page) is int and page in matches else matches[0]
@@ -85,25 +139,28 @@ def verified_quotes(evidence: list, candidates: list) -> list[dict]:
     if verified:
         return verified
 
-    preferred = ('result', 'discussion', 'conclusion', 'abstract', '결과', '논의', '고찰', '결론', '초록')
-    passages = sorted(evidence, key=lambda entry: not any(key in entry[1] for key in preferred))
-    for page, section, text in passages:
-        if section.startswith(('references', 'acknowledg', '참고', 'preamble')):
-            continue
-        for sentence in re.split(r'(?<=[.!?。！？])\s+', text):
-            if 20 <= len(sentence) <= 350 and sentence[-1] in '.!?。！？':
-                return [{'quote': sentence, 'page': page}]
+    if fallback:
+        _, sentence, page = max(fallback, key=lambda item: item[0])
+        return [{'quote': sentence, 'page': page}]
     return []
 
 
 def _extract_title(text: str, filename: str) -> str:
-    """Heuristic: title is usually the first substantial non-short line."""
-    lines = [l.strip() for l in text.split('\n') if l.strip()]
-    for line in lines[:15]:
-        if 10 < len(line) < 250 and not line.lower().startswith('abstract'):
-            return line
-    # fallback: use filename without extension
-    return os.path.splitext(filename)[0].replace('_', ' ').replace('-', ' ')
+    fallback = ''
+    for block in text.split('\n\n')[:8]:
+        if re.match(r'^(abstract|introduction|methods|초록|서론|방법)\b', block, re.I):
+            break
+        title = ' '.join(re.split(r'\n(?:published|abstract|introduction|초록|서론)\b', block,
+                                  maxsplit=1, flags=re.I)[0].split())
+        if (not 10 < len(title) < 250 or re.search(
+                r'[\x00-\x1f©•|]|https?://|www\.|copyright|doi:|rights reserved|\(\d{4}\)\s*\d+',
+                title, re.I)):
+            continue
+        if not fallback:
+            fallback = title
+        if len(title) >= 30 and not title.endswith('.') and not re.search(r'\w\d+[,*†]', title):
+            return title
+    return fallback or os.path.splitext(filename)[0].replace('_', ' ').replace('-', ' ')
 
 
 def _extract_abstract(text: str) -> str:
@@ -127,8 +184,10 @@ def _extract_abstract(text: str) -> str:
             rest = ' '.join(lines[i+1:i+10])
             return rest[:500] + ('...' if len(rest) > 500 else '')
 
-    # Last fallback: second paragraph of text
     paragraphs = [p.strip() for p in text.split('\n\n') if len(p.strip()) > 100]
+    for paragraph in paragraphs:
+        if len(paragraph) > 300 and any(_sentences(' '.join(paragraph.split()))):
+            return paragraph[:500]
     if len(paragraphs) >= 2:
         return paragraphs[1][:500]
     elif paragraphs:

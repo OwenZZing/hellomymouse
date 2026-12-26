@@ -56,6 +56,8 @@ The document uses A4 pages with 2.54 cm (1 inch) margins on all sides and single
 
 Choose [Hypothesis Maker](https://hellomymouse.com/en/tools/hypotheses) directly below Research Starter Kit on the homepage. Upload lab and reference papers separately, then optionally select a project. The `Hypothesis Report.docx` compares H1–H7 with the original impact ratings, source papers and supporting evidence.
 
+Each hypothesis is compared with findings from the uploaded excerpts. When a prediction overlaps with prior findings or the evidence cannot support a rating, the report shows **Rating pending** and explains why. The comparison covers only the uploaded excerpts.
+
 Each tool runs its own analysis and makes separate model calls. Retries within a job reuse saved paper analyses and completed hypotheses. If only Word rendering fails, you can retry without another model call.
 
 ## API costs and key storage
@@ -70,10 +72,12 @@ Even a small set of papers can exceed a per-minute token or request limit, a dai
 |---|---|---|---|
 | Anthropic | Claude Sonnet 5.6 | [Get key](https://platform.claude.com/keys/api-keys) | [Pricing](https://platform.claude.com/docs/en/about-claude/pricing) |
 | OpenAI | GPT-6.1 Terra | [Get key](https://platform.openai.com/api-keys) | [Pricing](https://developers.openai.com/api/docs/pricing) |
-| Google | Gemini Helium | [Get key](https://aistudio.google.com/apikey) | [Pricing](https://aistudio.google.com/docs/pricing) |
+| Google | Gemini 3.5 Flash Lite | [Get key](https://aistudio.google.com/apikey) | [Pricing](https://aistudio.google.com/docs/pricing) |
 | OpenRouter | `openrouter/free` | [Get key](https://openrouter.ai/settings/keys) | [Free model routing](https://openrouter.ai/openrouter/free) |
 
 API costs depend on the model and the number of input and output tokens. Gemini free access and [request limits](https://aistudio.google.com/docs/rate-limits) vary by model and project tier. OpenRouter selects an available free model for each request, so quality and response time can vary. [Usage limits](https://openrouter.ai/docs/api_reference/limits) apply.
+
+Paper analysis and writing each use requests. When Gemini reports a temporary per-minute limit during report generation, the tool waits and retries that request once. Daily limits stop automatic retries. If another Gemini model runs out of daily quota, select **Continue with Flash Lite** on the web, or change models and select **Retry failed items** on desktop. The new model’s limits and rates apply.
 
 The desktop app uses `keyring` to save each provider’s API key in your operating system’s credential store. It leaves the key field blank in the settings file. If the store is unavailable, enter the key again next time. On shared computers, remove the `HypothesisMaker` credentials after use.
 

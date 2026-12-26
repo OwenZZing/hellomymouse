@@ -105,9 +105,19 @@ const MODELS = {
 };
 const REPLACEMENTS: Partial<Record<Provider, Record<string, string>>> = catalog.replacements;
 
-function supportedModel(provider: Provider, model: string): string {
+export function supportedModel(provider: Provider, model: string): string {
   const migrated = REPLACEMENTS[provider]?.[model] ?? model;
   return MODELS[provider].includes(migrated) ? migrated : MODELS[provider][0];
+}
+
+const FLASH_LITE = "gemini-3.5-flash-lite";
+
+export function canSwitchToLite(provider: Provider, model: string, result: JobStatus) {
+  return provider === "gemini" && model !== FLASH_LITE && !!retryPlan(result)?.needsKey && (
+    result.error === "quota_day" || !!result.chapters?.some(chapter => chapter.error === "quota_day")
+    || !!result.files?.some(file => file.error === "quota_day")
+    || !!result.warnings?.some(warning => warning.reason === "quota_day")
+  );
 }
 
 const PROVIDER_LABELS: Record<Locale, Record<Provider, string>> = {
@@ -140,8 +150,8 @@ const PROVIDER_GUIDES: Record<Provider, { url: string; ko: string; en: string }>
   },
   gemini: {
     url: "https://aistudio.google.com/apikey",
-    ko: "Google AI Studio에서 API 키를 발급받으세요. Gemini Helium과 Hydrogen은 무료 한도 내에서 사용할 수 있습니다. Neon과 Carbon은 유료입니다.",
-    en: "Create a key in Google AI Studio. Gemini Helium and Hydrogen have a free tier. Neon and Carbon require billing.",
+    ko: "Google AI Studio에서 API 키를 발급받으세요. 무료 등급에는 Flash Lite를 권장합니다. 사용 가능 모델과 한도는 프로젝트별로 다릅니다.",
+    en: "Create a key in Google AI Studio. We recommend Flash Lite for the free tier. Available models and quotas vary by project.",
   },
   openrouter: {
     url: "https://openrouter.ai/settings/keys",
@@ -181,7 +191,7 @@ const COPY = {
     introLines: ["선배에게 물어보기엔 너무 애매하고,", "혼자하기엔 너무 막막한 것들을 위하여"],
     kitIntro: starterKitIntro.ko,
     steps: ["API 설정", "PDF 업로드", "프로젝트 파악", "분석 설정", "분석 중", "완료"],
-    geminiWarning: "논문마다 API를 호출합니다. 여러 편을 분석할 때는 Google AI Studio에서 분당·일일 요청 한도를 먼저 확인하세요.",
+    geminiWarning: "논문 분석과 보고서 작성 모두 한도에 포함돼요. 분당 한도에 도달하면 잠시 기다렸다가 자동으로 이어갑니다. 일일 한도는 Google AI Studio에서 확인하세요.",
     apiKeyLabel: "API 키",
     apiKeyNote: "확인과 분석을 위해 서버가 선택한 AI 제공사에 키를 전달합니다. 키는 저장하지 않으며 실패 시 모델·단계·오류 유형 등을 자동 기록합니다.",
     modelLabel: "모델",
@@ -260,7 +270,7 @@ const COPY = {
     introLines: ["For the questions you hesitate to ask a labmate", "and the things that feel too daunting to tackle alone."],
     kitIntro: starterKitIntro.en,
     steps: ["API Setup", "Upload PDFs", "Scan Projects", "Configure", "Analyzing", "Done"],
-    geminiWarning: "Analysis makes a separate API call for each paper. Check your per-minute and daily request limits in Google AI Studio before starting a large batch.",
+    geminiWarning: "Both paper analysis and writing count toward your limits. Reports pause and resume automatically for temporary per-minute limits. Check your daily quota in Google AI Studio.",
     apiKeyLabel: "API Key",
     apiKeyNote: "Our server forwards your key to your AI provider for verification and analysis. We don’t save your key. We log failures automatically, including the model, step and error type.",
     modelLabel: "Model",
@@ -1047,20 +1057,23 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
     }
   };
 
-  const retry = async () => {
+  const retry = async (useLite = false) => {
     if (!canRetry || (needsKey && !apiKey.trim())) return;
+    if (useLite && !canSwitchToLite(provider, model, result)) return;
     setLoading(true);
     setError("");
     setDownloadError("");
     setFeedback("idle");
-    const job = { jobId, sessionId, provider, model, paperCount, locale, createdAt: Date.now() };
+    const job = { jobId, sessionId, provider, model: useLite ? FLASH_LITE : model, paperCount, locale, createdAt: Date.now() };
     try {
       await post(`/api/job/${encodeURIComponent(jobId)}/retry`, {
         session_id: sessionId,
         ...(needsKey ? { api_key: apiKey } : {}),
+        ...(useLite ? { use_flash_lite: true } : {}),
       });
+      setModel(job.model);
       savePendingJob(job);
-      saveFlowState({ step: "analyze" });
+      saveFlowState({ step: "analyze", model: job.model });
       watchJob(job);
     } catch (e) {
       const reason = formatFetchError(e);
@@ -1228,7 +1241,18 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
                 onChange={e => setApiKey(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-100" />
             </label>}
-            <button onClick={retry} disabled={loading || (!!needsKey && !apiKey.trim())}
+            {canSwitchToLite(provider, model, result) && (
+              <div className="space-y-2">
+                <p className="text-sm text-amber-100">{locale === "ko"
+                  ? "오늘 한도가 남아 있다면 같은 키로 Flash Lite를 선택해 남은 작업을 이어갈 수 있어요. 유료 프로젝트는 요금이 발생할 수 있습니다."
+                  : "If Flash Lite has quota left, you can finish with the same key. Billed projects may incur charges."}</p>
+                <button onClick={() => retry(true)} disabled={loading || !apiKey.trim()}
+                  className="w-full rounded-lg border border-violet-400 px-4 py-3 text-sm text-violet-100 disabled:opacity-40">
+                  {locale === "ko" ? "Flash Lite로 이어서 만들기" : "Continue with Flash Lite"}
+                </button>
+              </div>
+            )}
+            <button onClick={() => retry()} disabled={loading || (!!needsKey && !apiKey.trim())}
               className="w-full rounded-lg bg-violet-700 py-3 text-sm font-medium text-white hover:bg-violet-600 disabled:opacity-40">
               {locale === "ko" ? "실패한 항목 다시 시도" : "Retry failed steps"}
             </button>

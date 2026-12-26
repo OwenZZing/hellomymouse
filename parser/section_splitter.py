@@ -132,7 +132,9 @@ def _balanced_text(groups: list, max_chars: int) -> tuple[str, list]:
                 continue
             fragments = _excerpt(part.text, room)
             excerpts.append(part.label + _GAP.join(fragments))
-            evidence.extend((part.page, part.section, ' '.join(s.split())) for s in fragments)
+            for fragment in fragments:
+                evidence.append((part.page, part.section, '\n\n'.join(
+                    ' '.join(block.split()) for block in fragment.split('\n\n') if block.strip())))
     return '\n\n'.join(excerpts), evidence
 
 

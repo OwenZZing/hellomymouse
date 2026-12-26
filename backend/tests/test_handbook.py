@@ -382,6 +382,97 @@ class HandbookTests(unittest.TestCase):
         self.assertFalse(restored["needs_api"])
         self.assertEqual([stage for stage, *_ in self.reader.calls], ["HB:foundations"])
 
+    def test_incomplete_foundations_keep_valid_items_and_retry_only_the_supplement(self):
+        args = example(self.root / "partial", 1)
+        call = self.reader.call
+        entry = dict(ko="픽셀", en="Pixel", definition="영상을 이루는 가장 작은 단위입니다.",
+                     easy="사진을 확대하면 색을 담은 작은 칸이 보입니다.")
+
+        def respond(prompt, system, max_tokens):
+            raw = call(prompt, system, max_tokens)
+            if system.startswith("HB:foundations"):
+                return '{"items":[' + json.dumps(entry) + ',{"ko":"unfinished'
+            return raw
+
+        with patch.object(self.reader, "call", respond):
+            result = self.run_job(*args)
+        self.assertTrue(result["needs_api"])
+        self.assertIn({"stage": "foundations", "reason": "json_parse_failure"}, result["warnings"])
+        body = self.verify(result)["02"]
+        self.assertIn(entry["easy"], body)
+        self.assertNotIn("unfinished", body)
+        self.cache = json.loads(json.dumps(self.cache))
+        self.reader.calls.clear()
+        self.assertFalse(self.run_job(*args)["needs_api"])
+        self.assertEqual([stage for stage, *_ in self.reader.calls], ["HB:foundations"])
+        self.assertNotIn("partial_foundations", self.cache)
+
+    def test_empirical_background_and_statistics_survive_empty_supplement(self):
+        import pymupdf
+
+        for en in (False, True):
+            with self.subTest(en=en):
+                self.cache, self.reader = {}, Reader()
+                paths, _, options = example(self.root / str(en), 1)
+                options["language"] = "en" if en else "ko"
+                with pymupdf.open(paths[0]) as pdf:
+                    pdf.new_page().insert_text((40, 40), "Methods\nWe used one-way ANOVA to compare groups.\n"
+                                               "Results\nError bars indicate standard error. Neurons and astrocytes in "
+                                               "reward learning.\nExternal globus pallidus (GPe) and dorsomedial striatum (DMS).")
+                    pdf.saveIncr()
+                call = self.reader.call
+
+                def respond(prompt, system, max_tokens):
+                    row = json.loads(call(prompt, system, max_tokens))
+                    if system.startswith("HB:paper"):
+                        row["terms"] = [dict(source=abbr, ko=ko, en=english, abbr=abbr, sense="Study area")
+                                        for abbr, ko, english in [("GPe", "외측 창백핵", "external globus pallidus"),
+                                                                 ("DMS", "배내측 선조체", "dorsomedial striatum")]]
+                    return json.dumps(row)
+
+                with patch.object(self.reader, "call", respond):
+                    result = self.run_job(paths, [], options)
+                self.assertFalse(result["needs_api"])
+                self.assertEqual(len(self.reader.calls), 5)
+                body = self.verify(result, en)["02"]
+                self.assertIn(STATISTICS_TITLE[en], body)
+                self.assertIn("Statistical significance" if en else "통계적 유의성", body)
+                self.assertIn("Error bar" if en else "오차막대", body)
+                self.assertIn("Reward" if en else "보상", body)
+                order = (["Astrocyte", "basal ganglia", "striatum", "external globus pallidus"] if en else
+                         ["성상교세포", "기저핵", "선조체", "GPe · external globus pallidus"])
+                doc = Document(self.root / result["files"][0]["filename"])
+                headings = [p.text.split(" · ")[0] for p in doc.paragraphs if p.style.name == "Heading 2"]
+                positions = [headings.index(t.split(" · ")[0]) for t in order]
+                self.assertEqual(positions, sorted(positions))
+                self.assertEqual(self.verify(self.run_job(paths, [], options, local=True), en)["02"], body)
+
+    def test_translates_mismatched_paper_fields_in_existing_overview_request(self):
+        args = example(self.root / "language", 1)
+        call = self.reader.call
+        repair = dict(id="P01", question="잡음에 따라 타일의 길이는 어떻게 달라질까?",
+                      topic="잡음과 타일의 길이", finding="측정한 타일 길이의 중앙값은 81픽셀이었습니다.")
+
+        def respond(prompt, system, max_tokens):
+            row = json.loads(call(prompt, system, max_tokens))
+            if system.startswith("HB:paper"):
+                row.update(topic="Noise and length", question="How does noise affect tile length?",
+                           finding="The median measured length was 81 pixels.")
+            if system.startswith("HB:overview"):
+                self.assertIn("IDs only: P01.", system)
+                row["localized"] = [repair]
+            return json.dumps(row)
+
+        with patch.object(self.reader, "call", respond):
+            body = self.verify(self.run_job(*args))
+        self.assertEqual(len(self.reader.calls), 6)
+        self.assertIn(repair["question"], body["04"])
+        self.assertIn(repair["topic"], body["01"])
+        self.assertIn(repair["finding"], body["01"])
+        self.assertNotIn("How does noise", body["04"])
+        self.assertIn("연구진은 ‘모의 타일 영상’에 관해 무엇을 알아보려 했을까?", body["04"])
+        self.assertEqual(self.verify(self.run_job(*args, local=True)), body)
+
     def test_definition_cites_a_verified_lab_passage_before_the_interpretation(self):
         args = example(self.root / "definition", 1)
         original = self.reader.call
@@ -1270,7 +1361,8 @@ class HandbookTests(unittest.TestCase):
         self.assertIn("ImageJ", body["03"])
         self.assertIn("proof by contradiction", body["03"])
         self.assertIn("P01", body["01"])
-        self.assertEqual(body["04"].count("Can two vertices in a tree have two different simple paths?"), 1)
+        self.assertNotIn("Can two vertices in a tree have two different simple paths?", body["04"])
+        self.assertEqual(body["04"].count("연구진은 ‘순환’에 관해 무엇을 알아보려 했을까?"), 1)
 
     def test_aliases_and_fabricated_evidence(self):
         src = {"title": "Verified title", "evidence": [(4, "results", "The ABC value was unchanged in the diagram.")]}

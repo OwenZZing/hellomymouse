@@ -123,6 +123,34 @@ class ReportApiCase(unittest.TestCase):
 
 
 class StarterKitTests(ReportApiCase):
+    def test_gemini_daily_limit_allows_explicit_model_change_on_cached_retry(self):
+        self.enterContext(patch.dict(sys.modules, {"handbook": handbook}))
+        labs, refs, options = example(self.root / "sample")
+        uploads = [("files", (p.name, p.read_bytes(), "application/pdf")) for p in labs]
+        self.owner = self.client.post("/api/upload", files=uploads).json()["session_id"]
+        reader = Reader()
+        def exhausted(prompt, system, max_tokens):
+            if system.startswith("HB:methods"):
+                raise RuntimeError("quota_day")
+            return reader.call(prompt, system, max_tokens)
+
+        self.api.return_value.call.side_effect = exhausted
+        self.api.return_value.provider = "gemini"
+        status = self.start(dict(session_id=self.owner, api_key="fake", api_provider="gemini", model="gemini-helium"))
+        self.assertTrue(status["needs_api"])
+        self.assertTrue(any(c["error"] == "quota_day" for c in status["chapters"]))
+        self.assertEqual(self.retry(use_flash_lite=True, api_key="fake", session_id="other").status_code, 404)
+        self.assertEqual(self.retry(use_flash_lite=True).status_code, 400)
+        self.assertEqual(main.jobs[self.job]["model"], "gemini-helium")
+        self.api.return_value.call.side_effect = reader.call
+        self.assertEqual(self.retry(use_flash_lite=True, api_key="fake").status_code, 200)
+        done = self.wait_job(self.job)
+        self.assertFalse(done["needs_api"], done)
+        self.assertEqual(main.jobs[self.job]["model"], "gemini-3.5-flash-lite")
+        self.assertEqual(sum(stage == "HB:paper" for stage, *_ in reader.calls), len(labs))
+        self.assert_handbook(done, ["00", "01", "02", "03", "04"])
+        self.count.assert_called_once_with("handbook")
+
     def assert_handbook(self, status, ids):
         self.assertNotIn("zip", status)
         self.assertEqual([f["id"] for f in status["files"]], ["handbook"])

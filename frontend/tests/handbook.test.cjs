@@ -59,11 +59,30 @@ const handbook = { id: "handbook", filename: "Your Lab Handbook.docx", status: "
 const failedDocument = { ...handbook, status: "failed", error: "render_failed" };
 const buttonCount = markup => (markup.match(/<button/g) ?? []).length;
 
+test("Gemini starts with Flash Lite and offers a switch only after a daily limit", () => {
+  const { supportedModel, canSwitchToLite } = require(shared + "/_HypothesisMaker.js");
+  const daily = { status: "done", needs_api: true, warnings: [{ stage: "methods", reason: "quota_day" }] };
+  assert.equal(supportedModel("gemini", ""), "gemini-3.5-flash-lite");
+  assert.equal(supportedModel("gemini", "gemini-helium"), "gemini-helium");
+  assert.ok(canSwitchToLite("gemini", "gemini-helium", daily));
+  assert.ok(!canSwitchToLite("gemini", "gemini-3.5-flash-lite", daily));
+  assert.ok(!canSwitchToLite("openai", "gpt-5.2", daily));
+  assert.ok(!canSwitchToLite("gemini", "gemini-helium", { ...daily, warnings: [{ reason: "quota_minute" }] }));
+});
+
 for (const locale of ["ko", "en"]) {
   const ko = locale === "ko";
   const filename = ko ? "우리 연구실 사용설명서.docx" : "Your Lab Handbook.docx";
   const results = (chapters, file = handbook) =>
     render(Files, { files: [{ ...file, filename }], chapters, locale, onDownload: assert.fail });
+
+  test(locale + " missing background is flagged even when the main chapter exists", () => {
+    const snippet = render(Files, { files: [handbook], chapters: readyChapters, locale, onDownload: assert.fail,
+      warnings: [{ stage: "foundations", reason: "json_parse_failure" }] });
+    assert.ok(snippet.includes(ko ? "보완 필요" : "Incomplete"));
+    assert.ok(snippet.includes(ko ? "부분 결과" : "partial report"));
+    assert.equal(buttonCount(snippet), 1);
+  });
 
   test(locale + " home links the two tools in order and each route keeps its own language switch", () => {
     const prefix = ko ? "" : "/en";

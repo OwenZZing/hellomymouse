@@ -18,7 +18,9 @@ class IdeaReader:
                 dict(id=hid, name="Scale " + hid, statement="Edge sensitivity at scale " + hid,
                      source_ids=["P1"], novelty="Compare multiple scales.", rationale="Only one scale was reported.",
                      feasibility="Medium", period="3 months", estimated_cost="Unknown",
-                     impact_stars="★★★★☆", impact_desc="A substantial extension.",
+                     prior_evidence="P1.1", prior_phrase="measure edge length", overlap="extension",
+                     uncertainty="The original images may not represent all tile sizes.",
+                     impact_stars="★★★★☆", impact_desc="A stable scale would let labs compare measurements across cameras.",
                      evaluation_metrics=[dict(metric="Median", target="Less deviation",
                                               measurement_method="Lower deviation means higher consistency.")],
                      baseline="Length at the original scale.", fallback_plan="Consider selection effects.")

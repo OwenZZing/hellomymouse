@@ -71,10 +71,15 @@ METHOD_GROUPS = {
     "other": ("기타 연구 방법", "Other methods"),
 }
 _PROGRAMS = set(_NAMES).difference({"ANOVA", "Tukey"})
+_LAB_KIT = re.compile(
+    r"\b(?:RNA?easy|DNeasy|QIAamp|QIAquick|TRIzol|ELISA|q?PCR|DNA|RNA|cDNA|"
+    r"extraction|purification|isolation|assay|staining|reagent|antibody|protein|enzyme)\b|"
+    r"시약|추출|정제|항체|효소|염색|단백질", re.I)
+_DEV_KIT = re.compile(r"\b(?:software development|developer|sdk|toolkit|programming)\b|개발\s*(?:도구|키트)", re.I)
 _CATEGORY_PATTERNS = (
     ("software", r"software|program|package|library|libraries|framework|소프트웨어|프로그램|패키지|라이브러리|프레임워크"),
     ("statistics", r"statistic|post[- ]?hoc|correlation|regression|통계|사후\s*검정|상관\s*분석|회귀"),
-    ("equipment", r"equipment|instrument|apparatus|material|device|장비|기기|기자재|재료|시약"),
+    ("equipment", r"equipment|instrument|apparatus|material|device|reagent|antibod|장비|기기|기자재|재료|시약|항체"),
     ("theory", r"theor|proof|axiom|이론|증명|공리"),
     ("experimental", r"experiment|assay|behavioral|behavioural|measurement|imaging|실험|기법|행동|측정|촬영"),
     ("analysis", r"algorithm|model|comput|simulat|analysis|metric|dataset|알고리즘|모델|계산|시뮬레이션|분석|지표|데이터셋"),
@@ -85,6 +90,12 @@ def method_group(entry):
     name = _canonical(entry["name"])
     if name in _PROGRAMS or re.fullmatch(r"CoLocali[sz]er(?: Pro)?|EthoVision(?: XT)?|Fiji|Python", name, re.I):
         return "software"
+    if re.search(r"\bkit(?:s)?\b|키트", name, re.I):
+        if _DEV_KIT.search(name):
+            return "software"
+        if (_LAB_KIT.search(name) or _LAB_KIT.search(entry.get("category", ""))
+                or any(_LAB_KIT.search(use.get("evidence", "")) for use in entry.get("uses", {}).values())):
+            return "equipment"
     if re.search(r"\b(?:ANOVA|ANCOVA|Tukey|Spearman|Pearson|t[- ]test|Mann[-– ]Whitney|Wilcoxon)\b|"
                  r"분산분석|상관계수|검정$", name, re.I):
         return "statistics"

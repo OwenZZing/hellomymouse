@@ -20,8 +20,8 @@ from gui.pricing import cost_notice, estimate, examples, price_range
 
 class DesktopModelTests(unittest.TestCase):
     @patch.object(APIClient, '_init_gemini')
-    def test_helium_and_saved_hydrogen_requests(self, _init):
-        for selected in ('', 'gemini-4-hydrogen'):
+    def test_flash_lite_and_saved_gemini_requests(self, _init):
+        for selected in ('', 'gemini-helium', 'gemini-4-hydrogen'):
             client = APIClient('gemini', 'test', selected)
             client._client = Mock()
             client._safety_settings = []
@@ -29,8 +29,8 @@ class DesktopModelTests(unittest.TestCase):
             generate.return_value = Mock(text='OK', candidates=[Mock(finish_reason='STOP')])
             self.assertEqual(client.call('test'), 'OK')
             request = generate.call_args.kwargs
-            self.assertEqual(request['model'], selected or 'gemini-helium')
-            if selected:
+            self.assertEqual(request['model'], selected or 'gemini-3.5-flash-lite')
+            if selected != 'gemini-helium':
                 self.assertNotIn('thinking_config', request['config'])
             else:
                 self.assertEqual(request['config']['thinking_config'], {'thinking_level': 'LOW'})

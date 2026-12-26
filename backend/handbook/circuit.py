@@ -17,6 +17,12 @@ def _region(entry):
     return next((role for role, labels in _NAMES.items() if names & labels), None)
 
 
+def circuit_prerequisites(entries):
+    regions = {_region(v): v["id"] for v in entries}
+    if "striatum" in regions and "pallidum" in regions:
+        yield regions["pallidum"], regions["striatum"]
+
+
 _MSN_NAMES = {
     "d": ("직접 경로 중형 가시 뉴런", "direct medium spiny neuron"),
     "i": ("간접 경로 중형 가시 뉴런", "indirect medium spiny neuron"),

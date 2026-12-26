@@ -26,7 +26,7 @@ def _ok_response(text: str):
 class GeminiFallbackTests(unittest.TestCase):
     @patch.object(APIClient, "_init_gemini")
     def test_helium_limits_thinking_only_for_helium(self, _init):
-        client = APIClient("gemini", "test")
+        client = APIClient("gemini", "test", "gemini-helium")
         client._client = Mock()
         client._genai_types = SimpleNamespace(GenerateContentConfig=dict)
         client._safety_settings = []
@@ -53,7 +53,7 @@ class GeminiFallbackTests(unittest.TestCase):
         client.model = "gemini-3.6-flash"
         calls = []
 
-        def fake_generate(model, _contents, _max_tokens):
+        def fake_generate(model, _contents, _max_tokens, _prompt):
             calls.append(model)
             if len(calls) < 3:
                 return _blocked_response()

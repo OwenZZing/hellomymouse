@@ -7,10 +7,19 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from handbook.analysis import analyze
-from handbook.software import scan_usage, supplement_methods
+from handbook.software import method_group, scan_usage, supplement_methods
 
 
 class SoftwareCensusTests(unittest.TestCase):
+    def test_lab_kits_are_materials_even_when_model_calls_them_software(self):
+        for name in ("RNAeasy-Mini kit", "RNeasy Mini Kit", "ELISA kit", "RNA 추출 키트"):
+            with self.subTest(name=name):
+                self.assertEqual(method_group(dict(name=name, category="software", family="software")), "equipment")
+        self.assertEqual(method_group(dict(name="Mini Kit", family="software",
+                                           uses={"P02": {"evidence": "RNA isolation with the Mini Kit"}})), "equipment")
+        for name in ("Java Development Kit", "DNA Software Development Kit", "scikit-learn", "ImageJ"):
+            self.assertEqual(method_group(dict(name=name, family="software")), "software")
+
     def test_full_pages_no_new_model_calls_or_duplicate_uses(self):
         files = [f"paper{i}.pdf" for i in range(5)]
         pages = {path: [f"A paper about measurements {i}\nMethods\nWe used ImageJ to measure area.",

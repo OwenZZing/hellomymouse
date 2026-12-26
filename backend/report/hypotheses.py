@@ -106,6 +106,8 @@ def _comparison(doc, items, t):
                 run(p, value, True, "FFFFFF", 10.5)
             elif not j:
                 link(p, h["id"], value)
+            elif j == 1 and h.get("review"):
+                run(p, t("평가 보류", "Pending"), color=GRAY, size=10.5)
             elif j == 1:
                 _stars(p, value)
             else:
@@ -195,8 +197,15 @@ def render_report(data, path) -> None:
         start = len(doc.paragraphs)
         heading(key, f"{key}  {_text(h['name'])}", 2)
         paragraph("", h["statement"])
-        paragraph(t("연구 공백", "Research gap"), h.get("rationale"))
-        paragraph(t("새로운 점", "Contribution"), h.get("novelty"))
+        prior = h.get("prior_source")
+        if prior in papers:
+            page = h["prior_page"]
+            paragraph(t(f"선행 결과 · {prior} 원문 {page}쪽", f"Prior result · {prior} PDF p. {page}"), h.get("rationale"))
+        else:
+            paragraph(t("연구 공백", "Research gap"), h.get("rationale"))
+        contribution = t("선행연구와의 차이", "Proposed contribution") if prior else t("새로운 점", "Contribution")
+        paragraph(contribution, h.get("novelty"))
+        paragraph(t("불확실한 점", "Uncertainty"), h.get("uncertainty"))
         paragraph(t("비교 기준", "Baseline"), h.get("baseline"))
         for metric in h.get("evaluation_metrics") or []:
             if isinstance(metric, dict):
@@ -206,8 +215,22 @@ def render_report(data, path) -> None:
         paragraph(t("다른 해석", "Alternative"), h.get("fallback_plan"))
         p = doc.add_paragraph()
         p.paragraph_format.keep_with_next = True
-        _stars(p, h["impact_stars"])
-        run(p, "    " + _text(h.get("impact_desc")), size=10.5)
+        if h.get("review"):
+            reasons = {
+                "overlap": t("이미 보고된 결과와 겹쳐 별도의 기여를 판단하기 어렵습니다.",
+                             "The prediction overlaps with a reported finding. Its added contribution is unclear."),
+                "uncertain": t("제공된 원문만으로 선행연구와의 차이를 확인하기 어렵습니다.",
+                               "The excerpts do not establish a difference from prior work."),
+                "impact": t("제안한 차이가 어느 정도의 영향을 줄지 판단할 근거가 부족합니다.",
+                            "There is insufficient evidence for the proposed impact."),
+            }
+            run(p, t("평가 보류   ", "Rating pending   "), True, BLUE, 10.5)
+            run(p, reasons[h["review"]], size=10.5)
+            if prior in papers and not h.get("rationale"):
+                run(p, t(f"  비교 근거 · {prior} 원문 {page}쪽", f"  Comparison · {prior} PDF p. {page}"), color=GRAY, size=10.5)
+        else:
+            _stars(p, h["impact_stars"])
+            run(p, "    " + _text(h.get("impact_desc")), size=10.5)
         sources = [pid for pid in papers if pid in (h.get("source_ids") or [])]
         for pid in sources:
             related[pid].append(key)

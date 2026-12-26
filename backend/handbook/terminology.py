@@ -80,6 +80,33 @@ def _explanatory(text):
     return " ".join(s for s in re.split(r"(?<=[.!?。！？])\s+", text.strip()) if not _DIRECTIVE.search(s))
 
 
+def matches_language(text, en):
+    if en:
+        return bool(re.search("[a-zA-Z]", text)) and not re.search("[가-힣]", text)
+    return bool(re.search("[가-힣]{2}", text)) and not re.match(
+        r"^(?:what|why|how|where|when|which|can|did|does|do|is|are|could|would)\s", text, re.I)
+
+
+def _reading_question(paper, en):
+    question = paper["question"]
+    if matches_language(question, en):
+        return question
+    names = []
+    for term in paper.get("terms", []):
+        name = term.get("en" if en else "ko") or term.get("abbr")
+        if name and name not in names:
+            names.append(name)
+    if len(names) >= 2:
+        return (f"How do {names[0]} and {names[1]} relate to the research question?" if en else
+                f"이 연구에서 ‘{names[0]}’와 ‘{names[1]}’는 각각 어떤 역할을 할까?")
+    topic = next((paper[k] for k in ("topic", "subject") if matches_language(paper.get(k, ""), en)), "")
+    subject = topic or next(iter(names), "")
+    if subject:
+        return (f"What question about {subject} did the researchers explore?" if en else
+                f"연구진은 ‘{subject}’에 관해 무엇을 알아보려 했을까?")
+    return "What did the researchers set out to explain?" if en else "연구진이 설명하고자 한 현상은 무엇일까?"
+
+
 def display_terms(data, *, abbreviate=True):
     data = deepcopy(data)
     shorten = _shortener(data["concepts"]) if abbreviate and not data["en"] else None
@@ -115,9 +142,14 @@ def display_terms(data, *, abbreviate=True):
         for theme in overview["themes"].values():
             rewrite(theme, "explanation importance")
     for paper in data["papers"]:
+        localized = overview.get("localized", {}).get(paper.get("id"), {})
+        for field in ("topic", "question", "finding"):
+            value = localized.get(field, "")
+            if not matches_language(paper.get(field, ""), data["en"]) and matches_language(value, data["en"]):
+                paper[field] = value
         rewrite(paper, "topic question importance subject finding prerequisite connection")
-        if "question" in paper and not paper["question"]:
-            paper["question"] = paper.get("topic") or paper["title"]
+        if "question" in paper:
+            paper["question"] = prose(_reading_question(paper, data["en"]))
     for method in data["methods"]:
         rewrite(method, "purpose principle output caution contrast prerequisite difficulty")
         if "purpose" in method and not method["purpose"]:
