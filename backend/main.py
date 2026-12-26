@@ -1,6 +1,7 @@
 """FastAPI backend for Research Starter Kit."""
 from __future__ import annotations
 import asyncio
+import hashlib
 import hmac
 import ipaddress
 import json
@@ -357,6 +358,13 @@ def _get_session(session_id: str) -> dict | None:
                     and not _has_persisted_live_job_for_session(session_id, now)):
                 _expire_session(session_id, session)
                 return None
+            scan = session.get("stage0_result", {})
+            if scan != {}:
+                from analyzer.processor import normalize_projects
+                filenames = {Path(path).name.removeprefix("lab_") for path in session["lab_paths"]}
+                projects = normalize_projects(scan.get("projects") if isinstance(scan, dict) else None,
+                                              filenames, session.setdefault("scan_warnings", []), legacy=True)
+                session["stage0_result"] = {"projects": projects}
             _touch_session(session_id, session)
         return session
 
@@ -545,12 +553,14 @@ async def upload_files(
     tmpdir_path.mkdir(parents=True)
     lab_paths: list[str] = []
     ref_paths: list[str] = []
+    seen_digests: set[bytes] = set()
     total_size = 0
     try:
         for group, prefix, paths in zip(inputs, ("lab_", "ref_"), (lab_paths, ref_paths)):
             for f in group:
                 dest = _upload_path(tmpdir_path, prefix, f.filename)
                 size = 0
+                hasher = hashlib.sha256()
                 with open(dest, "wb") as out:
                     while content := await f.read(1024 * 1024):
                         size += len(content)
@@ -559,7 +569,12 @@ async def upload_files(
                             raise HTTPException(413, "파일 한 개의 최대 크기는 50MB입니다.")
                         if total_size > _MAX_TOTAL_SIZE:
                             raise HTTPException(413, "전체 파일 크기가 500MB를 초과합니다.")
+                        hasher.update(content)
                         out.write(content)
+                digest = hasher.digest()
+                if digest in seen_digests:
+                    raise HTTPException(400, "duplicate_pdf")
+                seen_digests.add(digest)
                 paths.append(dest)
         session = {
             "lab_paths": lab_paths, "ref_paths": ref_paths,

@@ -12,6 +12,7 @@ from parser.pdf_reader import extract_title_abstract, extract_paper_evidence, ve
 import starter_kit
 from analyzer.api_client import APIClient
 from failures import failure_reason
+from handbook.analysis import clean
 from provider_errors import ProviderQuotaError
 from analyzer.prompts import (
     STAGE_0_SYSTEM, build_stage0_prompt,
@@ -161,6 +162,45 @@ def _parse_json_response(text: str) -> dict:
     raise json.JSONDecodeError('Could not parse JSON response', text[:200], 0)
 
 
+def normalize_projects(rows, filenames: set[str], warnings: list[dict], *, legacy=False) -> list[dict]:
+    projects = {}
+    used_ids = set()
+    invalid = not isinstance(rows, list)
+    for row in rows if isinstance(rows, list) else []:
+        name = clean(row.get("name"), 200) if isinstance(row, dict) else ""
+        if not name:
+            invalid = True
+            continue
+        related = row.get("related_papers", [])
+        if not isinstance(related, list):
+            invalid = True
+            related = []
+        papers = list(dict.fromkeys(p for p in related if isinstance(p, str) and p in filenames))
+        if len(papers) != len(related):
+            invalid = True
+        if name in projects:
+            invalid = True
+            previous = projects[name].setdefault("related_papers", [])
+            previous.extend(p for p in papers if p not in previous)
+            continue
+        project_id = row.get("id", len(projects) + 1)
+        if type(project_id) is not int or not 0 < project_id < 2**53 or project_id in used_ids:
+            invalid = True
+            project_id = 1
+            while project_id in used_ids:
+                project_id += 1
+        used_ids.add(project_id)
+        if not isinstance(row.get("description", ""), str):
+            invalid = True
+        project = {"id": project_id, "name": name, "description": clean(row.get("description")),
+                   "related_papers": papers}
+        projects[name] = {k: v for k, v in project.items() if not legacy or k in row}
+    warning = {"stage": "stage0", "reason": "invalid_projects"}
+    if invalid and warning not in warnings:
+        warnings.append(warning)
+    return list(projects.values())
+
+
 class AnalysisPipeline:
     def __init__(self, api_client: APIClient, progress_callback: ProgressCallback | None = None):
         self.api = api_client
@@ -241,15 +281,16 @@ class AnalysisPipeline:
         system = STAGE_0_SYSTEM + (" Write in English." if en else " Write in Korean.")
         response = self.api.call(prompt, system, max_tokens=2048)
         try:
-            result = _parse_json_response(response)
+            result = _parse_json_response(response if isinstance(response, str) else "")
         except json.JSONDecodeError:
-            result = None
-        if not isinstance(result, dict) or not isinstance(result.get('projects'), list):
             self.warnings.append({'stage': self.stage, 'reason': 'json_parse_failure'})
-            result = {'projects': [{'id': 1, 'name': 'Paper topics' if en else '논문 주제',
-                                    'description': '', 'related_papers': [p['filename'] for p in title_abstracts]}]}
+            projects = [{'id': 1, 'name': 'Paper topics' if en else '논문 주제',
+                         'description': '', 'related_papers': [p['filename'] for p in title_abstracts]}]
+        else:
+            projects = normalize_projects(result.get("projects") if isinstance(result, dict) else None,
+                                          {p["filename"] for p in title_abstracts}, self.warnings)
         self._progress("Themes ready" if en else "연구 주제 정리 완료", 30)
-        return {'projects': result['projects'], '_title_abstracts': title_abstracts}
+        return {'projects': projects, '_title_abstracts': title_abstracts}
 
     # ──────────────────────────────────────────────
     # Stage 1: Per-paper deep analysis

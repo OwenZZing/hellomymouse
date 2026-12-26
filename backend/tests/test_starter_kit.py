@@ -98,7 +98,11 @@ class ReportApiCase(unittest.TestCase):
         self.fail("Analysis did not complete")
 
     def upload(self, total=1):
-        files = [("files", ("source.pdf", self.pdf, "application/pdf")) for _ in range(total)]
+        files = []
+        with pymupdf.open(stream=self.pdf, filetype="pdf") as doc:
+            for number in range(total):
+                doc.set_metadata({"title": f"Lab paper {number + 1}"})
+                files.append(("files", ("source.pdf", doc.tobytes(), "application/pdf")))
         files.append(("ref_files", ("outside.pdf", self.pdf, "application/pdf")))
         self.owner = self.client.post("/api/upload", files=files).json()["session_id"]
         return {"session_id": self.owner, "api_key": "private-test-key", "api_provider": "openai", "language": "en"}
@@ -442,6 +446,19 @@ class StarterKitTests(ReportApiCase):
         self.assertFalse(main._cache_path(self.job).exists())
         self.assertFalse((main._RESULT_ROOT_DIR / self.job).exists())
         self.assertFalse(main._job_state_path(self.job).exists())
+
+    def test_duplicate_pdfs_rejected_across_upload_roles_without_creating_a_session(self):
+        original = ("files", ("source.pdf", self.pdf, "application/pdf"))
+        for role, name in (("files", "source.pdf"), ("files", "copy.pdf"), ("ref_files", "copy.pdf")):
+            with self.subTest(role=role, name=name):
+                duplicate = (role, (name, self.pdf, "application/pdf"))
+                response = self.client.post("/api/upload", files=[original, duplicate])
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json(), {"detail": "duplicate_pdf"})
+                self.assertFalse(main.sessions)
+                self.assertFalse(list(main._SESSION_STATE_DIR.iterdir()))
+                self.assertFalse(list(main._UPLOAD_ROOT_DIR.iterdir()))
+        self.api.assert_not_called()
 
     def test_upload_limits_and_input_validation(self):
         files = [("files", ("sample.pdf", self.pdf, "application/pdf"))] * 21

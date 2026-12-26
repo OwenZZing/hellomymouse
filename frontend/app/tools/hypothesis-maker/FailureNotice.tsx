@@ -75,6 +75,8 @@ const reasons: Labels = {
   total_upload_too_large: ["전체 파일이 500MB를 넘었습니다. 일부 파일을 빼고 다시 업로드하세요.", "The combined upload exceeds 500 MB. Remove some files and try again."],
   upload_limit: ["서버가 업로드 용량을 초과한 요청을 거부했습니다. 파일 크기나 개수를 줄여주세요.", "The upload exceeds the server’s size limit. Use smaller or fewer files."],
   upload_required: ["연구실 논문 PDF를 한 편 이상 선택하세요.", "Select at least one lab paper in PDF format."],
+  duplicate_pdf: ["같은 PDF가 여러 번 포함되어 있습니다. 연구실 논문과 외부 논문을 통틀어 한 번만 남겨 주세요.", "A PDF was included more than once. Keep just one copy across both categories."],
+  invalid_projects: ["AI가 보낸 프로젝트 목록에서 읽을 수 없는 부분을 제외했습니다. 프로젝트를 선택하지 않아도 전체 논문으로 계속할 수 있어요.", "We skipped unreadable project details from the AI. You can continue with all papers without choosing a project."],
   session_expired: ["서버에 업로드한 자료가 더 이상 남아 있지 않습니다. PDF를 다시 올려주세요.", "The uploaded files are no longer available on the server. Please upload them again."],
   download_session_expired: ["보고서 보관 기간이 지났습니다. 이전에 다운로드한 파일을 확인하세요.", "The report has expired. Check your previous downloads."],
   sheets_rate_limit: ["Google Sheets 요청 한도에 도달했습니다. 잠시 후 다시 시도하세요.", "Google Sheets reached its request limit. Try again shortly."],

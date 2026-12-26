@@ -1,4 +1,4 @@
-import { reasonCode, reasonText, type HandbookChapter, type HandbookFile, type JobStatus } from "./FailureNotice";
+import { reasonCode, reasonText, type AnalysisWarning, type HandbookChapter, type HandbookFile, type JobStatus } from "./FailureNotice";
 
 const titles = {
   ko: {
@@ -21,6 +21,15 @@ export type DownloadTarget = { id: HandbookFile["id"] | "zip"; filename: string 
 
 export function hasLegacyIntro(chapters?: HandbookChapter[]) {
   return chapters?.[0]?.id === "00";
+}
+
+function isMissingPaper(warning: AnalysisWarning): warning is AnalysisWarning & { paper: number } {
+  return warning.stage === "paper" && Number.isInteger(warning.paper) && (warning.paper ?? 0) > 0
+    && warning.reason !== "partial_excerpt" && warning.reason !== "unreadable_pages";
+}
+
+export function hasMissingPapers(warnings: AnalysisWarning[] = []) {
+  return warnings.some(isMissingPaper);
 }
 
 export function downloadParams(session: string, target?: DownloadTarget) {
@@ -53,11 +62,48 @@ export function retryPlan(result: JobStatus) {
 type Props = {
   files: HandbookFile[];
   chapters?: HandbookChapter[];
+  warnings?: AnalysisWarning[];
+  totalPapers?: number;
+  paperNames?: string[];
+  canRetry?: boolean;
   zip?: JobStatus["zip"];
   updating?: boolean;
   locale: "ko" | "en";
   onDownload: (target: DownloadTarget) => void;
 };
+
+function PaperNotice({ warnings = [], totalPapers, paperNames, canRetry, locale, files, chapters }: Props) {
+  const ko = locale === "ko";
+  const gaps = warnings.filter(isMissingPaper);
+  const numbers = [...new Set(gaps.map(item => item.paper))].sort((a, b) => a - b);
+  const unreadable = new Set(gaps.filter(item => item.reason === "pdf_unreadable").map(item => item.paper));
+  const numbered = files.some(file => file.id === "handbook") && chapters?.length && !hasLegacyIntro(chapters);
+  const total = totalPapers && totalPapers >= numbers[numbers.length - 1] ? totalPapers : undefined;
+  return (
+    <div role="status" className="space-y-2 rounded-lg border border-amber-300/30 bg-amber-300/5 p-3 text-sm leading-relaxed text-amber-100">
+      <p className="font-semibold">
+        {ko
+          ? `논문 ${total ? total + "편 중 " : ""}${numbers.length}편을 분석하지 못했습니다.`
+          : `We couldn’t analyze ${numbers.length}${total ? " of " + total : ""} ${(total ?? numbers.length) === 1 ? "paper" : "papers"}.`}
+      </p>
+      <p className="break-words">
+        {ko ? "업로드 순서" : "Upload order"} · {numbers.map(n => {
+          const label = numbered ? `[${n}]` : "P" + String(n).padStart(2, "0");
+          const name = paperNames?.[n - 1];
+          return [label, name, unreadable.has(n) && (ko ? "(읽기 불가)" : "(unreadable)")].filter(Boolean).join(" ");
+        }).join(", ")}
+      </p>
+      {unreadable.size > 0 && (
+        <p>{ko ? "읽을 수 없는 PDF는 텍스트 선택이 가능한 파일로 교체해 새로 분석하세요."
+          : "For unreadable PDFs, start a new analysis with files that have selectable text."}</p>
+      )}
+      {canRetry && numbers.length > unreadable.size && (
+        <p>{ko ? "아래에서 실패한 분석을 다시 시도할 수 있습니다."
+          : "You can retry failed analyses below."}</p>
+      )}
+    </div>
+  );
+}
 
 function PreviousDownloads({ files, zip, locale, onDownload }: Props) {
   const ko = locale === "ko";
@@ -91,6 +137,7 @@ export default function HandbookFiles(props: Props) {
   const hypotheses = report.id === "hypotheses";
   const chapters = hypotheses ? [] : props.chapters ?? [];
   const ready = report.status === "ready";
+  const papersMissing = hasMissingPapers(props.warnings);
   const legacy = hasLegacyIntro(chapters);
   const chapterLabel = (id: HandbookChapter["id"]) => {
     if (legacy) {
@@ -108,14 +155,15 @@ export default function HandbookFiles(props: Props) {
       <h2 className="text-xl font-semibold text-zinc-100">
         {hypotheses ? (ko ? "가설 보고서" : "Hypothesis Report") : (ko ? "우리 연구실 사용설명서" : "Your Lab Handbook")}
       </h2>
-      {hypotheses && ready && !updating && (
+      {ready && !updating && papersMissing && <PaperNotice {...props} />}
+      {hypotheses && ready && !updating && !papersMissing && (
         <p className="text-sm leading-relaxed text-violet-200">
           {ko
             ? "Word 보고서에서 가설 H1~H7의 근거와 임팩트 등급을 비교해 보세요. 별점은 각 아이디어의 잠재적인 연구 영향을 나타냅니다."
             : "Compare the evidence and impact ratings for H1–H7 in the Word report. Stars indicate each idea’s potential research impact."}
         </p>
       )}
-      {ready && !updating && conceptsReady && (
+      {ready && !updating && !papersMissing && conceptsReady && (
         <p className="text-sm text-violet-200">
           {ko ? "서론에서는 연구실의 핵심 질문과 그 질문이 중요한 이유를 소개합니다. ‘배경지식과 용어’에서는 연구진이 각 개념을 어떻게 정의하거나 측정했는지 먼저 짚고, 그 의미를 예와 함께 풀이합니다."
             : "The introduction explains what the lab studies and why it matters. The Concepts and Terms chapter shows how researchers define or measure each concept, then illustrates its meaning with examples."}
@@ -140,6 +188,7 @@ export default function HandbookFiles(props: Props) {
         <button onClick={() => onDownload(report)}
           className="w-full rounded-lg bg-violet-600 px-4 py-3 text-sm font-semibold text-white hover:bg-violet-500">
           {ko ? "Word 문서 다운로드" : "Download Word document"}
+          {(papersMissing || missing.length > 0) && (ko ? " (부분 결과)" : " (partial report)")}
           <span className="mt-1 block break-all text-xs font-normal text-violet-100">{report.filename}</span>
         </button>
       ) : (
@@ -160,7 +209,8 @@ export default function HandbookFiles(props: Props) {
                   <span className="text-xs text-amber-200">{ko ? "누락" : "Missing"}</span>
                 ) : (
                   <span className="text-xs text-zinc-400">
-                    {chapter.status === "ready" ? (ko ? "완성" : "Ready") : (ko ? "준비 중" : "Pending")}
+                    {chapter.status !== "ready" ? (ko ? "준비 중" : "Pending")
+                      : papersMissing ? (ko ? "수록" : "Included") : (ko ? "완성" : "Ready")}
                   </span>
                 )}
               </div>

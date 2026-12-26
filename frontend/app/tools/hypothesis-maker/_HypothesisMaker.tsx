@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import catalog from "./models.json";
 import ReviewSky from "./ReviewSky";
 import { reviewsForTool, useReviews } from "./Reviews";
 import { FailureNotice, WarningList, httpError, reasonCode, type JobStatus, type AnalysisWarning } from "./FailureNotice";
-import HandbookFiles, { downloadParams, hasLegacyIntro, retryPlan, type DownloadTarget } from "./HandbookFiles";
+import HandbookFiles, { downloadParams, hasLegacyIntro, hasMissingPapers, retryPlan, type DownloadTarget } from "./HandbookFiles";
+import { readProjectScan, uniquePdfs, type Project } from "./paperSelection";
 import PriceGuide from "./PriceGuide";
 import { starterKitIntro } from "./starterKitIntro";
 import { ChoiceGroup, GettingStarted, PrivacyLink, ReviewRating, UploadPrivacy } from "./ToolGuide";
@@ -61,13 +62,6 @@ export function navigationGuard(remember: boolean, hasWork: boolean, locale: Loc
       event.returnValue = true;
     },
   };
-}
-
-interface Project {
-  id: number;
-  name: string;
-  description: string;
-  related_papers: string[];
 }
 
 type Step = "setup" | "upload" | "scan" | "configure" | "analyze" | "done";
@@ -388,7 +382,7 @@ const HYPOTHESIS_COPY = {
 
 // ── Step indicator ─────────────────────────────────────────────
 
-function StepBar({ current, locale }: { current: Step; locale: Locale }) {
+function StepBar({ current, locale, partial }: { current: Step; locale: Locale; partial: boolean }) {
   const STEP_KEYS: Step[] = ["setup", "upload", "scan", "configure", "analyze", "done"];
   const labels = COPY[locale].steps;
   const idx = STEP_KEYS.indexOf(current);
@@ -413,7 +407,7 @@ function StepBar({ current, locale }: { current: Step; locale: Locale }) {
               {i < idx ? "✓" : i + 1}
             </span>
             <span className={i === idx ? "" : "sr-only sm:not-sr-only"}>
-              {labels[i]}
+              {partial && key === "done" ? (locale === "ko" ? "부분 완료" : "Partial") : labels[i]}
             </span>
           </div>
         </div>
@@ -425,45 +419,13 @@ function StepBar({ current, locale }: { current: Step; locale: Locale }) {
 // ── Drop zone ─────────────────────────────────────────────────
 
 function DropZone({
-  label, files, otherFiles, onChange, locale,
+  label, files, onAdd, onRemove, locale,
 }: {
-  label: string; files: File[]; otherFiles: File[]; onChange: (f: File[]) => void; locale: Locale;
+  label: string; files: File[]; onAdd: (files: File[]) => void; onRemove: (index: number) => void; locale: Locale;
 }) {
   const c = COPY[locale];
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
-
-  const validateAndAdd = useCallback(
-    (newFiles: File[]) => {
-      const pdfs = newFiles.filter((f) => f.name.toLowerCase().endsWith(".pdf"));
-      const tooLarge = pdfs.find((f) => f.size > MAX_FILE_SIZE);
-      if (tooLarge) {
-        alert(locale === "ko" ? `${tooLarge.name} 파일이 50MB를 초과합니다.` : `${tooLarge.name} exceeds the 50 MB limit.`);
-        return;
-      }
-      const combined = [...files, ...pdfs];
-      if (combined.length > MAX_FILE_COUNT) {
-        alert(locale === "ko" ? `분류별로 최대 ${MAX_FILE_COUNT}편까지 올릴 수 있습니다.` : `You can upload up to ${MAX_FILE_COUNT} papers per category.`);
-        return;
-      }
-      const totalSize = [...combined, ...otherFiles].reduce((s, f) => s + f.size, 0);
-      if (totalSize > MAX_TOTAL_SIZE) {
-        alert(locale === "ko" ? "전체 파일 크기가 500MB를 초과합니다." : "The combined file size exceeds 500 MB.");
-        return;
-      }
-      onChange(combined);
-    },
-    [files, otherFiles, onChange, locale]
-  );
-
-  const handleDrop = useCallback(
-    (e: React.DragEvent) => {
-      e.preventDefault();
-      setDragging(false);
-      validateAndAdd(Array.from(e.dataTransfer.files));
-    },
-    [validateAndAdd]
-  );
 
   return (
     <div>
@@ -474,7 +436,7 @@ function DropZone({
         }`}
         onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
         onDragLeave={() => setDragging(false)}
-        onDrop={handleDrop}
+        onDrop={e => { e.preventDefault(); setDragging(false); onAdd(Array.from(e.dataTransfer.files)); }}
       >
         <button type="button" aria-label={label} onClick={() => inputRef.current?.click()}
           className="absolute inset-0 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-violet-300" />
@@ -486,7 +448,7 @@ function DropZone({
           className="hidden"
           onChange={(e) => {
             const selected = Array.from(e.target.files || []);
-            validateAndAdd(selected);
+            onAdd(selected);
             e.target.value = "";
           }}
         />
@@ -503,7 +465,7 @@ function DropZone({
                 <button
                   aria-label={(locale === "ko" ? "제거 " : "Remove ") + f.name}
                   className="relative ml-2 size-8 shrink-0 rounded text-zinc-300 transition-colors hover:text-red-400"
-                  onClick={() => onChange(files.filter((_, j) => j !== i))}
+                  onClick={() => onRemove(i)}
                 >
                   ✕
                 </button>
@@ -530,6 +492,8 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
   const [model, setModel] = useState(MODELS.claude[0]);
   const [labFiles, setLabFiles] = useState<File[]>([]);
   const [refFiles, setRefFiles] = useState<File[]>([]);
+  const [checkingFiles, setCheckingFiles] = useState(false);
+  const [fileNotice, setFileNotice] = useState("");
   const [labFileCount, setLabFileCount] = useState(0);
   const [refFileCount, setRefFileCount] = useState(0);
   const [sessionId, setSessionId] = useState("");
@@ -612,9 +576,54 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
     return res.json();
   };
 
+  const addFiles = async (lab: boolean, incoming: File[]) => {
+    if (checkingFiles || loading || deleting) return;
+    const ko = locale === "ko";
+    const pdfs = incoming.filter(file => file.name.toLowerCase().endsWith(".pdf"));
+    const tooLarge = pdfs.find(file => file.size > MAX_FILE_SIZE);
+    if (tooLarge) {
+      setFileNotice(ko ? `${tooLarge.name} 파일이 50MB를 초과합니다.` : `${tooLarge.name} exceeds the 50 MB limit.`);
+      return;
+    }
+    const limit = ko ? `분류별로 최대 ${MAX_FILE_COUNT}편까지 올릴 수 있습니다.` : `You can upload up to ${MAX_FILE_COUNT} papers per category.`;
+    if (pdfs.length > MAX_FILE_COUNT) { setFileNotice(limit); return; }
+    setCheckingFiles(true);
+    setError("");
+    setFileNotice("");
+    try {
+      const selected = [...labFiles, ...refFiles];
+      const { accepted, skipped } = await uniquePdfs(selected, pdfs);
+      const combined = [...(lab ? labFiles : refFiles), ...accepted];
+      if (combined.length > MAX_FILE_COUNT) { setFileNotice(limit); return; }
+      if ([...selected, ...accepted].reduce((sum, file) => sum + file.size, 0) > MAX_TOTAL_SIZE) {
+        setFileNotice(ko ? "전체 파일 크기가 500MB를 초과합니다." : "The combined file size exceeds 500 MB.");
+        return;
+      }
+      if (lab) setLabFiles(combined);
+      else setRefFiles(combined);
+      if (skipped.length) {
+        setFileNotice((ko
+          ? "이미 선택한 PDF는 처음 분류에 한 번만 남겼어요. 중복 제외 · "
+          : "Each PDF is kept in its original category only once. Duplicates skipped · ") + skipped.join(", "));
+      }
+    } catch {
+      setFileNotice(ko ? "파일을 읽지 못했습니다. PDF를 다시 선택해 주세요." : "Could not read the files. Select the PDFs again.");
+    } finally {
+      setCheckingFiles(false);
+    }
+  };
+
+  const removeFile = (lab: boolean, index: number) => {
+    setFileNotice("");
+    setError("");
+    const update = lab ? setLabFiles : setRefFiles;
+    update(files => files.filter((_, i) => i !== index));
+  };
+
   const handleUpload = async () => {
     if (labFiles.length === 0) { setFailureStage("upload"); setError("upload_required"); return; }
     setError("");
+    setFileNotice("");
     setWarnings([]);
     setScanWarnings([]);
     setLoading(true);
@@ -643,7 +652,8 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
     } catch (e) {
       const msg = formatFetchError(e);
       setError(msg);
-      reportFailure("upload", msg);
+      if (msg === "duplicate_pdf") setFailureStage("upload");
+      else reportFailure("upload", msg);
     } finally {
       setLoading(false);
     }
@@ -661,14 +671,11 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
         model,
         language: locale,
       });
-      setScanWarnings(data.warnings || []);
-      setProjects(data.projects || []);
+      const scan = readProjectScan(data?.projects, data?.warnings);
+      setScanWarnings(scan.scanWarnings);
+      setProjects(scan.projects);
       setStep("configure");
-      saveFlowState({
-        step: "configure",
-        projects: data.projects || [],
-        scanWarnings: data.warnings || [],
-      });
+      saveFlowState({ step: "configure", ...scan });
     } catch (e) {
       const msg = formatFetchError(e);
       if (msg === "session_expired") {
@@ -792,7 +799,7 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
 
     const update = (status: JobStatus) => {
       setResult(status);
-      if (status.warnings) setWarnings(status.warnings);
+      setWarnings(status.warnings ?? []);
       if (status.message) setProgressMsg(status.message);
     };
 
@@ -929,11 +936,12 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
       setModel(supportedModel(saved.provider, saved.model));
       setLabFileCount(saved.labFileCount);
       setRefFileCount(saved.refFileCount);
-      setProjects(saved.projects || []);
-      setScanWarnings(saved.scanWarnings || []);
+      const scan = readProjectScan(saved.projects ?? [], saved.scanWarnings);
+      setProjects(scan.projects);
+      setScanWarnings(scan.scanWarnings);
       setProfile({ ...emptyProfile, ...saved.profile });
       setLanguage(saved.language || locale);
-      setAssignedProject(saved.assignedProject || "");
+      setAssignedProject(typeof saved.assignedProject === "string" ? saved.assignedProject : "");
       setProfInstructions(saved.profInstructions || "");
       setBgLevel(saved.bgLevel || "beginner");
     }
@@ -950,8 +958,9 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
         if (!active) return;
         if (!restored.exists) expireSavedSession();
         else {
-          if (restored.projects) setProjects(restored.projects);
-          if (restored.warnings) setScanWarnings(restored.warnings);
+          const scan = readProjectScan(restored.projects ?? saved.projects ?? [], restored.warnings ?? saved.scanWarnings);
+          setProjects(scan.projects);
+          setScanWarnings(scan.scanWarnings);
           setReturnStep(saved.step === "scan" ? "scan" : "configure");
         }
       }).catch(() => {
@@ -1106,7 +1115,7 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
     setReviewError(false);
     setLoading(false);
     setStep("setup");
-    setLabFiles([]); setRefFiles([]); setSessionId(""); setProjects([]);
+    setLabFiles([]); setRefFiles([]); setFileNotice(""); setSessionId(""); setProjects([]);
     setLabFileCount(0); setRefFileCount(0);
     setAssignedProject(""); setBgLevel("beginner"); setProfInstructions(""); setJobId("");
     setProfile(emptyProfile); setLanguage(locale);
@@ -1180,7 +1189,8 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
           )}
         </div>
 
-        {step !== "setup" && <StepBar current={step} locale={locale} />}
+        {step !== "setup" && <StepBar current={step} locale={locale}
+          partial={step === "done" && (!!partialFailure || hasMissingPapers(result.warnings))} />}
 
         {error && (
           <FailureNotice stage={failureStage} reason={error} locale={locale} model={model} />
@@ -1196,6 +1206,8 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
         </div>}
         {(step === "done" || step === "analyze") && !!result.files?.length && (
           <HandbookFiles files={result.files} chapters={result.chapters} zip={result.zip}
+            warnings={result.warnings} canRetry={canRetry} totalPapers={paperCount + referenceCount}
+            paperNames={[...labFiles, ...refFiles].map(file => file.name)}
             updating={step === "analyze" && loading} locale={locale} onDownload={handleDownload} />
         )}
         {step === "done" && !result.files && (
@@ -1207,7 +1219,7 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
           <div className="mb-6 space-y-3 rounded-xl border border-amber-400/25 bg-amber-400/5 p-4">
             <p className="text-sm leading-relaxed text-amber-100">
               {needsKey
-                ? (locale === "ko" ? "완성된 결과를 유지하고 실패한 분석만 다시 요청합니다. 추가 API 비용이 들 수 있어요." : "Keep completed results and retry only the failed analysis. Additional API charges may apply.")
+                ? (locale === "ko" ? "이미 분석한 논문은 다시 읽지 않습니다. 실패한 분석과 그 결과에 따라 달라지는 내용을 다시 만들 때 추가 API 비용이 들 수 있어요." : "Completed paper analyses are reused. Retrying failed steps and updating related sections may incur additional API charges.")
                 : (locale === "ko" ? "저장된 분석으로 다시 만들어요. API 호출이나 추가 비용은 없습니다." : "Rebuild from saved analysis without API calls or additional charges.")}
             </p>
             {needsKey && <label className="block break-all text-xs text-zinc-300">
@@ -1218,7 +1230,7 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
             </label>}
             <button onClick={retry} disabled={loading || (!!needsKey && !apiKey.trim())}
               className="w-full rounded-lg bg-violet-700 py-3 text-sm font-medium text-white hover:bg-violet-600 disabled:opacity-40">
-              {locale === "ko" ? "실패한 항목만 다시 시도" : "Retry failed steps only"}
+              {locale === "ko" ? "실패한 항목 다시 시도" : "Retry failed steps"}
             </button>
           </div>
         )}
@@ -1389,20 +1401,27 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
         {step === "upload" && (
           <div className="space-y-6">
             <UploadPrivacy locale={locale} />
-            <DropZone label={c.labFilesLabel} files={labFiles} otherFiles={refFiles} onChange={setLabFiles} locale={locale} />
-            <DropZone label={c.refFilesLabel} files={refFiles} otherFiles={labFiles} onChange={setRefFiles} locale={locale} />
+            <fieldset disabled={checkingFiles || loading || deleting} className="min-w-0 space-y-6">
+              <DropZone label={c.labFilesLabel} files={labFiles} locale={locale}
+                onAdd={files => addFiles(true, files)} onRemove={index => removeFile(true, index)} />
+              <DropZone label={c.refFilesLabel} files={refFiles} locale={locale}
+                onAdd={files => addFiles(false, files)} onRemove={index => removeFile(false, index)} />
+            </fieldset>
+            {(checkingFiles || fileNotice) && <p role="status" className="text-sm text-amber-200 break-words">
+              {checkingFiles ? (locale === "ko" ? "중복 PDF 확인 중…" : "Checking for duplicates…") : fileNotice}
+            </p>}
             {labFiles.length > 0 && <PriceGuide provider={provider} model={model} locale={locale} tool={tool} lab={labFiles.length} refs={refFiles.length} />}
             <p className="text-xs text-zinc-400">{locale === "ko" ? "파일당 50MB, 전체 500MB까지 올릴 수 있어요." : "Up to 50 MB per PDF and 500 MB total."}</p>
             <div className="flex gap-3">
               <button
                 onClick={() => { setError(""); setStep("setup"); }}
-                disabled={loading}
+                disabled={loading || checkingFiles}
                 className="py-3 px-5 rounded-lg border border-zinc-700 text-zinc-400 hover:border-zinc-500 hover:text-zinc-300 text-sm transition-all"
               >
                 {c.prevBtn}
               </button>
               <button
-                disabled={labFiles.length === 0 || loading}
+                disabled={labFiles.length === 0 || loading || checkingFiles || deleting}
                 onClick={handleUpload}
                 className="flex-1 py-3 rounded-lg bg-violet-700 hover:bg-violet-600 disabled:opacity-30 disabled:cursor-not-allowed text-white font-medium transition-colors"
               >
@@ -1475,7 +1494,7 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
                   </label>
                   {projects.map((p) => (
                     <label
-                      key={p.id}
+                      key={p.name}
                       className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-all ${
                         assignedProject === p.name
                           ? "border-violet-500/50 bg-violet-500/5"
@@ -1710,7 +1729,7 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <PrivacyLink locale={locale} />
             {hasData && (
-              <button type="button" disabled={loading || reviewSaving || sendingFeedback || deleting}
+              <button type="button" disabled={loading || checkingFiles || reviewSaving || sendingFeedback || deleting}
                 onClick={() => erase()} className="min-h-9 rounded px-1 text-zinc-300 underline underline-offset-4 hover:text-rose-300 disabled:text-zinc-400">
                 {deleting
                   ? (locale === "ko" ? "지우는 중…" : "Deleting…")
