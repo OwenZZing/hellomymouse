@@ -83,7 +83,43 @@ def pair_msn_terms(entries, en):
     return entries[:index+1] + [companion] + entries[index+1:]
 
 
-def circuit_context(entries, en):
+_PAIRED_REGIONS = {
+    "medial": ("DMS", "dorsomedial striatum", ("배내측 선조체", "배측내측 선조체", "등안쪽 선조체"),
+               "DMS는 등쪽 선조체 가운데 뇌의 중심선에 가까운 부위입니다.",
+               "The DMS is the part of the dorsal striatum closer to the brain’s midline."),
+    "lateral": ("DLS", "dorsolateral striatum", ("배외측 선조체", "배측외측 선조체", "등가쪽 선조체"),
+                "DLS는 등쪽 선조체 가운데 뇌의 중심선에서 먼 바깥쪽 부위입니다.",
+                "The DLS is the part of the dorsal striatum farther from the brain’s midline."),
+    "pallidum": ("GPe", "external globus pallidus",
+                 ("외측 창백핵", "외부 창백핵", "외측 담창구", "외부 담창구", "창백핵 외절", "외측 창상구"),
+                 "GPe는 기저핵에 속하는 창백핵의 바깥 부분으로, 선조체에서 신호를 받습니다.",
+                 "The GPe is the outer part of the globus pallidus, a basal ganglia structure that receives input from the striatum."),
+}
+
+
+def _supplement_regions(entries, sources, en):
+    result = list(entries)
+    passages = [text for source in sources.values() for _, section, text in source["evidence"]
+                if not section.startswith(("references", "acknowledg", "참고"))]
+    for role, (code, name, labels, ko_text, en_text) in _PAIRED_REGIONS.items():
+        pair = re.compile(r"\b(?i:" + name + r")\s*\(\s*" + code + r"\s*[);,]")
+        if not any(pair.search(text) for text in passages):
+            continue
+        aliases = {s.replace(" ", "") for s in labels}
+        match = next((i for i, v in enumerate(result) if _region(v) == role or
+                      (v.get("abbr") == code and v.get("ko", "").replace(" ", "") in aliases)), None)
+        if match is not None:
+            term = result[match]
+            result[match] = dict(term, abbr=code, ko=labels[0], ko_aliases=labels)
+        elif not any(v.get("abbr") == code for v in result):
+            result.append(dict(id="BG_" + code, ko=labels[0], ko_aliases=labels, en=name, abbr=code,
+                               definition=en_text if en else ko_text, easy="", source="", uses={}, background=True))
+    return result
+
+
+def circuit_context(entries, en, sources=None):
+    if sources:
+        entries = _supplement_regions(entries, sources, en)
     regions = {v["id"]: _region(v) for v in entries}
     if not set(regions.values()) & {"striatum", "dorsal", "medial", "lateral"}:
         return entries, set()
@@ -119,6 +155,9 @@ def circuit_context(entries, en):
             entry = dict(entry, parent=basal)
         result.append(entry)
     terms = {key for key, role in regions.items() if role and role != "basal"}
+    if any(v.get("background") and v["id"] in terms for v in entries):
+        if not _PAIRED_REGIONS.keys() <= set(regions.values()):
+            return result, set()
     return result, terms if "pallidum" in regions.values() else set()
 
 

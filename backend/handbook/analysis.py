@@ -763,7 +763,6 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
                     v.update(result[v["id"]])
             elif stopped:
                 break
-    concepts, data["circuit_terms"] = circuit_context(concepts, en)
     supplement_methods(methods, labs, sources, en)
     methods.sort(key=lambda v: (not focus.intersection(v["uses"]), -len(v["uses"])))
     candidates, groups, missing = [], {}, any(p.get("partial_methods") for p in labs)
@@ -793,6 +792,7 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
             candidates = cache.get("partial_foundations", {}).get("items", [])
             missing = True
             warnings.append({"stage": "foundations", "reason": str(exc)})
+    concepts, data["circuit_terms"] = circuit_context(concepts, en, lab_sources)
     defaults = background_for(lab_sources, methods, concepts, candidates, level, en)
     extra = foundations(candidates + defaults, concepts)
     data["concepts"] = pair_msn_terms(reading_order(extra + concepts, groups=groups, en=en), en)

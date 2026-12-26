@@ -28,7 +28,10 @@ are absent from the abstract. Separate measured outcomes from interpretations. A
 an excerpt is not a limitation. Preserve the exact title and one short verbatim result sentence.
 {"title":"","field":"","paper_type":"","summary":"","key_results":[""],"limitations":[""],
 "limitation_for_hypo":"","quotes":[{"page":1,"quote":""}]}"""
-SYNTHESIS = """Generate only the requested IDs. Across the full report H1-H6 each address a distinct gap
+SYNTHESIS = """Generate only the requested IDs. The task is to PROPOSE new predictions, not extract
+the papers' own hypotheses. Each statement must predict a specific unresolved relationship or contrast
+that is different from the evidence. Use conditional language. Put published results only in rationale.
+Across the full report H1-H6 each address a distinct gap
 in the papers with one feasible, falsifiable step beyond the reported evidence. H7 is an ambitious
 alternative supported by the papers, with its uncertainty stated. If a project is assigned prioritize
 its topic and focus_sources for H1-H4 and use other supported themes for H5-H7 when possible. Avoid cosmetic combinations,
@@ -39,7 +42,8 @@ If another paper already reports it, propose a different prediction before retur
 In prior_evidence give the ID of the closest passage from evidence_by_id. Copy 3-8 consecutive words
 about the finding verbatim into prior_phrase without translation. Include its paper in source_ids.
 In rationale describe the observed finding, in novelty the specific additional prediction,
-and in uncertainty what the excerpts cannot establish. Set overlap to extension, reported or uncertain.
+and in uncertainty what the excerpts cannot establish. Set overlap for the prediction, not the rationale.
+Use extension if the prediction goes beyond the evidence, reported if already observed, uncertain if unclear.
 Never infer an exclusive scope, a first discovery or absence of prior work from these excerpts.
 Ground evaluation metrics, baselines and counterevidence in the supplied material. When no quantitative
 baseline is given, use qualitative criteria. Cost and period are rough estimates, including learning
@@ -59,6 +63,14 @@ Keep the shown JSON keys unchanged in every language.
 "feasibility":"Easy & Fast or Medium or Hard","period":"","estimated_cost":"",
 "evaluation_metrics":[{"metric":"","target":"","measurement_method":"how to interpret the reported measure"}],
 "baseline":"","fallback_plan":"alternative interpretation if the prediction does not hold"}]}"""
+
+REVISION = """
+The previous draft repeated observations. Write replacements for requested_ids only. Treat every
+already_covered statement as excluded, including its translations and paraphrases. For each replacement
+identify two plausible interpretations of a finding and predict a difference between them that the
+supplied papers have not resolved. Use an existing evidence_by_id passage as the comparison point.
+Explain the difference in novelty. Do not change a label to obtain a score. If the evidence remains
+ambiguous say so. Do not include protocols or operational recommendations."""
 
 
 def _secondary_finding(evidence):
@@ -300,15 +312,18 @@ def _generate(client, papers, options, system, cache, progress):
         cache.update(context=key, ideas={}, overview={})
     found = cache["ideas"]
     cache["stage"] = "hypotheses"
-    def request(missing, percent):
-        progress(("Evaluating evidence for " if en else "가설과 논문 근거 연결 중 · ") + ", ".join(missing),
-                 percent)
+    def request(missing, percent, revise=False):
+        message = "Evaluating evidence for " if en else "가설과 논문 근거 연결 중 · "
+        if revise:
+            message = "Revising overlapping predictions · " if en else "선행 결과와 겹친 가설 보완 중 · "
+        progress(message + ", ".join(missing), percent)
         prior = {k: v["statement"] for k, v in found.items()}
+        excluded = {s.casefold().rstrip(".!?") for s in prior.values()}
         try:
-            result = _ask(client, "hypotheses", system + SYNTHESIS,
+            result = _ask(client, "hypotheses", system + SYNTHESIS + (REVISION if revise else ""),
                           dict(payload, requested_ids=missing, already_covered=prior), min(8192, 900+1150*len(missing)))
         except RuntimeError as exc:
-            if str(exc) == "json_parse_failure":
+            if revise or str(exc) == "json_parse_failure":
                 return
             raise
         for key, value in fields(result, "lab_overview field").items():
@@ -316,13 +331,18 @@ def _generate(client, papers, options, system, cache, progress):
                 cache["overview"].setdefault(key, value)
         for item in items(result, "hypotheses"):
             hid = _identifier(item.get("id", item.get("hypothesis_id")), "H")
-            if hid not in missing or hid in found:
+            if hid not in missing or (hid in found and (not revise or found[hid].get("review") != "overlap")):
                 continue
             h = _hypothesis(dict(item, id=hid), by_id, passages, findings)
-            if h and not any(h["statement"].casefold() == v["statement"].casefold() for v in found.values()):
+            if not h or (revise and h.get("review")):
+                continue
+            prediction = h["statement"].casefold().rstrip(".!?")
+            if prediction not in excluded:
                 found[hid] = h
+                excluded.add(prediction)
 
     missing = [hid for hid in IDS if hid not in found]
+    generating = bool(missing)
     if missing and (len(missing) <= 4 or cache.get("split_context") != key):
         request(missing, 62)
     missing = [hid for hid in missing if hid not in found]
@@ -335,6 +355,9 @@ def _generate(client, papers, options, system, cache, progress):
         request(missing, 82)
     if len(found) != len(IDS):
         raise RuntimeError("json_parse_failure")
+    repeated = [hid for hid in IDS if found[hid].get("review") == "overlap"]
+    if generating and repeated and passages:
+        request(repeated, 89, revise=True)
     report = dict(cache["overview"], language="en" if en else "ko", lab_name=clean(options.get("lab_name"), 120),
                   assigned_project=profile.get("assigned_project", ""),
                   hypotheses=[dict(found[k], name=_heading(found[k], en)) for k in IDS])

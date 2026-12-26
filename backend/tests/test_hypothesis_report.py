@@ -213,6 +213,56 @@ class HypothesisPipelineTests(unittest.TestCase):
             (4, "discussion", "We also observed a difference\n\nA different paragraph starts here.")
         ]))
 
+    def test_replaces_only_overlapping_ideas_and_keeps_previous_work_on_failure(self):
+        original = self.reader.call
+
+        def revise(*args, **kwargs):
+            result = json.loads(original(*args, **kwargs))
+            if "hypotheses" in result:
+                if len(self.synthesis()) == 1:
+                    for row in result["hypotheses"][:6]:
+                        row["overlap"] = "reported"
+                else:
+                    for row in result["hypotheses"]:
+                        row["statement"] = "New scale prediction " + row["id"]
+                    result["hypotheses"][2]["prior_evidence"] = "P99.1"
+                    result["hypotheses"][3]["statement"] = "Edge sensitivity at scale H1."
+                    result["hypotheses"][4]["overlap"] = "reported"
+            return json.dumps(result)
+
+        self.reader.call = revise
+        output = self.build()
+        first, retry = self.synthesis()
+        self.assertEqual(retry["requested_ids"], list(hm.IDS[:6]))
+        self.assertEqual(len(retry["already_covered"]), 7)
+        self.assertEqual(first["impact_rubric"], retry["impact_rubric"])
+        self.assertEqual(first["evidence_by_id"], retry["evidence_by_id"])
+        doc = Document(self.root / output["files"][0]["filename"])
+        self.assertEqual([row.cells[1].text for row in doc.tables[0].rows[1:]],
+                         ["★★★★☆"] * 2 + ["평가 보류"] * 3 + ["★★★★☆"] * 2)
+        self.assertIn("New scale prediction H1", doc._element.xml)
+        self.assertIn("Edge sensitivity at scale H7", doc._element.xml)
+        self.assertNotIn("New scale prediction H3", doc._element.xml)
+        self.reader.calls.clear()
+        self.build()
+        self.assertFalse(self.reader.calls)
+
+    def test_optional_rewrite_cannot_lose_a_report_when_quota_runs_out(self):
+        original = self.reader.call
+
+        def retry(*args, **kwargs):
+            result = json.loads(original(*args, **kwargs))
+            if "hypotheses" in result:
+                if len(self.synthesis()) > 1:
+                    raise RuntimeError("quota_exhausted")
+                result["hypotheses"][0]["overlap"] = "reported"
+            return json.dumps(result)
+
+        self.reader.call = retry
+        self.assertEqual(self.build()["files"][0]["status"], "ready")
+        self.assertEqual(self.synthesis()[1]["requested_ids"], ["H1"])
+        self.assertEqual(self.cache["ideas"]["H1"]["review"], "overlap")
+
     def test_unsupported_or_repeated_claims_do_not_receive_high_stars(self):
         self.options["language"] = "en"
         original = self.reader.call
@@ -221,6 +271,9 @@ class HypothesisPipelineTests(unittest.TestCase):
             result = json.loads(original(*args, **kwargs))
             if "hypotheses" in result:
                 h = result["hypotheses"]
+                if len(self.synthesis()) > 1:
+                    h[0]["statement"] = "Edge lengths varied."
+                    return json.dumps(result)
                 h[0]["prior_evidence"] = "P9.1"
                 h[1]["prior_evidence"] = "P2.1"
                 h[2]["statement"] = "Edge lengths varied."
@@ -232,7 +285,8 @@ class HypothesisPipelineTests(unittest.TestCase):
 
         self.reader.call = review
         output = self.build()
-        self.assertEqual(len(self.reader.calls), 4)
+        self.assertEqual(len(self.reader.calls), 5)
+        self.assertEqual(self.synthesis()[1]["requested_ids"], ["H3", "H4"])
         self.assertEqual(output["files"][0]["status"], "ready")
         doc = Document(self.root / output["files"][0]["filename"])
         self.assertEqual([row.cells[1].text for row in doc.tables[0].rows[1:]], ["Pending"] * 6 + ["★★★★★"])

@@ -173,7 +173,7 @@ def concepts(doc, data, ready):
         definition = doc.paragraph(v.get("definition"), label, literal=True, sources=[source] if source else ())
         if definition is not None and v.get("easy"):
             definition.paragraph_format.keep_with_next = True
-        if v.get("background"):
+        if v.get("background") and v["id"] not in circuit:
             doc.paragraph(v["easy"], literal=True)
             continue
         used = {v.get("definition")}

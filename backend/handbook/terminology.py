@@ -31,6 +31,10 @@ def _shortener(terms):
             continue
         term.update(ko=ko, en=full, display=short)
         names[ko].add(short)
+        for label in term.get("ko_aliases", ()):
+            names[label].add(short)
+            names[f"{label}({abbr})"].add(short)
+            names[f"{abbr}({label})"].add(short)
         for alias in (abbr, full):
             if alias:
                 names[f"{ko}({alias})"].add(short)
