@@ -146,8 +146,8 @@ const PROVIDER_GUIDES: Record<Provider, { url: string; ko: string; en: string }>
   },
   gemini: {
     url: "https://aistudio.google.com/apikey",
-    ko: "Google AI Studio에서 API 키를 발급받으세요. Gemini 4 Hydrogen은 무료 한도 내에서 사용할 수 있습니다. Neon과 Carbon은 유료입니다.",
-    en: "Create a key in Google AI Studio. Gemini 4 Hydrogen has a free tier. Neon and Carbon require billing.",
+    ko: "Google AI Studio에서 API 키를 발급받으세요. Gemini Helium과 Hydrogen은 무료 한도 내에서 사용할 수 있습니다. Neon과 Carbon은 유료입니다.",
+    en: "Create a key in Google AI Studio. Gemini Helium and Hydrogen have a free tier. Neon and Carbon require billing.",
   },
   openrouter: {
     url: "https://openrouter.ai/settings/keys",

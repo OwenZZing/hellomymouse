@@ -27,6 +27,19 @@ test("cost per report includes paper analysis and tool-specific stages", () => {
   }
 });
 
+test("new models retain equivalent report prices for both tools", () => {
+  for (const tool of ["handbook", "hypotheses"]) {
+    for (const [model, previous] of [
+      ["claude-sonnet-5-6", "claude-sonnet-5-5"],
+      ["claude-opus-5-6", "claude-opus-5-5"],
+      ["gemini-helium", "gemini-4-hydrogen"],
+    ]) {
+      assert.deepEqual(estimateReport(model, tool, 5, 1), estimateReport(previous, tool, 5, 1));
+    }
+    assert.deepEqual(estimateReport("prime-intellect/intellect-4:free", tool, 5, 1), { low: 0, high: 0 });
+  }
+});
+
 test("scheduled Flash pricing applies to complete reports", () => {
   for (const model of ["gemini-3.8-flash", "gemini-3.6-flash"]) {
     const old = estimateReport(model, "handbook", 2, 1, "2026-12-31");

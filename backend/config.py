@@ -1,5 +1,7 @@
 MODEL_CAPS = {
     'claude': {
+        'claude-sonnet-5-6': 128000,
+        'claude-opus-5-6': 128000,
         'claude-sonnet-5-5': 128000,
         'claude-opus-5-5': 128000,
         'claude-haiku-5-5': 128000,
@@ -16,6 +18,7 @@ MODEL_CAPS = {
         'gpt-4o': 16384,
     },
     'gemini': {
+        'gemini-helium': 65536,
         'gemini-4-hydrogen': 65536,
         'gemini-4-neon': 65536,
         'gemini-4-carbon': 65536,
@@ -26,6 +29,7 @@ MODEL_CAPS = {
     },
     'openrouter': {
         'openrouter/free': 16384,
+        'prime-intellect/intellect-4:free': 131072,
         'nvidia/nemotron-3.5-super-vl:free': 131072,
         'nvidia/nemotron-3.5-lightning:free': 65536,
         'google/gemma-4-31b-it:free': 32768,
@@ -40,6 +44,8 @@ MODEL_REPLACEMENTS = {
         'gpt-5': 'gpt-6.2-sol',
     },
     'gemini': {
+        'gemini-4-argon': 'gemini-4-carbon',
+        'gemini-3.7-flash': 'gemini-3.8-flash',
         'gemini-2.5-pro': 'gemini-3.8-flash',
         'gemini-2.5-flash': 'gemini-3.5-flash-lite',
         'gemini-2.5-flash-lite': 'gemini-3.5-flash-lite',
@@ -65,3 +71,9 @@ def resolve_model(provider: str, model: str) -> str:
     if not model:
         return DEFAULT_MODELS.get(provider, '')
     return MODEL_REPLACEMENTS.get(provider, {}).get(model, model)
+
+
+def gemini_options(model: str, max_tokens: int) -> dict:
+    if model != 'gemini-helium':
+        return {}
+    return {'thinking_config': {'thinking_level': 'MINIMAL' if max_tokens <= 10 else 'LOW'}}

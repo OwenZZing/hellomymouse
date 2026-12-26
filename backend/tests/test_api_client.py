@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -24,6 +24,23 @@ def _ok_response(text: str):
 
 
 class GeminiFallbackTests(unittest.TestCase):
+    @patch.object(APIClient, "_init_gemini")
+    def test_helium_limits_thinking_only_for_helium(self, _init):
+        client = APIClient("gemini", "test")
+        client._client = Mock()
+        client._genai_types = SimpleNamespace(GenerateContentConfig=dict)
+        client._safety_settings = []
+        generate = client._client.models.generate_content
+        generate.return_value = _ok_response("OK")
+        for limit, effort in ((10, "MINIMAL"), (4096, "LOW")):
+            self.assertEqual(client.call("test", max_tokens=limit), "OK")
+            self.assertEqual(generate.call_args.kwargs["model"], "gemini-helium")
+            config = generate.call_args.kwargs["config"]
+            self.assertEqual(config["thinking_config"]["thinking_level"], effort)
+            self.assertEqual(config["max_output_tokens"], limit)
+        client._gemini_generate("gemini-3.6-flash", "test", 4096)
+        self.assertNotIn("thinking_config", generate.call_args.kwargs["config"])
+
     @patch.object(APIClient, "_init_gemini", return_value=None)
     def test_retired_gemini_model_is_migrated(self, _init_gemini):
         client = APIClient("gemini", "key", "gemini-2.5-flash")

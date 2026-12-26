@@ -17,7 +17,7 @@
 | 통계 결과와 해석 | 통계 개념이 있을 때만 포함합니다. 평균, 오차막대, 통계적 유의성 등이 결과 해석에 어떤 단서를 주는지 설명합니다. |
 | 연구 방법과 분석 도구 | 실험 기법, 통계, 프로그램별로 원리와 결과의 의미를 설명합니다. 논문 편수 옆 번호는 원문 PDF 쪽수와 논문에 명시된 버전으로 연결됩니다. |
 | 연구실의 연구 흐름과 프로젝트 | 연구실이 다뤄 온 질문과 내 프로젝트가 다른 연구와 이어지는 지점을 설명합니다. |
-| 논문 읽기 길라잡이 | 논문별 연구 질문을 모았습니다. 질문 옆 번호는 해당 논문의 서지 정보로 연결됩니다. |
+| 논문 읽기 길라잡이 | 연구 질문 아래에 원문에서 확인한 저자와 발행 연도를 표시합니다. 둘 중 하나가 불확실하면 참고 문헌으로 연결되는 번호만 표시합니다. |
 | 참고 문헌 | 번호별로 논문 제목과 출처를 정리합니다. 원문과 대조한 인용문에는 PDF 쪽수도 함께 표시합니다. |
 
 필요한 상위 개념은 두 단계까지 거슬러 올라가 큰 개념부터 소개합니다. 예를 들어 선조체와 외측 창백핵이 함께 나오면 기저핵 안에서 두 부위가 어떻게 연결되는지 그림으로 보여줍니다. 그림은 추가 AI 호출 없이 만듭니다.
@@ -68,9 +68,9 @@ Word 탐색 창에서 장과 절을 바로 찾을 수 있습니다. 본문의 `[
 
 | 제공사 | 기본 모델 | API 키 발급 | 요금 안내 |
 |---|---|---|---|
-| Anthropic | Claude Sonnet 5.5 | [키 발급](https://platform.claude.com/keys/api-keys) | [요금표](https://platform.claude.com/docs/en/about-claude/pricing) |
+| Anthropic | Claude Sonnet 5.6 | [키 발급](https://platform.claude.com/keys/api-keys) | [요금표](https://platform.claude.com/docs/en/about-claude/pricing) |
 | OpenAI | GPT-6.1 Terra | [키 발급](https://platform.openai.com/api-keys) | [요금표](https://developers.openai.com/api/docs/pricing) |
-| Google | Gemini 4 Hydrogen | [키 발급](https://aistudio.google.com/apikey) | [요금표](https://ai.google.dev/gemini-api/docs/pricing) |
+| Google | Gemini Helium | [키 발급](https://aistudio.google.com/apikey) | [요금표](https://aistudio.google.com/docs/pricing) |
 | OpenRouter | `openrouter/free` | [키 발급](https://openrouter.ai/settings/keys) | [무료 모델 선택 방식](https://openrouter.ai/openrouter/free) |
 
 API 비용은 모델과 입출력 토큰 수에 따라 달라집니다. Gemini의 무료 사용 가능 여부와 [요청 한도](https://aistudio.google.com/docs/rate-limits)는 모델과 프로젝트의 요금 등급에 따라 다릅니다. OpenRouter는 요청마다 사용 가능한 무료 모델을 선택하므로 응답 품질과 대기 시간이 달라질 수 있으며 [사용 한도](https://openrouter.ai/docs/api_reference/limits)가 적용됩니다.

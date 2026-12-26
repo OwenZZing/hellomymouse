@@ -10,11 +10,30 @@ from unittest.mock import Mock, patch
 import pymupdf
 from docx import Document
 
+from analyzer.api_client import APIClient
 from analyzer.processor import AnalysisPipeline
 from backend import handbook
 from backend.config import MODEL_OPTIONS
 from gui.app import HypothesisMakerApp
 from gui.pricing import cost_notice, estimate, examples, price_range
+
+
+class DesktopModelTests(unittest.TestCase):
+    @patch.object(APIClient, '_init_gemini')
+    def test_helium_and_saved_hydrogen_requests(self, _init):
+        for selected in ('', 'gemini-4-hydrogen'):
+            client = APIClient('gemini', 'test', selected)
+            client._client = Mock()
+            client._safety_settings = []
+            generate = client._client.models.generate_content
+            generate.return_value = Mock(text='OK', candidates=[Mock(finish_reason='STOP')])
+            self.assertEqual(client.call('test'), 'OK')
+            request = generate.call_args.kwargs
+            self.assertEqual(request['model'], selected or 'gemini-helium')
+            if selected:
+                self.assertNotIn('thinking_config', request['config'])
+            else:
+                self.assertEqual(request['config']['thinking_config'], {'thinking_level': 'LOW'})
 
 
 class ReportCostTests(unittest.TestCase):

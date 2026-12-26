@@ -258,6 +258,38 @@ class HandbookTests(unittest.TestCase):
                         self.assertIn(f"[{i}]", body["03"])
                         self.assertIn(f"Measuring tile edges in simulated images with {i} percent noise", body["00"])
 
+    def test_reading_guide_shows_verified_author_year_and_linked_numbers(self):
+        def reference(paper, source):
+            pid = paper["id"]
+            return dict(author="" if pid == "P02" else "Hong et al.",
+                        year="" if pid == "P03" else "2019", journal="", doi="")
+
+        for en in (False, True):
+            with self.subTest(en=en), patch.object(handbook, "metadata", reference):
+                self.cache, self.reader = {}, Reader()
+                result = self.run_job(*example(self.root / str(en), 3, en))
+                body = self.verify(result, en)
+                doc = Document(self.root / result["files"][0]["filename"])
+                self.assertNotIn("Hong et al., 2019", body["01"])
+                for p in doc.paragraphs:
+                    anchors = p._p.xpath("w:bookmarkStart[starts-with(@w:name,'ch04_P')]/@w:name")
+                    if not anchors:
+                        continue
+                    pid = anchors[0][5:]
+                    known = pid not in ("P02", "P03")
+                    self.assertEqual(p.paragraph_format.keep_with_next, known)
+                    source = p._p.getnext() if known else p._p
+                    self.assertEqual(source.xpath("w:hyperlink/@w:anchor"), ["ch00_" + pid])
+                    if known:
+                        self.assertEqual(source.xpath("w:r/w:t/text()")[0], "Hong et al., 2019")
+                index = next(p for p in doc.paragraphs if p._p.xpath("w:hyperlink[@w:anchor='ch04_P01']"))
+                labels = {h.fragment: h.text.replace("\xa0", " ") for h in index.hyperlinks}
+                self.assertEqual(labels["ch04_P01"], "Hong et al., 2019 [1]")
+                self.assertEqual(labels["ch04_P02"], "[2]")
+                self.assertEqual(labels["ch04_P03"], "[3]")
+                if not en:
+                    self.assertEqual(labels["ch04_P04"], "Hong et al., 2019 [4]")
+
     def test_reading_guide_keeps_only_questions_and_sources_even_for_old_sessions(self):
         for en in (False, True):
             with self.subTest(en=en):

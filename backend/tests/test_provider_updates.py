@@ -28,6 +28,12 @@ class ModelTests(unittest.TestCase):
                 self.assertIn(replacement, options)
 
     def test_only_legacy_selections_are_migrated(self):
+        self.assertEqual(resolve_model("claude", ""), "claude-sonnet-5-6")
+        self.assertEqual(resolve_model("claude", "claude-sonnet-5-5"), "claude-sonnet-5-5")
+        self.assertEqual(resolve_model("gemini", ""), "gemini-helium")
+        self.assertEqual(resolve_model("gemini", "gemini-4-hydrogen"), "gemini-4-hydrogen")
+        self.assertEqual(resolve_model("gemini", "gemini-4-argon"), "gemini-4-carbon")
+        self.assertEqual(resolve_model("gemini", "gemini-3.7-flash"), "gemini-3.8-flash")
         self.assertEqual(resolve_model("openai", "gpt-5-mini"), "gpt-6.1-terra")
         self.assertEqual(resolve_model("openai", "gpt-5-nano"), "gpt-6-luna")
         self.assertEqual(resolve_model("openai", "gpt-5.2"), "gpt-5.2")

@@ -17,7 +17,7 @@ and too big to tackle alone.
 | Statistical Results and Interpretation | This chapter appears only when the papers involve statistical concepts. It explains what means, error bars and statistical significance can tell us about the results. |
 | Methods and Tools | Each entry explains how a technique, test or program works and what the results mean. Citations beside the paper count link to the original PDF page and any reported version. |
 | Lab Research and Projects | This chapter explains the questions the lab has explored and how your project connects to that work. |
-| Paper Reading Guide | Each research question has a numbered link to the corresponding reference. |
+| Paper Reading Guide | Each question links to a numbered reference. The first author and year appear below the question when both are available in the paper. |
 | References | Each numbered entry lists the paper’s title and source. Verified quotations include the original PDF page number. |
 
 The handbook introduces up to two levels of background concepts, starting with the broadest. For example, when the striatum and external globus pallidus appear together, a diagram shows how they connect within the basal ganglia. Diagrams require no extra AI calls.
@@ -68,9 +68,9 @@ Even a small set of papers can exceed a per-minute token or request limit, a dai
 
 | Provider | Default model | API keys | Pricing |
 |---|---|---|---|
-| Anthropic | Claude Sonnet 5.5 | [Get key](https://platform.claude.com/keys/api-keys) | [Pricing](https://platform.claude.com/docs/en/about-claude/pricing) |
+| Anthropic | Claude Sonnet 5.6 | [Get key](https://platform.claude.com/keys/api-keys) | [Pricing](https://platform.claude.com/docs/en/about-claude/pricing) |
 | OpenAI | GPT-6.1 Terra | [Get key](https://platform.openai.com/api-keys) | [Pricing](https://developers.openai.com/api/docs/pricing) |
-| Google | Gemini 4 Hydrogen | [Get key](https://aistudio.google.com/apikey) | [Pricing](https://ai.google.dev/gemini-api/docs/pricing) |
+| Google | Gemini Helium | [Get key](https://aistudio.google.com/apikey) | [Pricing](https://aistudio.google.com/docs/pricing) |
 | OpenRouter | `openrouter/free` | [Get key](https://openrouter.ai/settings/keys) | [Free model routing](https://openrouter.ai/openrouter/free) |
 
 API costs depend on the model and the number of input and output tokens. Gemini free access and [request limits](https://aistudio.google.com/docs/rate-limits) vary by model and project tier. OpenRouter selects an available free model for each request, so quality and response time can vary. [Usage limits](https://openrouter.ai/docs/api_reference/limits) apply.

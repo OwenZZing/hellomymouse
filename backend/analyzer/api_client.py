@@ -1,7 +1,7 @@
 """Unified AI API client supporting Claude, OpenAI, Gemini, and OpenRouter."""
 from __future__ import annotations
 import time
-from config import MODEL_OUTPUT_CAP, OPENROUTER_FREE_MODELS, resolve_model
+from config import MODEL_OUTPUT_CAP, OPENROUTER_FREE_MODELS, gemini_options, resolve_model
 from provider_errors import ProviderQuotaError, check_gemini_quota, openai_limit_error
 
 # Safety fallback order. We skip the current model so the "fallback" path
@@ -218,7 +218,7 @@ class APIClient:
             )
         raise RuntimeError(
             f'OpenRouter 무료 모델이 모두 응답하지 않습니다. '
-            f'잠시 후 다시 시도하거나, Gemini 4 Hydrogen을 사용해보세요. '
+            f'잠시 후 다시 시도하거나, Gemini Helium을 사용해보세요. '
             f'(마지막 오류: {last_error})'
         )
 
@@ -251,6 +251,7 @@ class APIClient:
                     config=types.GenerateContentConfig(
                         max_output_tokens=max_tokens,
                         safety_settings=self._safety_settings,
+                        **gemini_options(model, max_tokens),
                     ),
                 )
             except Exception as e:

@@ -1,7 +1,7 @@
 """Unified AI API client supporting Claude, OpenAI, Gemini, and OpenRouter."""
 from __future__ import annotations
 import time
-from backend.config import MODEL_OUTPUT_CAP, OPENROUTER_FREE_MODELS, resolve_model
+from backend.config import MODEL_OUTPUT_CAP, OPENROUTER_FREE_MODELS, gemini_options, resolve_model
 from backend.provider_errors import check_gemini_quota, openai_limit_error
 
 
@@ -167,6 +167,7 @@ class APIClient:
                 config={
                     'max_output_tokens': max_tokens,
                     'safety_settings': self._safety_settings,
+                    **gemini_options(self.model, max_tokens),
                 },
             )
             if not response.candidates or response.candidates[0].finish_reason == 'SAFETY':

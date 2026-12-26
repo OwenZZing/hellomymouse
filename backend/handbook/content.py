@@ -288,6 +288,7 @@ def methods(doc, data, ready):
 def reading(doc, data, ready):
     t = doc.t
     papers = data["reading"]
+    entries = []
     if data["focus"]:
         doc.paragraph(t("배정된 프로젝트와 관련된 논문부터 소개합니다.",
                         "Papers related to your project come first."), compact=True)
@@ -297,14 +298,22 @@ def reading(doc, data, ready):
             continue
         doc.section("lab" if lab_paper else "external", title)
         for paper in group:
-            question = doc.heading(paper["id"], paper["question"])
-            question.paragraph_format.keep_with_next = False
-            doc.cite(question, [paper["id"]])
+            pid = paper["id"]
+            meta = paper["reference"]
+            label = f"{meta['author']}, {meta['year']}" if meta["author"] and meta["year"] else ""
+            question = doc.heading(pid, paper["question"])
+            question.paragraph_format.keep_with_next = bool(label)
+            if label:
+                doc.paragraph(label, compact=True, sources=[pid], literal=True)
+            else:
+                doc.cite(question, [pid])
+            caption = f"{label} {doc.citations[pid]}".strip().replace(" ", "\u00a0")
+            entries.append((pid, caption))
     review = data["review"]
     if review:
         doc.heading("review", t("사용자 제공 후기", "Your review"))
         doc.paragraph(join(clean(str(review.get(k, ""))) for k in ("name", "field", "stars", "comment")), literal=True)
-    doc.index([(t("논문별", "By paper"), [(p["id"], doc.citations[p["id"]]) for p in papers])])
+    doc.index([(t("논문별", "By paper"), entries)])
 
 
 def render_chapter(number, data, ready, doc):

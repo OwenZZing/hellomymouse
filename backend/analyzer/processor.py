@@ -186,8 +186,8 @@ class AnalysisPipeline:
             alternatives.append('Claude Sonnet')
         if provider != 'openai' or model != 'gpt-6.1-terra':
             alternatives.append('GPT-6.1 Terra')
-        if provider != 'gemini' or model != 'gemini-4-hydrogen':
-            alternatives.append('Gemini 4 Hydrogen')
+        if provider != 'gemini' or model != 'gemini-helium':
+            alternatives.append('Gemini Helium')
 
         alt_str = ' / '.join(alternatives[:3]) if alternatives else '다른 모델'
         return (
