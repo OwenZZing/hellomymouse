@@ -40,19 +40,19 @@ for (const locale of ["ko", "en"]) {
 
   test(locale + " tools come first and both Word samples are separate downloads", () => {
     const html = renderToStaticMarkup(createElement(require(root + "/page.js").default));
-    assert.ok(html.indexOf('id="research-tools"') < html.indexOf("Life in Squares"));
-    assert.ok(html.indexOf("Life in Squares") < html.indexOf("<details"));
+    const shopUrl = "https://hellomymouse.rollingoctopus3.chatgpt.site/" + (ko ? "index-ko" : "");
+    const shopLinks = [...html.matchAll(/<a\b([^>]*)>(.*?)<\/a>/gs)]
+      .filter(([, attrs]) => attrs.includes('href="' + shopUrl + '"'));
+    assert.equal(shopLinks.length, 2);
+    const [menu, icon] = shopLinks;
+    const tools = html.indexOf('id="research-tools"');
+    assert.ok(menu.index < tools && tools < icon.index && icon.index < html.indexOf("<details"));
+    assert.equal(menu[2], ko ? "굿즈" : "Shop");
+    assert.match(icon[2], /<svg\b[^>]*aria-hidden="true"/);
+    assert.ok(icon[2].includes(ko ? "굿즈샵" : "Gift Shop"));
+    assert.doesNotMatch(html, /Life in Squares|amazon\.com\/dp\//i);
     assert.doesNotMatch(html, /<details[^>]*\bopen\b/);
     assert.ok(html.includes(`href="${prefix}/privacy"`));
-    const books = [...html.matchAll(/<a\b([^>]*href="https:\/\/www\.amazon\.com\/dp\/([^"]+)"[^>]*)>(.*?)<\/a>/gs)];
-    assert.deepEqual(books.map(match => match[2]), ["B0HVC47CG8", "B0HXYHTQ61"]);
-    for (const [i, [, attrs, , body]] of books.entries()) {
-      assert.match(attrs, /target="_blank"/);
-      assert.match(attrs, /rel="noopener noreferrer"/);
-      assert.ok(body.includes(i === 0 ? "Brain in Squares" : "Surgery in Squares"));
-      assert.ok(body.includes(ko ? "Amazon에서 보기" : "View on Amazon"));
-    }
-    assert.ok(books[1][3].includes(ko ? "수술 기구" : "surgical instrument"));
     assert.doesNotMatch(html, /Coming soon/i);
     const articles = html.match(/<article\b.*?<\/article>/gs);
     for (const [i, slug, sample] of [[0, "hypothesis-maker", "handbook"], [1, "hypotheses", "hypotheses"]]) {
