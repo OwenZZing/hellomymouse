@@ -304,6 +304,19 @@ class HypothesisPipelineTests(unittest.TestCase):
         row = {"id": "H1", "indicator": "대기 시간", "prediction_tail": "이 더 길다."}
         self.assertEqual(hm._idea_response(json.dumps(row)), {"hypotheses": [row]})
 
+    def test_generated_variable_labels_read_as_words_but_source_identifiers_survive(self):
+        metric = dict(metric="Wait_time", measurement_method="Wait_time 지표가 길어집니다.")
+        idea = dict(name="대기 시간이 달라질까요?", statement="Wait_time은 더 길 것이다.",
+                    evaluation_metrics=[metric])
+        shown = hm._display_idea(idea, False)
+        self.assertEqual(shown["statement"], "Wait time 지표는 더 길 것이다.")
+        self.assertEqual(shown["evaluation_metrics"][0]["measurement_method"], "이 지표가 길어집니다.")
+        self.assertEqual(shown["evaluation_metrics"][0]["metric"], "Wait time")
+        self.assertEqual(metric["metric"], "Wait_time")
+        self.assertEqual(idea, hm._display_idea(idea, False, [{"evidence": [(3, "methods", "Use Wait_time.")]}]))
+        english = dict(idea, name="Longer waits?", statement="Wait_time is longer.")
+        self.assertEqual(hm._display_idea(english, True)["statement"], "Wait time is longer.")
+
     def test_causal_overreach_is_withheld_without_rejecting_caveats(self):
         original = self.reader.call
 

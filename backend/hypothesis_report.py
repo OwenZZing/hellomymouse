@@ -41,7 +41,8 @@ Use these moves, each in one short sentence:
 - prior_evidence is the closest key in evidence_by_id. Copy 3-8 consecutive words on the finding into
 prior_phrase verbatim and include that paper in source_ids. In rationale, say what was observed there.
 - novelty explains what the observation cannot distinguish and why that matters. No protocols.
-- name is a brief, specific question. baseline is the comparison. The prediction is a sentence
+- name is a brief, specific question. baseline is the comparison. Use plain words for indicator,
+never invent a variable name, index or acronym. The prediction is a sentence
 assembled from two parts. indicator is its subject, ONE outcome or one property in theoretical work.
 prediction_tail is the rest starting with a verb, without repeating the subject. Example: "Service time"
 + "will be longer in busy periods even at comparable arrival rates." No arbitrary
@@ -78,6 +79,7 @@ requested_ids만 작성합니다. H1~H6은 논문이 구분하지 못한 서로 
 - rationale에 그 연구가 실제 비교한 대상과 관찰한 차이를 적습니다. novelty는 그 차이만으로 구분하기 어려운 두 해석과 둘을 가를 새로운 비교를 담습니다.
 - name은 약 25자의 짧은 의문문입니다. 예측에 있는 약어만 씁니다. baseline은 서로 비교할 대상과 비슷하게 놓고 볼 조건입니다.
 - 예측 문장을 두 부분으로 나눕니다. indicator에는 주어가 되는 한 가지 지표나 이론적 성질을 조사 없이 씁니다.
+지표의 이름은 독자가 바로 이해할 수 있는 한국어 명사구입니다. 논문에 없는 약어, 밑줄로 이은 변수명, 새로운 지수를 만들지 마세요.
 prediction_tail은 ‘은’ 또는 ‘는’으로 시작해 어느 조건에서 어떻게 다를지 문장을 끝냅니다. 주어는 반복하지 않습니다.
 결과를 같은 조건에서 재현하거나 크기만 키우는 예측은 버리세요. 모든 논문의 주요 결과, 추가 조건, 부록과 대조한 뒤 이미 확인된 예측은 다른 질문으로 바꿉니다.
 - interpretation은 그 지표가 두 해석을 어떻게 구분하는지, alternative_explanation은 예상과 다른 결과라면 어떤 설명도 가능한지 씁니다.
@@ -342,8 +344,32 @@ def _check_reasoning(h, item):
         h.setdefault("review", problems[0])
 
 
-def _display_idea(idea, en):
+def _display_idea(idea, en, sources=()):
     h = dict(idea, name=_heading(idea, en))
+    for i, metric in enumerate(h.get("evaluation_metrics", [])):
+        label = metric.get("metric", "")
+        if not re.fullmatch(r"[a-zA-Z0-9]+(?:_[a-zA-Z0-9]+)*_[a-z]{3,}", label):
+            continue
+        if any(label in text for source in sources for _, _, text in source.get("evidence", ())):
+            continue
+        plain = label.replace("_", " ")
+        pattern = re.compile(r"(?<![a-zA-Z0-9_])" + re.escape(label) + r"(?![a-zA-Z0-9_])")
+
+        def expand(text):
+            text = pattern.sub(plain, text)
+            if not en:
+                for suffix, corrected in (("은", "는"), ("는", "는"), ("이", "가"), ("가", "가")):
+                    text = text.replace(plain + suffix + " ", plain + " 지표" + corrected + " ")
+            return text
+
+        for key in ("name", "statement", "novelty", "rationale", "baseline", "fallback_plan", "uncertainty", "impact_desc"):
+            if h.get(key):
+                h[key] = expand(h[key])
+        meaning = expand(metric.get("measurement_method", ""))
+        if not en and meaning.startswith(plain + " 지표"):
+            meaning = "이" + meaning[len(plain):]
+        h["evaluation_metrics"] = list(h["evaluation_metrics"])
+        h["evaluation_metrics"][i] = dict(metric, metric=plain, measurement_method=meaning)
     if h.get("review"):
         for key in ("name", "statement"):
             if _MAGNITUDE.search(normalize("NFKC", h[key])):
@@ -487,7 +513,7 @@ def _generate(client, papers, options, system, cache, progress):
         request(repairs, 89, revise=True)
     report = dict(cache["overview"], language="en" if en else "ko", lab_name=clean(options.get("lab_name"), 120),
                   assigned_project=profile.get("assigned_project", ""),
-                  hypotheses=[_display_idea(found[k], en) for k in IDS])
+                  hypotheses=[_display_idea(found[k], en, cache.get("sources", {}).values()) for k in IDS])
     return starter_kit.attach_sources(report, papers)
 
 
