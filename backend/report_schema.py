@@ -44,7 +44,7 @@ REPORT_SCHEMAS = {
                        key_results=_strings, limitations=_strings, quotes=_quotes),
     "HM:hypotheses": record("field lab_overview", hypotheses=array(record(
         "id", source_ids=_strings,
-        **strings("prior_evidence prior_phrase rationale novelty name baseline indicator statement "
+        **strings("prior_evidence prior_phrase rationale novelty name baseline indicator prediction_tail "
                   "interpretation alternative_explanation uncertainty"),
         overlap={"type": "string", "enum": ["extension", "reported", "uncertain"]},
         impact_desc={"type": "string"},

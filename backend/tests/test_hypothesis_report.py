@@ -251,7 +251,7 @@ class HypothesisPipelineTests(unittest.TestCase):
         from report_schema import REPORT_SCHEMAS
 
         schema = REPORT_SCHEMAS["HM:hypotheses"]["properties"]["hypotheses"]["items"]
-        self.assertTrue({"indicator", "interpretation", "alternative_explanation"} <= set(schema["required"]))
+        self.assertTrue({"indicator", "prediction_tail", "interpretation", "alternative_explanation"} <= set(schema["required"]))
         self.assertNotIn("evaluation_metrics", schema["properties"])
         for lang in ("ko", "en"):
             self.cache = {}
@@ -267,10 +267,11 @@ class HypothesisPipelineTests(unittest.TestCase):
                 for i, row in enumerate(result.get("hypotheses", [])):
                     row.pop("evaluation_metrics")
                     row.pop("fallback_plan")
+                    row.pop("statement")
                     row.update(name="오차가 줄어들까?" if ko else "Will the error decrease?",
-                               statement=f"모델 V{i}의 길이 오차는 더 작을 것이다." if ko else
-                               f"Length error should be smaller for model V{i}.",
-                               indicator="길이오차" if ko else "length error",
+                               prediction_tail=f"는 모델 V{i}에서 더 작을 것이다." if ko else
+                               f"should be smaller for model V{i}.",
+                               indicator="길이 오차" if ko else "Length error",
                                interpretation="길이 차이가 작을수록 추정이 정확하다." if ko else "Smaller gaps imply better estimates.",
                                alternative_explanation="차이가 작다면 반올림의 영향일 수 있다." if ko else
                                "Rounding could account for similar errors.")
@@ -287,10 +288,21 @@ class HypothesisPipelineTests(unittest.TestCase):
             doc = Document(self.root / result["files"][0]["filename"])
             body = "\n".join(p.text for p in doc.paragraphs)
             self.assertEqual(body.count("판단 지표" if ko else "Indicator"), 7)
+            self.assertIn("길이 오차는 모델 V0에서" if ko else "Length error should be smaller for model V0.", body)
             self.assertEqual(body.count("반올림" if ko else "Rounding"), 7)
             self.assertNotIn("평가 보류" if ko else "Rating pending", body)
             self.assertNotIn("service time", body)
             self.assertFalse(any(v.get("review") for v in self.cache["ideas"].values()))
+
+    def test_prediction_accepts_a_complete_sentence_and_recovers_missing_korean_particles(self):
+        self.assertEqual(hm._prediction("대기 시간", "더 길다."), "대기 시간은 더 길다.")
+        self.assertEqual(hm._prediction("길이 오차", "작아진다."), "길이 오차는 작아진다.")
+        self.assertEqual(hm._prediction("대기 시간", "대기시간이 짧다."), "대기시간이 짧다.")
+        self.assertEqual(hm._prediction("Run time", "Run time should increase."), "Run time should increase.")
+        self.assertFalse(hm._prediction("", "will increase."))
+        self.assertFalse(hm._prediction("측정값", ""))
+        row = {"id": "H1", "indicator": "대기 시간", "prediction_tail": "이 더 길다."}
+        self.assertEqual(hm._idea_response(json.dumps(row)), {"hypotheses": [row]})
 
     def test_causal_overreach_is_withheld_without_rejecting_caveats(self):
         original = self.reader.call

@@ -197,6 +197,9 @@ For papers using statistical tests include relevant interpretation of variabilit
 Keep each item compact: one definition and one short example, at most 60 words total. Omit optional
 groups if space is short. Finish the items array first."""
 _BEFORE_CASES = dict(TASKS)
+TASKS["method_tail"] += """
+One entry per distinct name. Omit aliases, repeated mentions and already listed names. Finish the array.
+Keep evidence to the shortest exact phrase establishing use, category to a label and use to a short phrase."""
 _VOICE = """
 Use a consistent natural voice. In Korean use 합니다/입니다 and short questions ending in 까요?
 Explain the distinction directly. Avoid grand claims, decorative analogies and generic statements about importance.
@@ -340,7 +343,8 @@ def _verified_methods(raw, src):
             continue
         if m["spec"] not in text:
             m["spec"] = ""
-        passage = next((x for x in src["evidence"] if m["evidence"] and m["evidence"] in x[2]
+        passage = next((x for x in src["evidence"] if not x[1].startswith(("references", "acknowledg", "참고"))
+                        and m["evidence"] and m["evidence"] in x[2]
                         and contains(m["evidence"], m["name"])), None)
         if not passage:
             continue
@@ -493,11 +497,20 @@ def _model_object(raw, kind):
         raw = raw[start.start():]
     try:
         obj, _ = json.JSONDecoder().raw_decode(raw)
+        if isinstance(obj, list) and kind == "method_tail":
+            obj = {"methods": obj}
         if isinstance(obj, list) and kind in ("concepts", "methods", "foundations"):
             obj = {"items": obj}
         require(isinstance(obj, dict))
         return obj, True
     except json.JSONDecodeError:
+        if kind == "method_tail":
+            start = re.match(r'^(?:\{\s*"methods"\s*:\s*)?\[\s*', raw)
+            if not start:
+                raise
+            rows, _ = _complete_items(raw, start.end())
+            require(rows)
+            return {"methods": rows}, False
         if kind == "paper":
             start = re.search(r',\s*"methods"\s*:\s*\[\s*', raw)
             if not start:
@@ -669,8 +682,8 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
                 limit = 6144 if kind == "paper" else 5120
             raw = client.call(model_prompt, instruction, max_tokens=limit)
             obj, complete = _model_object(raw, kind)
-            if kind == "method_tail":
-                require(complete)
+            if not complete and kind == "method_tail":
+                return {"partial": check(obj)}
             if not complete and kind == "foundations":
                 cache["partial_foundations"] = {"digest": digest, "items": check(obj)["items"]}
                 raise ValueError("json_parse_failure")
@@ -699,6 +712,7 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
         responses[digest] = value
         return value
 
+    pending_methods = {}
     paths = [*lab_paths, *ref_paths]
     if not lab_paths:
         raise RuntimeError("pdf_unreadable")
@@ -733,6 +747,10 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
                 progress(("Recovering methods" if en else "누락된 연구 방법 확인 중") +
                          f" ({i}/{len(paths)})", 5 + 50 * i // len(paths))
                 names = [m["name"] for m in paper["methods"]]
+                fragment_key = fingerprint([system, profile, pid, source["excerpt"], names])
+                saved = cache.get("method_fragments", {}).get(fragment_key, [])
+                names.extend(m["name"] for m in saved)
+                seen = {name.casefold() for name in names}
                 try:
                     def validate_tail(obj):
                         verified = _verified_methods(obj, source)
@@ -740,14 +758,21 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
                         return verified
 
                     extra = ask("method_tail", {"id": pid, "listed": names, "text": source["excerpt"]}, validate_tail)
-                    seen = {name.casefold() for name in names}
-                    paper["methods"] = list(paper["methods"])
-                    for method in extra:
-                        if method["name"].casefold() not in seen:
-                            seen.add(method["name"].casefold())
-                            paper["methods"].append(method)
+                    additions = []
+                    for method in extra["partial"] if isinstance(extra, dict) else extra:
+                        key = method["name"].casefold()
+                        if key not in seen:
+                            additions.append(method)
+                            seen.add(key)
+                    if isinstance(extra, dict):
+                        saved = saved + additions
+                        cache.setdefault("method_fragments", {})[fragment_key] = saved
+                        raise RuntimeError("json_parse_failure")
+                    paper["methods"] = paper["methods"] + saved + additions
                     paper.pop("partial_methods")
                 except RuntimeError as exc:
+                    if saved:
+                        pending_methods[pid] = saved
                     warnings.append({"paper": i, "stage": "methods", "reason": "partial_methods"})
                     warnings.append({"paper": i, "stage": "methods", "reason": str(exc)})
             for key, reason in (("blank", "unreadable_pages"), ("partial", "partial_excerpt")):
@@ -815,6 +840,19 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
                     v.update(result[v["id"]])
             elif stopped:
                 break
+    if pending_methods:
+        by_name = {m["name"].casefold(): m for m in methods}
+        for pid, saved in pending_methods.items():
+            for m in saved:
+                key = m["name"].casefold()
+                if key not in by_name:
+                    note = ("Only the source passage was verified. The full explanation is pending." if en else
+                            "원문에서 사용 근거를 확인했습니다. 자세한 설명은 아직 완성되지 않았습니다.")
+                    entry = dict(m, id=f"M{len(methods)+1:02}", uses={}, purpose=m["use"], principle=note,
+                                 output="", caution="", contrast="")
+                    methods.append(entry)
+                    by_name[key] = entry
+                by_name[key]["uses"][pid] = m
     supplement_methods(methods, labs, sources, en)
     methods.sort(key=lambda v: (not focus.intersection(v["uses"]), -len(v["uses"])))
     candidates, groups, missing = [], {}, any(p.get("partial_methods") for p in labs)

@@ -1460,6 +1460,68 @@ class HandbookTests(unittest.TestCase):
         self.assertFalse(self.reader.calls)
         self.assertEqual(body, self.verify(self.run_job(paths, [], opts, local=True)))
 
+    def test_interrupted_method_recovery_preserves_only_verified_rows_until_retry(self):
+        paths, _, opts = example(self.root / "twice-cut", 1)
+        original = self.reader.call
+        tails = []
+        valid = dict(name="median", use="측정값의 대표값", category="통계", evidence="The median measured length")
+        invalid = dict(name="CellProfiler", use="측정", evidence="CellProfiler")
+
+        def respond(prompt, system, max_tokens):
+            if system.startswith("HB:method_tail"):
+                self.assertEqual(max_tokens, 4096)
+                tails.append(json.loads(prompt)["listed"])
+                if len(tails) == 1:
+                    return json.dumps(dict(methods=[valid, invalid, valid]))[:-2] + ', {"name":"unfinished'
+                if len(tails) == 2:
+                    raise TimeoutError()
+                return '{"methods":[]}'
+            raw = original(prompt, system, max_tokens)
+            if system.startswith("HB:paper"):
+                data = json.loads(raw)
+                data.pop("methods")
+                return json.dumps(data)[:-1] + ', "methods": [{"name":"unfinished'
+            return raw
+
+        with patch.object(self.reader, "call", respond):
+            first = self.run_job(paths, [], opts)
+            self.assertTrue(first["needs_api"])
+            self.assertIn(dict(stage="methods", paper=1, reason="partial_methods"), first["warnings"])
+            self.assertIn(dict(stage="methods", paper=1, reason="json_parse_failure"), first["warnings"])
+            self.assertEqual(tails, [[]])
+            self.assertEqual(Counter(s for s, *_ in self.reader.calls),
+                             {"HB:paper": 1, "HB:concepts": 1, "HB:overview": 1, "HB:foundations": 1})
+            body = self.verify(first)
+            self.assertIn("median", body["03"])
+            self.assertIn("아직 완성되지 않았습니다", body["03"])
+            self.assertNotIn("CellProfiler", body["03"])
+            self.assertNotIn("unfinished", json.dumps(self.cache))
+            self.cache = json.loads(json.dumps(self.cache))
+            self.reader.calls.clear()
+            with patch("handbook.analysis._read_pages", side_effect=AssertionError):
+                second = self.run_job(paths, [], opts)
+                self.assertTrue(second["needs_api"])
+                self.assertEqual(body, self.verify(second))
+                self.assertFalse(self.reader.calls)
+                final = self.run_job(paths, [], opts)
+            self.assertFalse(final["needs_api"])
+            self.assertEqual(tails, [[], ["median"], ["median"]])
+            self.assertEqual([s for s, *_ in self.reader.calls], ["HB:methods"])
+            restored = self.verify(final)
+            self.assertNotIn("아직 완성되지 않았습니다", restored["03"])
+            self.assertIn("median", restored["03"])
+            self.cache = json.loads(json.dumps(self.cache))
+            self.assertEqual(self.verify(self.run_job(paths, [], opts, local=True)), restored)
+
+    def test_method_recovery_does_not_mark_a_broken_envelope_complete(self):
+        row = {"name": "ImageJ"}
+        rows = json.dumps([row])
+        self.assertEqual(analysis._model_object(rows, "method_tail"), ({"methods": [row]}, True))
+        for raw in ('{"methods":' + rows, rows[:-1] + ', {"name":'):
+            self.assertEqual(analysis._model_object(raw, "method_tail"), ({"methods": [row]}, False))
+        with self.assertRaises(ValueError):
+            analysis._model_object('{"nested":{"methods":' + rows, "method_tail")
+
     def test_flash_lite_recovers_only_missing_methods_and_malformed_background(self):
         paths, _, opts = example(self.root / "lite-tail", 1)
         self.reader.model = "gemini-3.5-flash-lite"

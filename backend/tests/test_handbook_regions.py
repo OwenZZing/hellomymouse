@@ -20,6 +20,18 @@ PAIRS = ("Dorsomedial striatum (DMS; caudate), dorsolateral striatum (DLS),\n"
 
 
 class RegionTests(unittest.TestCase):
+    def test_korean_prose_keeps_transport_abbreviation_and_uses_plain_language(self):
+        terms = [dict(ko="신경교세포 간호", abbr="", en="glial support", uses={},
+                      definition="신경교세포 간호는 주변 세포를 돕는 기능입니다."),
+                 dict(ko="수송체", abbr="ENT1", en="equilibrative nucleoside transporter 1", uses={},
+                      easy="엔티원과 신경교세포 간호를 다룹니다.")]
+        data = display_terms(dict(en=False, concepts=terms, projects=[], overview={}, methods=[], papers=[]))
+        first, second = data["concepts"]
+        self.assertEqual(first["ko"], "신경교세포의 보조 기능")
+        self.assertTrue(first["definition"].startswith(first["ko"] + "은"))
+        self.assertEqual(second["easy"], "ENT1과 신경교세포의 보조 기능을 다룹니다.")
+        self.assertEqual(terms[0]["ko"], "신경교세포 간호")
+
     def test_external_segment_aliases_merge_terms_parents_and_background(self):
         sources = {"P01": {"evidence": [(1, "results", PAIRS)]}}
         alias = dict(ko="외부 담창구", en="external segment of the globus pallidus",

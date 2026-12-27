@@ -4,6 +4,7 @@ from copy import deepcopy
 
 
 _PARTICLES = (("은", "는"), ("이", "가"), ("을", "를"), ("과", "와"), ("으로", "로"))
+_AFTER_CONSONANT = {vowel: consonant for consonant, vowel in _PARTICLES}
 
 
 def _particle(name, suffix):
@@ -31,6 +32,8 @@ def _shortener(terms):
             continue
         term.update(ko=ko, en=full, display=short)
         names[ko].add(short)
+        if abbr == "ENT1" and "nucleoside transporter" in full.casefold():
+            names["엔티원"].add(short)
         for label in term.get("ko_aliases", ()):
             names[label].add(short)
             names[f"{label}({abbr})"].add(short)
@@ -113,10 +116,19 @@ def _reading_question(paper, en):
 
 def display_terms(data, *, abbreviate=True, sources=None):
     data = deepcopy(data)
+    support = False
+    if not data["en"]:
+        for term in data["concepts"]:
+            if term.get("ko") == "신경교세포 간호":
+                term["ko"] = "신경교세포의 보조 기능"
+                support = True
     shorten = _shortener(data["concepts"]) if abbreviate and not data["en"] else None
 
     def prose(text):
         text = _explanatory(text)
+        if support:
+            text = re.sub(r"신경교세포 간호(는|가|를|와|로)?(?=$|\W|[의에도만])",
+                          lambda m: "신경교세포의 보조 기능" + _AFTER_CONSONANT.get(m[1], ""), text)
         return shorten(text) if shorten else text
 
     def rewrite(entry, keys):
