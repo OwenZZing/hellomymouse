@@ -111,7 +111,7 @@ def _reading_question(paper, en):
     return "What did the researchers set out to explain?" if en else "연구진이 설명하고자 한 현상은 무엇일까?"
 
 
-def display_terms(data, *, abbreviate=True):
+def display_terms(data, *, abbreviate=True, sources=None):
     data = deepcopy(data)
     shorten = _shortener(data["concepts"]) if abbreviate and not data["en"] else None
 
@@ -154,6 +154,13 @@ def display_terms(data, *, abbreviate=True):
         rewrite(paper, "topic question importance subject finding prerequisite connection")
         if "question" in paper:
             paper["question"] = prose(_reading_question(paper, data["en"]))
+        if not data["en"] and sources:
+            evidence = sources.get(paper.get("id"), {}).get("evidence", ())
+            if any(re.search(r"\bdorsal\s+striatum\b", text, re.I) for _, section, text in evidence
+                   if not section.startswith(("references", "acknowledg", "참고"))):
+                for key in ("topic", "question", "importance", "subject", "finding", "prerequisite", "connection"):
+                    if paper.get(key):
+                        paper[key] = re.sub(r"도배엽\s*선조체", "등쪽 선조체", paper[key])
     for method in data["methods"]:
         rewrite(method, "purpose principle output caution contrast prerequisite difficulty")
         if "purpose" in method and not method["purpose"]:

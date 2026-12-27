@@ -9,6 +9,8 @@ from docx import Document
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import handbook
 from handbook.circuit import circuit_context
+from handbook.analysis import foundations
+from handbook.connections import reading_order
 from handbook.terminology import display_terms
 from handbook_samples import Reader, example
 
@@ -18,6 +20,37 @@ PAIRS = ("Dorsomedial striatum (DMS; caudate), dorsolateral striatum (DLS),\n"
 
 
 class RegionTests(unittest.TestCase):
+    def test_external_segment_aliases_merge_terms_parents_and_background(self):
+        sources = {"P01": {"evidence": [(1, "results", PAIRS)]}}
+        alias = dict(ko="외부 담창구", en="external segment of the globus pallidus",
+                     definition="Definition.", easy="Example.")
+        neuron = dict(id="C01", en="neuron", ko="신경세포", abbr="", source="neuron",
+                      parent=alias, uses={})
+        terms, _ = circuit_context([neuron], False, sources)
+        self.assertEqual(foundations([alias], terms), [])
+        ordered = reading_order(terms)
+        self.assertEqual(sum(x["en"].startswith("external") for x in ordered), 1)
+        self.assertIn("GPe", [x.get("abbr") for x in ordered])
+        explicit, _ = circuit_context([dict(alias, id="C02", abbr="", uses={"P01": {}}),
+                                       dict(alias, id="C03", en="external globus pallidus", abbr="GPe",
+                                            uses={"P02": {}})], False, sources)
+        self.assertEqual(len(explicit), 3)
+        self.assertEqual(set(explicit[0]["uses"]), {"P01", "P02"})
+
+    def test_dorsal_correction_uses_only_that_papers_body_and_preserves_quotes(self):
+        original = "도배엽 선조체가 어떤 역할을 할까요?"
+        papers = [dict(id=pid, title=original, question=original, quotes=[dict(quote=original)])
+                  for pid in ("P01", "P02", "P03")]
+        sources = {"P01": {"evidence": [(1, "results", "Dorsal striatum")]},
+                   "P02": {"evidence": [(2, "references", "dorsal striatum")]},
+                   "P03": {"evidence": [(1, "results", "dorsolateral striatum")]}}
+        result = display_terms(dict(en=False, concepts=[], projects=[], overview={}, methods=[], papers=papers),
+                               sources=sources)
+        self.assertEqual([p["question"] for p in result["papers"]],
+                         ["등쪽 선조체가 어떤 역할을 할까요?", original, original])
+        self.assertEqual(result["papers"][0]["title"], original)
+        self.assertEqual(result["papers"][0]["quotes"][0]["quote"], original)
+
     def test_only_paired_lab_regions_add_background_and_diagram_without_calls(self):
         for en in (False, True):
             with self.subTest(en=en), tempfile.TemporaryDirectory() as folder:

@@ -1,14 +1,15 @@
 import re
 
 
+GPE_NAMES = ("external globus pallidus", "external segment of the globus pallidus",
+             "external segment of globus pallidus", "globus pallidus externus")
 _NAMES = {
     "basal": {"기저핵", "기저신경절", "basalganglia", "basalnuclei"},
     "striatum": {"선조체", "줄무늬체", "striatum"},
     "dorsal": {"등쪽선조체", "배측선조체", "dorsalstriatum"},
     "medial": {"배내측선조체", "등안쪽선조체", "dorsomedialstriatum"},
     "lateral": {"배외측선조체", "등가쪽선조체", "dorsolateralstriatum"},
-    "pallidum": {"외측창백핵", "창백핵외절", "externalglobuspallidus", "globuspallidusexternus",
-                 "externalsegmentoftheglobuspallidus"},
+    "pallidum": {"외측창백핵", "창백핵외절", *(name.replace(" ", "") for name in GPE_NAMES)},
 }
 
 
@@ -98,11 +99,20 @@ _PAIRED_REGIONS = {
 
 
 def _supplement_regions(entries, sources, en):
-    result = list(entries)
+    result, pallidum = [], None
+    for entry in entries:
+        if entry.get("en", "").casefold() in GPE_NAMES:
+            if pallidum is not None:
+                pallidum["uses"] = {**entry.get("uses", {}), **pallidum.get("uses", {})}
+                pallidum["abbr"] = pallidum.get("abbr") or entry.get("abbr", "")
+                continue
+            entry = pallidum = dict(entry)
+        result.append(entry)
     passages = [text for source in sources.values() for _, section, text in source["evidence"]
                 if not section.startswith(("references", "acknowledg", "참고"))]
     for role, (code, name, labels, ko_text, en_text) in _PAIRED_REGIONS.items():
-        pair = re.compile(r"\b(?i:" + name + r")\s*\(\s*" + code + r"\s*[);,]")
+        names = "|".join(GPE_NAMES) if role == "pallidum" else name
+        pair = re.compile(r"\b(?i:" + names + r")\s*\(\s*" + code + r"\s*[);,]")
         if not any(pair.search(text) for text in passages):
             continue
         aliases = {s.replace(" ", "") for s in labels}

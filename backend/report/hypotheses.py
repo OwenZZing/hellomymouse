@@ -230,6 +230,8 @@ def render_report(data, path) -> None:
                                "It is unclear whether the proposed measure captures the prediction."),
                 "alternative": t("다른 결과가 나왔을 때 무엇을 의미하는지 설명이 부족합니다.",
                                  "The interpretation of a different outcome remains unclear."),
+                "certainty": t("이 관찰만으로 한 가지 원인을 확정하기 어렵습니다.",
+                               "This observation alone cannot establish a single cause."),
                 "scope": t("예상한 연구 효과가 제시한 근거의 범위를 넘어섭니다.",
                            "The proposed impact goes beyond what the evidence supports."),
             }

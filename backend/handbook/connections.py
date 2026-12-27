@@ -3,11 +3,11 @@ from collections import defaultdict
 from itertools import combinations
 from typing import NamedTuple
 
-from .circuit import circuit_prerequisites
+from .circuit import GPE_NAMES, circuit_prerequisites
 
 _ENT1_NAMES = ("equilibrative nucleoside transporter 1", "type 1 equilibrative nucleoside transporter")
 _SYNONYMS = ({"astrocyte", "astrocytes", "성상교세포", "성상세포", "별세포"},
-             {"neuron", "neurons", "신경세포", "신경원", "뉴런"}, set(_ENT1_NAMES))
+             {"neuron", "neurons", "신경세포", "신경원", "뉴런"}, set(_ENT1_NAMES), set(GPE_NAMES))
 
 
 def concept_key(name):
@@ -80,7 +80,10 @@ def _mentions(entry, fields, aliases, pattern):
 
 def _parent_entries(entries):
     def names(entry):
-        return {concept_key(entry[k].replace("-", " ")) for k in ("ko", "en") if entry.get(k)}
+        labels = {concept_key(entry[k].replace("-", " ")) for k in ("ko", "en") if entry.get(k)}
+        if labels.intersection(GPE_NAMES):
+            labels.add(GPE_NAMES[0])
+        return labels
 
     by_name = defaultdict(set)
     for entry in entries:

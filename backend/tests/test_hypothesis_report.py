@@ -259,8 +259,10 @@ class HypothesisPipelineTests(unittest.TestCase):
             self.options["language"] = lang
             original = self.reader.call
             ko = lang == "ko"
+            prompts = []
 
             def write(*args, **kwargs):
+                prompts.append(args[1])
                 result = json.loads(original(*args, **kwargs))
                 for i, row in enumerate(result.get("hypotheses", [])):
                     row.pop("evaluation_metrics")
@@ -278,6 +280,10 @@ class HypothesisPipelineTests(unittest.TestCase):
             result = self.build()
             self.assertEqual(len(self.synthesis()), 1)
             self.assertEqual(len(self.reader.calls), 4)
+            self.assertEqual("간결한 한국어" in prompts[0], ko)
+            self.assertEqual("자연스러운 한국어" in prompts[-1], ko)
+            self.assertTrue(prompts[-1].endswith(hm._SHAPE))
+            self.assertEqual(set(json.loads(hm._SHAPE)["hypotheses"][0]), set(schema["properties"]))
             doc = Document(self.root / result["files"][0]["filename"])
             body = "\n".join(p.text for p in doc.paragraphs)
             self.assertEqual(body.count("판단 지표" if ko else "Indicator"), 7)
@@ -285,6 +291,33 @@ class HypothesisPipelineTests(unittest.TestCase):
             self.assertNotIn("평가 보류" if ko else "Rating pending", body)
             self.assertNotIn("service time", body)
             self.assertFalse(any(v.get("review") for v in self.cache["ideas"].values()))
+
+    def test_causal_overreach_is_withheld_without_rejecting_caveats(self):
+        original = self.reader.call
+
+        def write(*args, **kwargs):
+            result = json.loads(original(*args, **kwargs))
+            for row in result.get("hypotheses", []):
+                row.update(indicator="Edge sensitivity", interpretation="직접적인 증거가 되지 않습니다.",
+                           alternative_explanation="This cannot prove causation.")
+                if row["id"] == "H1":
+                    row["interpretation"] = "이 차이는 인과관계의 직접적 증거가 됩니다."
+                elif row["id"] == "H2":
+                    row["alternative_explanation"] = "The comparison definitively proves a single cause."
+                elif row["id"] == "H3":
+                    row["alternative_explanation"] = "이 변수는 오차에만 관여한다고 단정하기 어렵습니다."
+            return json.dumps(result)
+
+        self.reader.call = write
+        result = self.build()
+        self.assertEqual([r["requested_ids"] for r in self.synthesis()], [list(hm.IDS), ["H1", "H2"]])
+        doc = Document(self.root / result["files"][0]["filename"])
+        body = "\n".join(p.text for p in doc.paragraphs)
+        self.assertEqual(body.count("한 가지 원인을 확정하기 어렵습니다."), 2)
+        self.assertNotIn("직접적 증거가 됩니다", body)
+        self.assertNotIn("definitively proves", body)
+        self.assertIn("직접적인 증거가 되지 않습니다.", body)
+        self.assertIn("cannot prove causation", body)
 
     def test_quality_corrections_share_one_rewrite_and_preserve_good_claims(self):
         original = self.reader.call

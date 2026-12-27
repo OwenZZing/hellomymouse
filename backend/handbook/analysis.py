@@ -201,12 +201,19 @@ _VOICE = """
 Use a consistent natural voice. In Korean use 합니다/입니다 and short questions ending in 까요?
 Explain the distinction directly. Avoid grand claims, decorative analogies and generic statements about importance.
 """
-TASKS["overview"] += _VOICE + """Open with one everyday scene connected to the papers: a person, an
+_FIRST_SCENE = TASKS["overview"] + _VOICE + """Open with one everyday scene connected to the papers: a person, an
 action and a surprising detail. What two causes could account for that same observation? For abstract
 topics use a tiny concrete puzzle instead. Treat the opening as an illustration, never a reported event.
 In significance explain which distinction matters and what we would misunderstand by ignoring it.
 In approach name the actual comparison or argument that helps separate the possibilities and its limit.
 Carry the same question through all three paragraphs. Do not start with a general statement about life or science."""
+TASKS["overview"] += _VOICE + """Open with one everyday scene or tiny puzzle related to the paper.
+Use observable details. Style example only (do not copy): “A train can arrive less crowded because
+fewer people boarded, more got off, or both.” Compare interpretations at the same
+level only if warranted. Never force a choice between complementary explanations. If the papers cover
+different levels, explain how they may fit together and what the observations leave open.
+한국어 서론은 구체적인 일상 장면에서 출발해 연구 질문으로 자연스럽게 이어갑니다. 현상과 그 원인,
+부분과 전체처럼 연결되는 내용은 어느 하나를 고르도록 묻지 말고 서로 어떤 관계인지 풀어 씁니다."""
 _CONCEPT_CASE = _VOICE + """Build one example across the fields. After the technical definition,
 show what would change in a familiar case if just one relevant feature differed. In precise connect
 this to one paper's observed variable, comparison or assumption. In importance explain how the same
@@ -606,6 +613,10 @@ def analyze(client, lab_paths, ref_paths, options, progress, cache):
         digest = fingerprint([instruction, model_prompt])
         if digest in responses:
             return responses[digest]
+        if kind == "overview" and responses:
+            previous = fingerprint([task_prefix + _FIRST_SCENE + localization, previous_prompt])
+            if previous in responses:
+                return responses[previous]
         if TASKS[kind] != _BEFORE_CASES[kind]:
             earlier_task = _RESEARCH_CONCEPTS if en and kind == "concepts" else _BEFORE_CASES[kind]
             previous = fingerprint([task_prefix + earlier_task + localization, previous_prompt])

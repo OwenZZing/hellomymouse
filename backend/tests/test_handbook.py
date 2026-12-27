@@ -131,10 +131,15 @@ class HandbookTests(unittest.TestCase):
         opening = "같은 물체가 사진마다 다르게 보이는 이유는 무엇일까요?"
         why = "사진의 잡음이 측정 결과에 영향을 줄 수 있습니다."
         approach = "연구진은 여러 사진에서 같은 타일의 길이를 비교했습니다."
+        keys = {}
 
         def contextual(prompt, system, max_tokens):
             result = json.loads(call(prompt, system, max_tokens))
             if system.startswith("HB:overview"):
+                self.assertIn("Never force a choice", system)
+                old = system.replace(analysis.TASKS["overview"], analysis._FIRST_SCENE)
+                keys["old"] = analysis.fingerprint([old, prompt])
+                keys["new"] = analysis.fingerprint([system, prompt])
                 self.assertEqual(set(json.loads(prompt)["papers"]), {"P01", "P02"})
                 result.update(intro=opening, significance=why, approach=approach, source_ids=["P02", "P01"])
             return json.dumps(result)
@@ -144,6 +149,9 @@ class HandbookTests(unittest.TestCase):
             manifest = self.run_job(*args)
         self.assertEqual(sum(stage == "HB:overview" for stage, *_ in self.reader.calls), 1)
         for local in (False, True):
+            if local:
+                cache = self.cache["responses"]
+                cache[keys["old"]] = cache.pop(keys["new"])
             result = self.run_job(*args, local=True) if local else manifest
             self.verify(result)
             paragraphs = [p.text for p in Document(self.root / result["files"][0]["filename"]).paragraphs]

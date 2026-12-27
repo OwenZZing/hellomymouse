@@ -54,11 +54,37 @@ Compare your prediction to the evidence. Replace repeats. Mark overlap extension
 Justify impact_desc with the specific interpretation that would change and its scope. No promises of
 clinical benefit or breakthroughs. Apply the supplied rubric exactly, independently of difficulty, cost
 and ID. Cost and period are rough estimates including learning. Copy IDs and JSON keys exactly.
-{"field":"","lab_overview":"","hypotheses":[{"id":"H1","source_ids":["P1"],
+"""
+_SHAPE = """{"field":"","lab_overview":"","hypotheses":[{"id":"H1","source_ids":["P1"],
 "prior_evidence":"P1.1","prior_phrase":"","rationale":"","novelty":"","name":"",
 "baseline":"","indicator":"","statement":"","interpretation":"","alternative_explanation":"",
 "uncertainty":"","overlap":"extension","impact_desc":"","impact_stars":"★★★☆☆",
 "feasibility":"Easy & Fast or Medium or Hard","period":"","estimated_cost":""}]}"""
+
+_KOREAN = """논문에서 이미 보인 결과와 앞으로 구별할 수 있는 해석을 나눠 쓰세요. 새 실험을 지시하지 마세요.
+field와 lab_overview를 포함해 모든 설명은 자연스러운 한국어로 씁니다. 논문 제목과 인용문은 원문 그대로,
+고유 명칭과 통용 약어는 영어 그대로 씁니다. 분야에 따라 뜻이 다른 단어는 직역하지 말고 모호하면 원어를 유지합니다.
+lab_overview는 일상적인 질문과 연구에서 무엇을 비교했는지 두 문장입니다.
+각 가설의 논리는 아래 예시처럼 구체적으로 이어지게 하세요. 예시의 소재나 수치는 쓰지 마세요.
+관찰: 도서관 총 이용 시간이 늘었다. 남은 질문: 더 자주 찾았을까, 한 번에 더 오래 머물렀을까?
+예측: 방문 횟수가 비슷한 사람끼리도 방문당 체류 시간이 더 길 것이다.
+다른 해석: 방문당 체류 시간이 비슷하다면 방문 횟수가 총 이용 시간의 차이를 설명할 수 있다.
+
+requested_ids만 작성합니다. H1~H6은 논문이 구분하지 못한 서로 다른 해석에서 출발하고 H7은 여러 결과를 연결하는 도전적인 질문입니다.
+배정 주제가 있으면 H1~H4에서 focus_sources를 우선하고, 모든 가설에 연구실 논문을 하나 이상 포함합니다. 외부 자료는 비교에만 씁니다.
+각 항목은 짧은 한 문장으로 씁니다.
+- prior_evidence는 evidence_by_id 중 가장 가까운 근거의 ID입니다. prior_phrase에 해당 문장에서 연속 3~8단어를 번역 없이 옮기고 그 논문을 source_ids에 넣습니다.
+- rationale에 그 연구가 실제 비교한 대상과 관찰한 차이를 적습니다. novelty는 그 차이만으로 구분하기 어려운 두 해석과 둘을 가를 새로운 비교를 담습니다.
+- name은 약 25자의 짧은 의문문입니다. statement에 있는 약어만 씁니다. baseline은 서로 비교할 대상과 비슷하게 놓고 볼 조건입니다.
+- indicator에는 비교할 한 가지 지표나 이론적 성질을 간결하게 씁니다. statement는 이 말을 그대로 넣어 무엇이 어떻게 다를지 예측합니다.
+결과를 같은 조건에서 재현하거나 크기만 키우는 예측은 버리세요. 모든 논문의 주요 결과, 추가 조건, 부록과 대조한 뒤 이미 확인된 예측은 다른 질문으로 바꿉니다.
+- interpretation은 그 지표가 두 해석을 어떻게 구분하는지, alternative_explanation은 예상과 다른 결과라면 어떤 설명도 가능한지 씁니다.
+다른 실험을 제안하지 마세요. 차이가 없다고 무관함이 입증되거나 상관만으로 인과가 확정되지는 않습니다. uncertainty는 판단이 어려운 구체적인 이유입니다.
+- overlap은 새 예측이면 extension, 이미 관찰됐으면 reported, 불분명하면 uncertain입니다. 최초라는 주장, 임의의 수치 목표와 완전한 효과를 배제합니다.
+- impact_rubric을 그대로 적용합니다. 난이도와 별개이며 H7도 같은 기준입니다. impact_desc는 예측이 맞으면 기존 해석의 어느 부분이 얼마나 바뀌는지를 씁니다.
+단순한 적용 대상 확대, 두 용어의 조합이나 막연한 활용 가능성으로 높은 별점을 주지 마세요. 기간과 비용은 학습까지 포함한 추정치입니다.
+다음 JSON 키를 그대로 사용합니다.
+"""
 
 REVISION = """
 Revise only requested_ids. The reasons are in revision_reasons. For overlap, exclude all already_covered
@@ -71,6 +97,7 @@ _REVISIONS = {
     "magnitude": "Remove the unsupported effect size or absolute claim. Predict a direction.",
     "indicator": "Use one indicator and copy its short name exactly into the prediction.",
     "alternative": "Explain what would account for a different outcome. Do not suggest an action.",
+    "certainty": "Explain a plausible interpretation without claiming causality or ruling out all alternatives.",
     "scope": "Limit the impact to the interpretation of the measured outcome.",
 }
 
@@ -151,7 +178,13 @@ def _read(client, path, filename, reference, system, source):
     if source.get("error"):
         raise RuntimeError("pdf_unreadable")
     if "record" not in source:
-        result = _ask(client, "paper", system + PAPER, {"text": source["excerpt"], "is_reference": reference}, 2048)
+        guidance = PAPER
+        if "Write in Korean" in system:
+            guidance += ("\n인용문과 제목 외에는 summary, key_results, limitations, limitation_for_hypo까지 "
+                         "간결한 한국어로 씁니다. 전문 약어는 유지하고 논문에 없는 원인이나 한계를 덧붙이지 마세요.")
+            if re.search(r"\bvehicle[- ](?:treated|group|control)\b", source["excerpt"], re.I):
+                guidance += " 약물 연구의 vehicle 대조군은 ‘용매 대조군’으로 옮깁니다."
+        result = _ask(client, "paper", system + guidance, {"text": source["excerpt"], "is_reference": reference}, 2048)
         if "error" in result or not clean(result.get("summary")):
             raise RuntimeError("json_parse_failure")
         title = clean(result.get("title"), 300)
@@ -261,6 +294,10 @@ _NEXT_STEP = re.compile(
     r"(?:실시|수행|검증|적용|투여|시도|병행|추가|진행)(?:한다|합니다|해야|하자)[.!?]?$")
 _HYPE = re.compile(r"(?i)패러다임을?\s*(?:바꾸|바꾼|바꿀|전환|확립)|획기적|혁명적|근본적\s*치료|"
                    r"\b(?:breakthrough|revolutioni[sz]\w+|paradigm[- ]shift|game[- ]chang\w+)\b")
+_CERTAINTY = re.compile(
+    r"(?i)(?:직접적(?:인)?\s*증거(?:가\s*됩니다|가\s*된다|입니다|이다)|"
+    r"(?:무관함|인과관계|원인임)[을를]?\s*(?:입증|증명|확정)(?:한다|합니다)|에만\s*관여(?:한다|합니다))(?=[.!?]|$)|"
+    r"\b(?<!not )(?<!never )(?<!cannot )(?:proves? causation|definitively proves?|rules? out all other)\b")
 
 
 def _compact(text):
@@ -274,6 +311,9 @@ def _check_reasoning(h, item):
         indicator, meaning = result["indicator"], result["interpretation"]
         h["fallback_plan"] = result["alternative_explanation"]
         h["evaluation_metrics"] = []
+        if _CERTAINTY.search(meaning):
+            problems.append("certainty")
+            meaning = ""
         if indicator and meaning and _compact(indicator) in _compact(h["statement"]):
             h["evaluation_metrics"].append(dict(metric=indicator, target="", measurement_method=meaning))
         else:
@@ -290,6 +330,9 @@ def _check_reasoning(h, item):
     if _NEXT_STEP.search(h["fallback_plan"]) or ("indicator" in item and not h["fallback_plan"]):
         h["fallback_plan"] = ""
         problems.append("alternative")
+    if _CERTAINTY.search(h["fallback_plan"]):
+        h["fallback_plan"] = ""
+        problems.append("certainty")
     if _HYPE.search(h["impact_desc"]):
         problems.append("scope")
     if problems:
@@ -384,7 +427,8 @@ def _generate(client, papers, options, system, cache, progress):
         if revise:
             request_data["revision_reasons"] = {hid: _REVISIONS[found[hid]["review"]] for hid in missing}
         try:
-            result = _ask(client, "hypotheses", system + SYNTHESIS + (REVISION if revise else ""),
+            guidance = (SYNTHESIS if en else _KOREAN) + _SHAPE
+            result = _ask(client, "hypotheses", system + guidance + (REVISION if revise else ""),
                           request_data, min(8192, 900+1150*len(missing)))
         except RuntimeError as exc:
             if revise or str(exc) == "json_parse_failure":
