@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import LifeInSquares from "./LifeInSquares";
 import Community from "./Community";
 import RecentCommits from "./RecentCommits";
 import { AverageRating, useReviews, type Review } from "./tools/hypothesis-maker/Reviews";
@@ -175,6 +174,7 @@ function StairWidget({ widget, locale }: { widget: WidgetData | null; locale: Lo
 
 export default function Home({ locale }: { locale: Locale }) {
   const ko = locale === "ko";
+  const shopHref = ko ? "https://hellomymouse.rollingoctopus3.chatgpt.site/index-ko" : "https://hellomymouse.rollingoctopus3.chatgpt.site/";
   const widget = useWidget();
   const reviews = useReviews();
   return (
@@ -185,7 +185,7 @@ export default function Home({ locale }: { locale: Locale }) {
           <nav aria-label={ko ? "바로가기" : "Quick links"} className="ml-auto flex items-center gap-3 text-sm text-zinc-300 max-[379px]:w-full sm:gap-4">
             <a href="#reviews" className="py-3 hover:text-violet-200">{ko ? "도구 후기" : "Reviews"}</a>
             <a href="#guestbook" className="py-3 hover:text-violet-200">{ko ? "방명록" : "Guestbook"}</a>
-            <a href={ko ? "https://hellomymouse.rollingoctopus3.chatgpt.site/index-ko" : "https://hellomymouse.rollingoctopus3.chatgpt.site/"} className="py-3 hover:text-violet-200">{ko ? "굿즈" : "Shop"}</a>
+            <a href={shopHref} className="py-3 hover:text-violet-200">{ko ? "굿즈" : "Shop"}</a>
             <Link href={ko ? "/en" : "/"} hrefLang={ko ? "en" : "ko"} lang={ko ? "en" : "ko"}
               className="ml-auto rounded-lg border border-zinc-600 px-2 py-2 font-medium text-zinc-200 hover:border-violet-400 hover:text-violet-300 sm:px-3">
               {ko ? "English" : "한국어"}
@@ -204,7 +204,28 @@ export default function Home({ locale }: { locale: Locale }) {
         </p>
       </header>
       <ResearchTools locale={locale} widget={widget} reviews={reviews.posts} />
-      <LifeInSquares locale={locale} />
+      <div className="mt-9 flex justify-center">
+        <a
+          href={shopHref}
+          className="group inline-flex items-center gap-3 rounded-2xl border border-violet-400/30 bg-violet-400/5 py-2 pl-3 pr-5 font-semibold text-violet-100 transition-colors hover:border-violet-300 hover:bg-violet-400/10 focus-visible:outline-violet-300"
+        >
+          <svg aria-hidden="true" width="64" height="64" viewBox="0 0 64 64" shapeRendering="crispEdges">
+            <path fill="#fcd34d" d="M6 20h2v4h4v2H8v4H6v-4H2v-2h4zM54 4h2v2h2v2h-2v2h-2V8h-2V6h2z" />
+            <path fill="#a78bfa" d="M14 26h36l4 8H10z" />
+            <path fill="#ede9fe" d="M14 10h4V8h8v2h2v6h8v-6h2V8h8v2h4v12h-4v4h-2v10H20V26h-2v-4h-4z" />
+            <path fill="#fda4af" d="M18 12h6v6h-4v2h-2zM40 12h6v8h-2v-2h-4z" />
+            <path fill="#faf5ff" d="M24 16h16v4h4v4h2v12H18V24h2v-4h4z" />
+            <path fill="#271933" d="M24 22h4v6h-4zM36 22h4v6h-4zM30 28h4v2h-4z" />
+            <path fill="#fda4af" d="M20 28h6v2h-6zM38 28h6v2h-6z" />
+            <path fill="#c4b5fd" d="M12 32h40v14h2v10h-2v2H12v-2h-2V46h2z" />
+            <path fill="#a78bfa" d="M48 32h4v14h2v10h-2v2H12v-2h36z" />
+            <path fill="#fff7ed" d="M20 32h8v4h-2v2h-4v-2h-2zM36 32h8v4h-2v2h-4v-2h-2z" />
+            <path fill="#6d28d9" d="M20 40h4v6h2v2h12v-2h2v-6h4v8h-2v2h-4v2H26v-2h-4v-2h-2z" />
+          </svg>
+          {ko ? "굿즈샵" : "Gift Shop"}
+          <span aria-hidden="true" className="text-violet-300 group-hover:text-white">↗</span>
+        </a>
+      </div>
       <Community locale={locale} reviews={reviews} />
       <StairWidget widget={widget} locale={locale} />
       <RecentCommits locale={locale} />
