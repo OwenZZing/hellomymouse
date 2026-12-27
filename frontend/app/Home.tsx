@@ -185,6 +185,7 @@ export default function Home({ locale }: { locale: Locale }) {
           <nav aria-label={ko ? "바로가기" : "Quick links"} className="ml-auto flex items-center gap-3 text-sm text-zinc-300 max-[379px]:w-full sm:gap-4">
             <a href="#reviews" className="py-3 hover:text-violet-200">{ko ? "도구 후기" : "Reviews"}</a>
             <a href="#guestbook" className="py-3 hover:text-violet-200">{ko ? "방명록" : "Guestbook"}</a>
+            <a href={ko ? "https://hellomymouse.rollingoctopus3.chatgpt.site/index-ko" : "https://hellomymouse.rollingoctopus3.chatgpt.site/"} className="py-3 hover:text-violet-200">{ko ? "굿즈" : "Shop"}</a>
             <Link href={ko ? "/en" : "/"} hrefLang={ko ? "en" : "ko"} lang={ko ? "en" : "ko"}
               className="ml-auto rounded-lg border border-zinc-600 px-2 py-2 font-medium text-zinc-200 hover:border-violet-400 hover:text-violet-300 sm:px-3">
               {ko ? "English" : "한국어"}
