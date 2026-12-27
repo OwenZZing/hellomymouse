@@ -91,7 +91,7 @@ Turn off recovery on shared computers. Browser recovery expires after 24 hours. 
 
 ### Server configuration
 
-- Users post reviews from completed jobs. Direct review creation and deletion require a Bearer token matching the server’s `REVIEW_ADMIN_TOKEN`. Both administrative actions are disabled when unset. Keep this value out of the frontend.
+- Homepage reviews and the guestbook use the existing Google Sheets connection. New posts get an ID and editing metadata. Existing rows in `Reviews` stay intact. Guestbook messages use a separate `Guestbook` tab. Keep the underlying spreadsheet private. Administrative review creation and deletion require a Bearer token matching the server’s `REVIEW_ADMIN_TOKEN`. Both administrative actions are disabled when unset. Keep this value out of the frontend.
 - On Railway, the site domain and its www variant are allowed by default. Use `CORS_EXTRA_ORIGINS` for additional comma-separated HTTPS origins. Set Uvicorn’s `FORWARDED_ALLOW_IPS` only to trusted proxy addresses. Rate limits apply per process.
 - Both analysis tools use a fresh CSP nonce per request. After deployment, check the cost table and model selection on all four localized pages.
 
@@ -139,9 +139,11 @@ rtk npm --prefix frontend run build
 
 Look in `build/handbook/single` for `en` (one mathematics paper), `ko` (five imaging papers and one external paper) and `long` (twenty lab papers and one external paper). Web recovery requires session files to remain on the same server. Enter your API key again when switching to a new Windows computer.
 
-## Hypothesis Maker reviews
+## Tool reviews and guestbook
 
-The website shows each tool’s own reviews, average rating and public reviewer names. Reviews that predate Starter Kit appear under Hypothesis Maker.
+Choose Research Starter Kit or Hypothesis Maker in [Tool reviews](https://hellomymouse.com/en#reviews) to leave a rating or a review without a report or an API key. Each tool has its own reviews and average rating. Public nicknames may appear in that tool’s background. Reviews that predate Starter Kit appear under Hypothesis Maker.
+
+The [Guestbook](https://hellomymouse.com/en#guestbook) is separate from tool reviews. All posts are public. Leave the nickname blank to post anonymously. A password of 8–128 characters is required for guestbook posts and optional for reviews. You can edit or delete a post yourself only if you set a password when posting. Lost passwords cannot be recovered.
 
 > "연구실에서 나간 논문들을 한눈에 볼 수 있고 어떤 실험을 하는 곳인지 이해하는데 도움이 될 것 같아요"
 > — @김진영

@@ -287,6 +287,23 @@ test("expired or inaccessible sessions use safe error messages", async () => {
   assert.equal((await httpError(Response.json({ detail: "session_expired" }, { status: 404 }))).message, "session_expired");
 });
 
+test("reviews open at the correct homepage form without starting a report or losing the current tab", () => {
+  for (const locale of ["ko", "en"]) {
+    const ko = locale === "ko";
+    for (const tool of ["handbook", "hypotheses"]) {
+      const markup = render(StarterKit, { locale, tool });
+      const anchors = [...markup.matchAll(/<a\b([^>]*)>(.*?)<\/a>/gs)].filter(([, props]) => props.includes("#reviews-"));
+      assert.equal(anchors.length, 1);
+      const [link, props, title] = anchors[0];
+      assert.ok(props.includes(`href="${ko ? "/" : "/en"}#reviews-${tool}-write"`));
+      assert.ok(props.includes('target="_blank"'));
+      assert.ok(props.includes('rel="noopener noreferrer"'));
+      assert.ok(title.includes(ko ? "후기 남기기" : "Leave a review"));
+      assert.ok(markup.indexOf(link) < markup.indexOf('id="api-key"'));
+    }
+  }
+});
+
 test("legacy reviews belong to Hypothesis Maker and only published names appear on their own page", () => {
   const { reviewsForTool } = require(shared + "/Reviews.js");
   const { default: ReviewSky } = require(shared + "/ReviewSky.js");

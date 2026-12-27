@@ -22,7 +22,7 @@ from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, Resp
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, SecretStr, ValidationError, model_validator
 
 sys.path.insert(0, str(Path(__file__).parent))
 
@@ -952,6 +952,9 @@ async def retry_analysis(job_id: str, body: RetryBody, _rl=Depends(rate_limit("r
 
 _reviews_lock = threading.Lock()
 _reviews_cache: tuple[float, list[dict]] | None = None
+_guestbook_lock = threading.Lock()
+_guestbook_cache: tuple[float, list[dict]] | None = None
+_POST_ID = re.compile(r"[0-9a-f]{32}")
 
 
 def _cached_reviews() -> list[dict]:
@@ -961,6 +964,15 @@ def _cached_reviews() -> list[dict]:
             rows = [_public_review(row) for row in sheets.get_reviews()]
             _reviews_cache = time.monotonic() + 45, rows
         return _reviews_cache[1]
+
+
+def _cached_guestbook() -> list[dict]:
+    global _guestbook_cache
+    with _guestbook_lock:
+        if _guestbook_cache is None or time.monotonic() >= _guestbook_cache[0]:
+            rows = [_public_post(row) for row in sheets.get_guestbook()]
+            _guestbook_cache = time.monotonic() + 45, rows
+        return _guestbook_cache[1]
 
 
 def _write_review(operation, value):
@@ -978,10 +990,18 @@ class ReviewBody(BaseModel):
     review_comment: str = Field("", max_length=2000)
 
 
+def _public_post(row: dict) -> dict:
+    result = {key: row.get(key, "") for key in ("name", "comment")}
+    if _POST_ID.fullmatch(str(row.get("id", ""))):
+        result.update(id=row["id"], created=row.get("created", 0), updated=row.get("updated", 0),
+                      editable=bool(row.get("edit_hash", row.get("editable", False))))
+    return result
+
+
 def _public_review(review: dict) -> dict:
-    return {key: review.get(key, "") for key in (
-        "name", "field", "position", "stars", "comment", "provider", "model", "tool"
-    )}
+    return {**_public_post(review), **{key: review.get(key, "") for key in (
+        "field", "position", "stars", "provider", "model", "tool"
+    )}}
 
 
 def _require_review_admin(authorization: str | None):
@@ -1051,6 +1071,146 @@ async def get_reviews(summary: bool = False):
     except Exception as e:
         print(f"[sheets] get_reviews failed: {type(e).__name__}")
         raise HTTPException(503, "리뷰를 불러올 수 없습니다. 잠시 후 다시 시도해 주세요.") from e
+
+
+class PostPassword(BaseModel, extra="forbid"):
+    password: SecretStr = Field(max_length=128)
+
+
+class GuestbookPost(PostPassword):
+    name: str = Field("", max_length=60)
+    comment: str = Field("", max_length=2000)
+
+
+class ToolReview(GuestbookPost):
+    password: SecretStr = Field(default=SecretStr(""), max_length=128)
+    tool: Literal["handbook", "hypotheses"]
+    stars: int = Field(0, strict=True, ge=0, le=5)
+    field: str = Field("", max_length=200)
+    position: str = Field("", max_length=100)
+
+
+async def _post_body(request: Request, schema: type[PostPassword]) -> PostPassword:
+    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+        raise HTTPException(415, "json_required")
+    data = bytearray()
+    async for chunk in request.stream():
+        if len(data) + len(chunk) > 32768:
+            raise HTTPException(413, "post_too_large")
+        data.extend(chunk)
+    try:
+        body = schema.model_validate_json(data)
+    except ValidationError:
+        raise HTTPException(422, "invalid_request") from None
+    password = body.password.get_secret_value()
+    if password or schema is not ToolReview or "post_id" in request.path_params:
+        if len(password) < 8 or not password.strip():
+            raise HTTPException(422, "invalid_password")
+    return body
+
+
+def _post_values(body: GuestbookPost) -> dict:
+    values = body.model_dump(exclude={"password"})
+    password = body.password.get_secret_value()
+    for field, value in values.items():
+        if isinstance(value, str):
+            if _PRIVATE_VALUE.search(value) or (password and password in value):
+                raise HTTPException(400, "private_content")
+            values[field] = value.strip()
+    if not values["comment"] and not values.get("stars"):
+        raise HTTPException(422, "empty_post")
+    return values
+
+
+def _edit_hash(password: str, salt: bytes) -> str:
+    digest = hashlib.scrypt(password.encode(), salt=salt, n=2**15, r=8, p=3, maxmem=48 << 20, dklen=32)
+    return "$".join(("scrypt-v1", salt.hex(), digest.hex()))
+
+
+def _check_password(password: str, stored: str):
+    match = re.fullmatch(r"scrypt-v1\$([a-f0-9]{32})\$[a-f0-9]{64}", stored or "")
+    if not match or not hmac.compare_digest(_edit_hash(password, bytes.fromhex(match[1])), stored):
+        raise HTTPException(403, "invalid_password")
+
+
+def _write_post(kind: str, post_id: str | None, body: PostPassword):
+    global _reviews_cache, _guestbook_cache
+    review = kind == "reviews"
+    values = _post_values(body) if isinstance(body, GuestbookPost) else None
+    password = body.password.get_secret_value()
+    with _reviews_lock if review else _guestbook_lock:
+        if post_id is not None:
+            row = sheets.get_post(kind, post_id)
+            if not row or row.get("id") != post_id:
+                raise HTTPException(404, "post_not_found")
+            _check_password(password, row.get("edit_hash", ""))
+            if review and values and values.pop("tool") != row.get("tool"):
+                raise HTTPException(400, "tool_mismatch")
+        if review:
+            _reviews_cache = None
+        else:
+            _guestbook_cache = None
+        if post_id is None:
+            row = dict(values, id=uuid.uuid4().hex, created=time.time(), updated=0,
+                       edit_hash=_edit_hash(password, os.urandom(16)) if password else "")
+            if review:
+                sheets.append_review(row)
+            else:
+                sheets.append_guestbook(row)
+        elif values is None:
+            if not sheets.delete_post(kind, post_id):
+                raise HTTPException(404, "post_not_found")
+            return {"ok": True}
+        else:
+            values["updated"] = time.time()
+            if not sheets.update_post(kind, post_id, values):
+                raise HTTPException(404, "post_not_found")
+            row = {**row, **values}
+        return {"ok": True, "post": _public_review(row) if review else _public_post(row)}
+
+
+async def _post_request(request: Request, kind: str, post_id: str | None = None, *, delete=False):
+    if post_id is not None:
+        if not _POST_ID.fullmatch(post_id):
+            raise HTTPException(404, "post_not_found")
+        if not _rate_check(f"post_auth:{kind}:{post_id}", 6):
+            raise HTTPException(429, "too_many_attempts", headers={"Retry-After": "60"})
+    schema = PostPassword if delete else ToolReview if kind == "reviews" else GuestbookPost
+    body = await _post_body(request, schema)
+    try:
+        return await asyncio.to_thread(_write_post, kind, post_id, body)
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(503, "posts_unavailable") from None
+
+
+@app.get("/api/guestbook", dependencies=[Depends(rate_limit("guestbook", 60))])
+async def get_guestbook():
+    try:
+        return {"entries": await asyncio.to_thread(_cached_guestbook)}
+    except Exception:
+        raise HTTPException(503, "posts_unavailable") from None
+
+
+@app.post("/api/reviews", dependencies=[Depends(rate_limit("post_create", 5))])
+async def create_review(request: Request):
+    return await _post_request(request, "reviews")
+
+
+@app.post("/api/guestbook", dependencies=[Depends(rate_limit("post_create", 5))])
+async def create_guestbook_post(request: Request):
+    return await _post_request(request, "guestbook")
+
+
+@app.post("/api/{kind}/{post_id}/edit", dependencies=[Depends(rate_limit("post_auth", 8))])
+async def edit_post(request: Request, kind: Literal["reviews", "guestbook"], post_id: str):
+    return await _post_request(request, kind, post_id)
+
+
+@app.post("/api/{kind}/{post_id}/delete", dependencies=[Depends(rate_limit("post_auth", 8))])
+async def remove_post(request: Request, kind: Literal["reviews", "guestbook"], post_id: str):
+    return await _post_request(request, kind, post_id, delete=True)
 
 
 # ── Failure feedback ─────────────────────────────────────────

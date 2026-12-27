@@ -6,6 +6,7 @@ import os
 import re
 import gspread
 from google.oauth2.service_account import Credentials
+from gspread.utils import rowcol_to_a1
 
 _SCOPES = ["https://www.googleapis.com/auth/spreadsheets"]
 _SPREADSHEET_ID = "16CnsaRjxfECbpE4mnoPdpGMydpbtSDEb5NltslfBO5s"
@@ -14,6 +15,12 @@ _gc: gspread.Client | None = None
 
 _REVIEW_FIELDS = ["name", "field", "position", "stars", "comment", "provider", "model", "created"]
 _REVIEW_HEADERS = [*_REVIEW_FIELDS, "tool"]
+_POST_HEADERS = [*_REVIEW_HEADERS, "id", "edit_hash", "updated"]
+_GUESTBOOK_HEADERS = ["id", "name", "comment", "created", "updated", "edit_hash"]
+_POST_ID = re.compile(r"[0-9a-f]{32}")
+_BOARD_TABS = {"reviews": "Reviews", "guestbook": "Guestbook"}
+_EDIT_FIELDS = {"reviews": {"name", "field", "position", "stars", "comment", "updated"},
+                "guestbook": {"name", "comment", "updated"}}
 _WIDGET_HEADERS = ["date", "stairs", "button_count", "hypotheses_count", "view_count", "handbook_count"]
 _FAILURE_HEADERS = [
     "created", "provider", "model", "paper_count", "stage",
@@ -21,6 +28,7 @@ _FAILURE_HEADERS = [
 ]
 _TAB_HEADERS = {
     "Reviews": _REVIEW_HEADERS,
+    "Guestbook": _GUESTBOOK_HEADERS,
     "Stairs": _WIDGET_HEADERS,
     "Failures": _FAILURE_HEADERS,
 }
@@ -60,31 +68,111 @@ def review_tool(value: object) -> str:
     return "handbook" if value == "handbook" else "hypotheses"
 
 
-def append_review(review: dict):
-    ws = _sheet("Reviews")
+def _append_post(kind: str, entry: dict, columns: list[str]):
+    if "id" in columns and not _POST_ID.fullmatch(entry.get("id") or ""):
+        raise ValueError("invalid_post_id")
+    ws = _sheet(_BOARD_TABS[kind])
     headers = list(ws.row_values(1))
-    if "tool" not in headers:
-        headers.append("tool")
-        if len(headers) > ws.col_count:
-            ws.add_cols(len(headers) - ws.col_count)
-        ws.update_cell(1, len(headers), "tool")
+    if len(set(headers)) != len(headers):
+        raise ValueError("duplicate_post_column")
+    missing = [key for key in columns if key not in headers]
+    if missing and len(headers) + len(missing) > ws.col_count:
+        ws.add_cols(len(headers) + len(missing) - ws.col_count)
+    for key in missing:
+        headers.append(key)
+        ws.update_cell(1, len(headers), key)
+    row = [entry.get(key, "") if key in columns else "" for key in headers]
+    if "id" in columns:
+        ws.append_row(row, value_input_option="RAW")
+    else:
+        ws.append_row(row)
+
+
+def append_review(review: dict):
     values = {**review, "tool": review_tool(review.get("tool"))}
-    ws.append_row([values.get(key, "") for key in headers])
+    _append_post("reviews", values, _POST_HEADERS if "id" in review else _REVIEW_HEADERS)
+
+
+def append_guestbook(entry: dict):
+    _append_post("guestbook", entry, _GUESTBOOK_HEADERS)
+
+
+def _post_metadata(row: dict) -> dict:
+    post_id = row.get("id")
+    if not isinstance(post_id, str) or not _POST_ID.fullmatch(post_id):
+        return {}
+    return {"id": post_id, "updated": row.get("updated") or 0, "editable": bool(row.get("edit_hash"))}
 
 
 def get_reviews() -> list[dict]:
     ws = _sheet("Reviews")
-    text_columns = [i for i, key in enumerate(_REVIEW_HEADERS, 1) if key not in ("stars", "created")]
     reviews = []
-    for row in ws.get_all_records(numericise_ignore=text_columns):
+    for row in ws.get_all_records(numericise_ignore=["all"], value_render_option="UNFORMATTED_VALUE"):
         review = {key: row.get(key, "") for key in _REVIEW_FIELDS}
         if not any(review.values()):
             continue
-        if review["stars"] not in range(6):
-            review["stars"] = 0
+        stars = review["stars"]
+        review["stars"] = int(stars) if stars in range(6) or stars in ("0", "1", "2", "3", "4", "5") else 0
         review["tool"] = review_tool(row.get("tool"))
+        review.update(_post_metadata(row))
         reviews.append(review)
     return reviews
+
+
+def get_guestbook() -> list[dict]:
+    ws = _sheet("Guestbook")
+    result = []
+    for row in ws.get_all_records(numericise_ignore=["all"], value_render_option="UNFORMATTED_VALUE"):
+        metadata = _post_metadata(row)
+        if metadata and row.get("comment"):
+            result.append({**metadata, "name": row.get("name", ""), "comment": row["comment"],
+                           "created": row.get("created", "")})
+    return result
+
+
+def _find_post(kind: str, post_id: str):
+    if not _POST_ID.fullmatch(post_id):
+        return None
+    ws = _sheet(_BOARD_TABS[kind])
+    rows = ws.get_all_values(value_render_option="UNFORMATTED_VALUE")
+    if not rows or "id" not in rows[0] or len(set(rows[0])) != len(rows[0]):
+        return None
+    headers = rows[0]
+    column = headers.index("id")
+    matches = [(index, row) for index, row in enumerate(rows[1:], 2)
+               if column < len(row) and row[column] == post_id]
+    if len(matches) != 1:
+        return None
+    index, row = matches[0]
+    return ws, index, headers, dict(zip(headers, row))
+
+
+def get_post(kind: str, post_id: str) -> dict | None:
+    match = _find_post(kind, post_id)
+    return match[3] if match else None
+
+
+def update_post(kind: str, post_id: str, changes: dict) -> bool:
+    if not changes or not changes.keys() <= _EDIT_FIELDS[kind]:
+        return False
+    match = _find_post(kind, post_id)
+    if not match:
+        return False
+    ws, index, headers, _ = match
+    if not changes.keys() <= set(headers):
+        return False
+    ws.batch_update([{"range": rowcol_to_a1(index, headers.index(key) + 1), "values": [[value]]}
+                     for key, value in changes.items()], raw=True)
+    return True
+
+
+def delete_post(kind: str, post_id: str) -> bool:
+    match = _find_post(kind, post_id)
+    if not match:
+        return False
+    ws, index, _, _ = match
+    ws.delete_rows(index)
+    return True
 
 
 def delete_review(row_index: int):

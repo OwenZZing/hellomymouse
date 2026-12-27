@@ -4,11 +4,39 @@ const { createElement } = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
 const compiled = "../.next/cache/handbook-tests";
 const { parseCommits, recentCommits } = require(compiled + "/RecentCommits.js");
+const { default: PostDialog, postError } = require(compiled + "/PostDialog.js");
 
 for (const locale of ["ko", "en"]) {
   const ko = locale === "ko";
   const prefix = ko ? "" : "/en";
   const root = compiled + (ko ? "/(ko)" : "/en");
+
+  test(locale + " guestbook requires an edit password, reviews allow a rating alone", () => {
+    const form = (tool, editor = { action: "create" }) =>
+      renderToStaticMarkup(createElement(PostDialog, { locale, tool, editor }));
+    const password = html => html.match(/<input\b[^>]*type="password"[^>]*>/)[0];
+    const guestbook = form();
+    assert.match(password(guestbook), /\brequired\b/);
+    assert.match(guestbook, /<textarea\b[^>]*\brequired\b/);
+    assert.doesNotMatch(guestbook, /review-stars/);
+    for (const tool of ["handbook", "hypotheses"]) {
+      const review = form(tool);
+      assert.match(review, /review-stars/);
+      assert.doesNotMatch(password(review), /\brequired\b/);
+      assert.doesNotMatch(review, /<textarea\b[^>]*\brequired\b/);
+      assert.ok(review.includes(tool === "handbook" ? "Research Starter Kit" : "Hypothesis Maker"));
+    }
+    for (const action of ["edit", "delete"]) {
+      for (const tool of [undefined, "handbook", "hypotheses"]) {
+        const html = form(tool, { action, post: { comment: "<b>Plain text</b>", name: "Reader" } });
+        assert.match(password(html), /\brequired\b/);
+        assert.doesNotMatch(password(html), /\bvalue=/);
+        assert.ok(html.includes("&lt;b&gt;Plain text&lt;/b&gt;"));
+      }
+    }
+    assert.ok(postError(403, ko).includes(ko ? "비밀번호" : "password"));
+    assert.notEqual(postError(403, ko), postError(503, ko));
+  });
 
   test(locale + " tools come first and both Word samples are separate downloads", () => {
     const html = renderToStaticMarkup(createElement(require(root + "/page.js").default));
@@ -24,13 +52,19 @@ for (const locale of ["ko", "en"]) {
       assert.ok(article.includes(ko ? "개인 API 키 필요" : "Your own API key is required"));
       assert.ok(article.includes(ko ? "무료 모델 선택 가능" : "Free models available"));
       const anchors = [...article.matchAll(/<a\b([^>]*)>(.*?)<\/a>/gs)];
-      assert.equal(anchors.length, 2);
+      assert.equal(anchors.length, 3);
       assert.ok(anchors[0][1].includes(`href="${prefix}/tools/${slug}"`));
       assert.ok(anchors[1][1].includes(`href="/samples/${sample}-${locale}.docx"`));
       assert.match(anchors[1][1], /\bdownload\b/);
       assert.ok(anchors[1][2].includes(ko ? "무료 예시" : "Free sample"));
+      assert.ok(anchors[2][1].includes(`href="#reviews-${sample}"`));
+      assert.ok(html.includes(`id="reviews-${sample}"`));
       assert.doesNotMatch(anchors[0][2], /<a\b/);
     }
+    assert.ok(html.includes('href="#guestbook"'));
+    assert.ok(html.includes('id="guestbook"'));
+    assert.ok(html.includes(ko ? "후기 남기기" : "Write a review"));
+    assert.ok(html.includes(ko ? "글 남기기" : "Sign guestbook"));
   });
 
   test(locale + " canonical, language alternates, preview and simulator locale match the URL", () => {

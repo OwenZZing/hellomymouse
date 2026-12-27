@@ -5,6 +5,7 @@ const { renderToStaticMarkup } = require("react-dom/server");
 const shared = "../.next/cache/handbook-tests/tools/hypothesis-maker";
 const { default: Kit, TOOL_CONFIG, navigationGuard, submitIssue } = require(shared + "/_HypothesisMaker.js");
 const { UploadPrivacy, ReviewRating } = require(shared + "/ToolGuide.js");
+const Privacy = require("../.next/cache/handbook-tests/Privacy.js").default;
 const { saveRecovery, readRecovery, removeRecovery, deleteSession, recoveryEnabled, setRecoveryEnabled } =
   require(shared + "/toolSession.js");
 
@@ -31,6 +32,15 @@ for (const locale of ["ko", "en"]) {
     for (const term of ko ? ["6시간", "24시간", "자동 기록", "AI 제공사", "공개"] :
         ["6 hours", "24 hours", "automatically record", "AI provider", "public"]) {
       assert.ok(upload.includes(term));
+    }
+  });
+
+  test(locale + " privacy notice covers public posts and the edit password policy", () => {
+    const notice = render(Privacy, { locale });
+    for (const phrase of ko
+      ? ["사용 후기와 방명록", "전체 공개", "API 키나 보고서 없이", "후기에서는 선택 사항", "방명록에서는 필수", "해시값", "복구할 수 없습니다", "삭제를 요청"]
+      : ["Reviews and guestbook", "All posts are public", "without an API key or a report", "optional for reviews", "required for the guestbook", "only a hash", "can’t recover", "request removal"]) {
+      assert.ok(notice.includes(phrase), phrase);
     }
   });
 

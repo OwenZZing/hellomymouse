@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useState } from "react";
 import BrainInSquares from "./BrainInSquares";
+import Community from "./Community";
 import RecentCommits from "./RecentCommits";
-import { AverageRating, useReviews } from "./tools/hypothesis-maker/Reviews";
+import { AverageRating, useReviews, type Review } from "./tools/hypothesis-maker/Reviews";
 import { starterKitIntro } from "./tools/hypothesis-maker/starterKitIntro";
 import { ReportCount, useWidget, type WidgetData } from "./Widget";
 
@@ -49,9 +50,8 @@ function researchTools(ko: boolean) {
   ];
 }
 
-function ResearchTools({ locale, widget }: { locale: Locale; widget: WidgetData | null }) {
+function ResearchTools({ locale, widget, reviews }: { locale: Locale; widget: WidgetData | null; reviews: Review[] }) {
   const ko = locale === "ko";
-  const { reviews } = useReviews(true);
   return (
     <section aria-labelledby="research-tools">
       <h2 id="research-tools" className="mb-3 text-lg font-semibold text-zinc-100">{ko ? "연구 도구" : "Research tools"}</h2>
@@ -97,8 +97,8 @@ function ResearchTools({ locale, widget }: { locale: Locale; widget: WidgetData 
                 )}
               </a>
               {sample && (
-                <div className="mx-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-violet-300/20 py-3 sm:mx-6">
-                  <p className="break-keep text-sm leading-relaxed text-zinc-300">
+                <div className="mx-4 flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-violet-300/20 py-3 sm:mx-6">
+                  <p className="mr-auto break-keep text-sm leading-relaxed text-zinc-300">
                     {ko ? "개인 API 키 필요 · 무료 모델 선택 가능" : "Your own API key is required · Free models available"}
                   </p>
                   <a
@@ -111,6 +111,9 @@ function ResearchTools({ locale, widget }: { locale: Locale; widget: WidgetData 
                     </svg>
                     {ko ? "무료 예시" : "Free sample"}
                     <span className="sr-only"> ({name})</span>
+                  </a>
+                  <a href={`#reviews-${sample}`} className="inline-flex min-h-11 items-center rounded-lg text-sm font-medium text-violet-200 underline decoration-violet-300/50 underline-offset-4 hover:text-white">
+                    {ko ? "후기 보기" : "Reviews"}<span className="sr-only"> ({name})</span>
                   </a>
                 </div>
               )}
@@ -173,15 +176,20 @@ function StairWidget({ widget, locale }: { widget: WidgetData | null; locale: Lo
 export default function Home({ locale }: { locale: Locale }) {
   const ko = locale === "ko";
   const widget = useWidget();
+  const reviews = useReviews();
   return (
     <main className="mx-auto max-w-4xl px-4 py-5 sm:px-6 sm:py-8">
       <header className="mb-5 border-b border-zinc-800 pb-5">
-        <div className="flex items-center justify-between">
-          <p className="font-mono text-sm uppercase tracking-widest text-violet-300">hellomymouse.com</p>
-          <Link href={ko ? "/en" : "/"} hrefLang={ko ? "en" : "ko"} lang={ko ? "en" : "ko"}
-            className="rounded-lg border border-zinc-600 px-3 py-2 text-sm font-medium text-zinc-200 hover:border-violet-400 hover:text-violet-300">
-            {ko ? "English" : "한국어"}
-          </Link>
+        <div className="flex flex-wrap items-center justify-between gap-x-3">
+          <p className="hidden font-mono text-xs uppercase tracking-wide text-violet-300 min-[380px]:block sm:text-sm sm:tracking-widest">hellomymouse.com</p>
+          <nav aria-label={ko ? "바로가기" : "Quick links"} className="ml-auto flex items-center gap-3 text-sm text-zinc-300 max-[379px]:w-full sm:gap-4">
+            <a href="#reviews" className="py-3 hover:text-violet-200">{ko ? "도구 후기" : "Reviews"}</a>
+            <a href="#guestbook" className="py-3 hover:text-violet-200">{ko ? "방명록" : "Guestbook"}</a>
+            <Link href={ko ? "/en" : "/"} hrefLang={ko ? "en" : "ko"} lang={ko ? "en" : "ko"}
+              className="ml-auto rounded-lg border border-zinc-600 px-2 py-2 font-medium text-zinc-200 hover:border-violet-400 hover:text-violet-300 sm:px-3">
+              {ko ? "English" : "한국어"}
+            </Link>
+          </nav>
         </div>
         <h1 className="mt-1 text-[min(11vw,3rem)] font-bold leading-tight tracking-tight text-zinc-100">Hellomymouse</h1>
         <p className="mt-1 text-base text-zinc-300 sm:text-lg" lang="en">Kyungri Kim · Ph.D. in Neuroscience</p>
@@ -194,8 +202,9 @@ export default function Home({ locale }: { locale: Locale }) {
           <span className="break-keep">{ko ? "장벽을 허물고, 지식을 모두에게" : "Breaking down barriers. Knowledge for all."}</span>
         </p>
       </header>
-      <ResearchTools locale={locale} widget={widget} />
+      <ResearchTools locale={locale} widget={widget} reviews={reviews.posts} />
       <BrainInSquares locale={locale} />
+      <Community locale={locale} reviews={reviews} />
       <StairWidget widget={widget} locale={locale} />
       <RecentCommits locale={locale} />
       <footer className="flex flex-wrap items-center justify-between gap-x-6 border-t border-zinc-800 py-4 text-sm text-zinc-400">

@@ -5,13 +5,20 @@ import { useCallback, useEffect, useRef, useState } from "react";
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
 export type ReviewTool = "handbook" | "hypotheses";
 
-type Review = {
-  tool?: string | null;
+export type PublicPost = {
+  id?: string;
   name: string;
+  comment: string;
+  editable?: boolean;
+  created?: number;
+  updated?: number;
+};
+
+export type Review = PublicPost & {
+  tool?: string | null;
   field: string;
   position: string;
   stars: number;
-  comment: string;
   provider: string;
   model: string;
 };
@@ -22,20 +29,25 @@ export function reviewsForTool<T extends Rating>(reviews: T[], tool: ReviewTool)
   return reviews.filter(review => (review.tool || "hypotheses") === tool);
 }
 
-export function useReviews(summary: true): { reviews: Rating[] };
-export function useReviews(): { reviews: Review[]; addReview: (review?: Review) => void };
-export function useReviews(summary = false) {
-  const [reviews, setReviews] = useState<Review[]>([]);
+export function usePublicPosts<T extends PublicPost>(board: "guestbook" | "reviews") {
+  const [posts, setPosts] = useState<T[]>([]);
+  const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
   const request = useRef(0);
   const refresh = useCallback(async () => {
     const seq = ++request.current;
     try {
-      const res = await fetch(`${API_URL}/api/reviews${summary ? "?summary=true" : ""}`, { cache: "no-store" });
-      if (!res.ok) return;
+      const res = await fetch(`${API_URL}/api/${board}`, { cache: "no-store" });
+      if (!res.ok) throw new Error();
       const data = await res.json();
-      if (seq === request.current && Array.isArray(data.reviews)) setReviews(data.reviews);
-    } catch {}
-  }, [summary]);
+      const rows = board === "reviews" ? data.reviews : data.entries;
+      if (!Array.isArray(rows)) throw new Error();
+      if (seq !== request.current) return;
+      setPosts(rows);
+      setStatus("ready");
+    } catch {
+      if (seq === request.current) setStatus("failed");
+    }
+  }, [board]);
 
   useEffect(() => {
     void refresh();
@@ -46,12 +58,21 @@ export function useReviews(summary = false) {
     };
   }, [refresh]);
 
-  const addReview = (review?: Review) => {
-    if (!review) return refresh();
+  const apply = (id: string, saved?: T) => {
     request.current++;
-    setReviews(current => [...current, review]);
+    setPosts(current => {
+      if (!saved) return current.filter(row => row.id !== id);
+      if (!current.some(row => row.id === id)) return [...current, saved];
+      return current.map(row => row.id === id ? saved : row);
+    });
+    if (status !== "ready") void refresh();
   };
-  return { reviews, addReview };
+  return { posts, status, refresh, apply };
+}
+
+export function useReviews() {
+  const list = usePublicPosts<Review>("reviews");
+  return { ...list, reviews: list.posts };
 }
 
 export function AverageRating({ reviews, slug, locale }: {

@@ -10,7 +10,7 @@ import HandbookFiles, { downloadParams, hasLegacyIntro, hasMissingPapers, retryP
 import { readProjectScan, uniquePdfs, type Project } from "./paperSelection";
 import PriceGuide from "./PriceGuide";
 import { starterKitIntro } from "./starterKitIntro";
-import { ChoiceGroup, GettingStarted, PrivacyLink, ReviewRating, UploadPrivacy } from "./ToolGuide";
+import { ChoiceGroup, GettingStarted, PrivacyLink, ReviewLink, UploadPrivacy } from "./ToolGuide";
 import { deleteSession, readRecovery, recoveryEnabled, removeRecovery, saveRecovery, setRecoveryEnabled } from "./toolSession";
 
 // ── Types ─────────────────────────────────────────────────────
@@ -236,21 +236,7 @@ const COPY = {
     disclaimer: "업로드한 논문을 이해하기 위한 AI 참고 자료입니다. 중요한 내용은 원문에서 확인하세요.",
     langSwitch: "English",
     langSwitchHref: "/en/tools/hypothesis-maker",
-    reviewLabel: "리뷰 남기기 (선택)",
-    reviewDesc: "남긴 내용과 평점, 사용한 AI 제공사와 모델은 공개됩니다. 이름을 적으면 이 페이지 배경에도 표시돼요. 익명으로 남기려면 이름을 비우고 본인을 알아볼 수 있는 정보는 적지 마세요.",
-    reviewNameLabel: "공개 이름 또는 별명 (선택)",
-    reviewNamePlaceholder: "예: 김철수",
-    reviewFieldLabel: "연구 분야",
-    reviewFieldPlaceholder: "예: 신경과학, 로봇공학",
-    reviewPositionLabel: "학업 단계",
-    reviewPositionOptions: ["학부생", "석사과정", "박사과정", "박사"],
-    reviewStarsLabel: "별점",
-    reviewCommentLabel: "한 줄 평",
-    reviewCommentPlaceholder: "연구실에 처음 배정됐을 때 막막했는데 큰 도움이 됐어요!",
-    reviewSubmitBtn: "리뷰 남기기",
-    reviewSubmitted: "리뷰가 등록되었습니다!",
-    reviewsTitle: "사용자 리뷰",
-    reviewNoReviews: "아직 리뷰가 없습니다.",
+    reviewsTitle: "사용 후기",
     reviewModelLabel: "분석 모델",
     failureTitle: "문제 보고하기",
     failureDesc: "API 키와 논문 내용은 적지 마세요. 선택 입력한 답변용 연락처는 30일 후 삭제합니다.",
@@ -315,21 +301,7 @@ const COPY = {
     disclaimer: "This AI-generated reading aid is based on the uploaded papers. Check important points against the source.",
     langSwitch: "한국어",
     langSwitchHref: "/tools/hypothesis-maker",
-    reviewLabel: "Leave a review — optional",
-    reviewDesc: "Your review, rating, provider and model will be public. Names also appear in this page’s background. For anonymity, leave the name blank and omit identifying details.",
-    reviewNameLabel: "Public name or nickname (optional)",
-    reviewNamePlaceholder: "e.g. Jane Smith",
-    reviewFieldLabel: "Research field",
-    reviewFieldPlaceholder: "e.g. Neuroscience, Robotics",
-    reviewPositionLabel: "Academic stage",
-    reviewPositionOptions: ["Undergrad", "Master's", "Ph.D. student", "Ph.D."],
-    reviewStarsLabel: "Rating",
-    reviewCommentLabel: "One-line review",
-    reviewCommentPlaceholder: "e.g. Saved me so much time getting oriented in the lab!",
-    reviewSubmitBtn: "Submit review",
-    reviewSubmitted: "Review submitted!",
     reviewsTitle: "User reviews",
-    reviewNoReviews: "No reviews yet.",
     reviewModelLabel: "Model used",
     failureTitle: "Report a problem",
     failureDesc: "Omit API keys and paper content. Optional contact details for a reply are deleted after 30 days.",
@@ -365,7 +337,6 @@ const HYPOTHESIS_COPY = {
     analyzeWait: "가설별 근거와 임팩트 등급은 완성된 Word 보고서에서 확인할 수 있어요.",
     downloadBtn: "가설 보고서 받기",
     disclaimer: "AI가 제안한 가설과 임팩트 등급은 토론을 위한 초안입니다. 근거와 한계는 논문 원문에서 확인하세요.",
-    reviewCommentPlaceholder: "논문 간 차이를 살펴보며 랩미팅에서 논의할 주제를 고르는 데 도움이 됐어요.",
   },
   en: {
     subtitle: "Compare seven research hypotheses grounded in your papers",
@@ -386,7 +357,6 @@ const HYPOTHESIS_COPY = {
     analyzeWait: "The completed Word report includes the evidence and impact rating for each hypothesis.",
     downloadBtn: "Download hypothesis report",
     disclaimer: "These AI-generated hypotheses and impact ratings are discussion starters. Check the evidence and limitations in the original papers.",
-    reviewCommentPlaceholder: "Comparing findings helped me pick a topic for our lab meeting.",
   },
 };
 
@@ -520,16 +490,8 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
   const [error, setError] = useState("");
   const [failureStage, setFailureStage] = useState("analyze");
   const [loading, setLoading] = useState(false);
-  const [reviewName, setReviewName] = useState("");
-  const [reviewField, setReviewField] = useState("");
-  const [reviewStars, setReviewStars] = useState(0);
-  const [reviewPosition, setReviewPosition] = useState("");
-  const [reviewComment, setReviewComment] = useState("");
-  const { reviews, addReview } = useReviews();
+  const { reviews } = useReviews();
   const existingReviews = reviewsForTool(reviews, tool);
-  const [reviewSubmitted, setReviewSubmitted] = useState(false);
-  const [reviewSaving, setReviewSaving] = useState(false);
-  const [reviewError, setReviewError] = useState(false);
   const [warnings, setWarnings] = useState<AnalysisWarning[]>([]);
   const [scanWarnings, setScanWarnings] = useState<AnalysisWarning[]>([]);
   const [returnStep, setReturnStep] = useState<"scan" | "configure" | null>(null);
@@ -1034,29 +996,6 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
     }
   };
 
-  const handleSubmitReview = async () => {
-    if (!jobId || reviewSaving || reviewSubmitted) return;
-    setReviewSaving(true);
-    setReviewError(false);
-    try {
-      const qs = sessionId ? `?session=${encodeURIComponent(sessionId)}` : "";
-      const data = await post(`/api/review/${jobId}${qs}`, {
-        review_name: reviewName.trim(),
-        review_field: reviewField.trim(),
-        review_position: reviewPosition,
-        review_stars: reviewStars,
-        review_comment: reviewComment.trim(),
-      });
-      if (!data.ok) throw new Error();
-      await addReview(data.review);
-      setReviewSubmitted(true);
-    } catch {
-      setReviewError(true);
-    } finally {
-      setReviewSaving(false);
-    }
-  };
-
   const retry = async (useLite = false) => {
     if (!canRetry || (needsKey && !apiKey.trim())) return;
     if (useLite && !canSwitchToLite(provider, model, result)) return;
@@ -1125,7 +1064,6 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
     setWarnings([]);
     setScanWarnings([]);
     setReturnStep(null);
-    setReviewError(false);
     setLoading(false);
     setStep("setup");
     setLabFiles([]); setRefFiles([]); setFileNotice(""); setSessionId(""); setProjects([]);
@@ -1134,7 +1072,6 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
     setProfile(emptyProfile); setLanguage(locale);
     setResult({}); setDownloadError(""); setProgressMsg(""); setError("");
     setFailureStage("analyze");
-    setReviewName(""); setReviewField(""); setReviewPosition(""); setReviewStars(0); setReviewComment(""); setReviewSubmitted(false);
     setFailureComment(""); setFailureContact(""); setFeedback("idle");
   };
 
@@ -1142,7 +1079,7 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
   const restart = (
     <div className="space-y-2">
       {sessionId && <p id="restart-note" className="text-xs leading-relaxed text-zinc-400">{c.restartNote}</p>}
-      <button onClick={handleReset} disabled={loading || reviewSaving || sendingFeedback}
+      <button onClick={handleReset} disabled={loading || sendingFeedback}
         aria-describedby={sessionId ? "restart-note" : undefined}
         className="w-full rounded-xl border border-zinc-700 py-3 text-sm text-zinc-300 hover:border-zinc-400">
         {c.restartBtn}
@@ -1154,8 +1091,8 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
     const prompt = localOnly
       ? (ko ? "서버 자료는 남고 이 기기에서 작업을 복구할 수 없게 됩니다. 기기에서만 지울까요?"
         : "The server copy will remain, and you won’t be able to resume this work. Clear this device only?")
-      : (ko ? `${config.title}의 현재 작업을 지울까요? 서버의 PDF·분석 결과, 이 기기의 복구 기록과 현재 탭의 API 키를 지웁니다. 다운로드한 파일, 제출한 리뷰·신고, 제공사에서 발급한 키는 그대로 남습니다.`
-        : `Delete this ${config.title} session? This removes PDFs and results from our server, recovery data on this device and the API key from this tab. Downloads, submitted reviews and issue reports remain. Your provider key won’t be revoked.`);
+      : (ko ? `${config.title}의 현재 작업을 지울까요? 서버의 PDF·분석 결과, 이 기기의 복구 기록과 현재 탭의 API 키를 지웁니다. 다운로드한 파일, 게시한 후기와 방명록 글, 오류 신고, 제공사에서 발급한 키는 그대로 남습니다.`
+        : `Delete this ${config.title} session? This removes PDFs and results from our server, recovery data on this device and the API key from this tab. Downloads, reviews, guestbook posts and issue reports remain. Your provider key won’t be revoked.`);
     if (!window.confirm(prompt)) return;
     setDeleting(true);
     const outcome = localOnly ? "local" : await deleteSession(API_URL, sessionId);
@@ -1382,10 +1319,16 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
             {/* ── User reviews ── */}
             {existingReviews.length > 0 && (
               <div className="space-y-3 pt-4 border-t border-zinc-800">
-                <h3 className="text-sm font-medium text-zinc-400">{c.reviewsTitle}</h3>
-                {existingReviews.slice().reverse().map((r, i) => (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-medium text-zinc-400">{c.reviewsTitle}</h3>
+                  <a href={`${locale === "ko" ? "/" : "/en"}#reviews-${tool}`} target="_blank" rel="noopener noreferrer"
+                    className="py-2 text-sm text-violet-300 underline-offset-4 hover:underline">
+                    {locale === "ko" ? "후기 전체 보기" : "See all reviews"}
+                  </a>
+                </div>
+                {existingReviews.slice(-3).reverse().map((r, i) => (
                   <div key={i} className="p-3 rounded-lg border border-zinc-800 bg-zinc-900/50">
-                    <div className="flex items-center gap-2 mb-1">
+                    <div className="flex flex-wrap items-center gap-2 mb-1">
                       {r.stars > 0 && (
                         <span role="img" aria-label={locale === "ko" ? `5점 만점에 ${r.stars}점` : `${r.stars} out of 5 stars`}
                           className={`text-sm ${r.stars >= 4 ? "text-amber-400" : "text-zinc-400"}`}>
@@ -1403,12 +1346,12 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
                         </span>
                       )}
                       {(r.position || r.field) && (
-                        <span className="text-xs text-zinc-400">
+                        <span className="break-words text-xs text-zinc-400">
                           {[r.position, r.field].filter(Boolean).join("  ·  ")}
                         </span>
                       )}
                     </div>
-                    {r.comment && <p className="text-sm text-zinc-300 break-words">{r.comment}</p>}
+                    {r.comment && <p className="whitespace-pre-wrap text-sm text-zinc-300 break-words">{r.comment}</p>}
                     {(r.provider || r.model) && (
                       <p className="text-xs text-zinc-400 mt-1">
                         {c.reviewModelLabel}: {[r.provider, r.model].filter(Boolean).join(" · ")}
@@ -1665,86 +1608,7 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
         {/* ── Step: done ── */}
         {step === "done" && (
           <div className="space-y-6">
-            {/* ── Review ── */}
-            <div className="p-4 rounded-xl border border-zinc-800 bg-zinc-900/50 space-y-4">
-              <div>
-                <p className="text-sm text-zinc-300 font-medium mb-1">{c.reviewLabel}</p>
-                <p className="text-xs leading-relaxed text-zinc-400">{c.reviewDesc}</p>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="review-name" className="block text-xs text-zinc-400 mb-1">{c.reviewNameLabel}</label>
-                  <input
-                    id="review-name"
-                    type="text"
-                    maxLength={60}
-                    value={reviewName}
-                    onChange={(e) => setReviewName(e.target.value)}
-                    placeholder={c.reviewNamePlaceholder}
-                    className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-400 focus:outline-none focus:border-violet-500 transition-colors"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="review-field" className="block text-xs text-zinc-400 mb-1">{c.reviewFieldLabel}</label>
-                  <input
-                    id="review-field" maxLength={200}
-                    type="text"
-                    value={reviewField}
-                    onChange={(e) => setReviewField(e.target.value)}
-                    placeholder={c.reviewFieldPlaceholder}
-                    className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-400 focus:outline-none focus:border-violet-500 transition-colors"
-                  />
-                </div>
-              </div>
-              <fieldset>
-                <legend className="block text-xs text-zinc-300 mb-2">{c.reviewPositionLabel}</legend>
-                <div className="flex flex-wrap gap-2">
-                  {c.reviewPositionOptions.map((opt) => (
-                    <button
-                      key={opt}
-                      aria-pressed={reviewPosition === opt}
-                      onClick={() => setReviewPosition(reviewPosition === opt ? "" : opt)}
-                      className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-all ${
-                        reviewPosition === opt
-                          ? "border-violet-400 bg-violet-500/10 text-violet-200"
-                          : "border-zinc-600 text-zinc-300 hover:border-zinc-400"
-                      }`}
-                    >
-                      {opt}
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-              <ReviewRating locale={locale} title={c.reviewStarsLabel} value={reviewStars} onChange={setReviewStars} />
-              <div>
-                <label htmlFor="review-comment" className="block text-xs text-zinc-400 mb-1">{c.reviewCommentLabel}</label>
-                <textarea
-                  id="review-comment" maxLength={2000}
-                  value={reviewComment}
-                  onChange={(e) => setReviewComment(e.target.value)}
-                  placeholder={c.reviewCommentPlaceholder}
-                  rows={2}
-                  className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100 placeholder-zinc-400 focus:outline-none focus:border-violet-500 transition-colors resize-none"
-                />
-              </div>
-              {reviewError && (
-                <p role="alert" className="text-sm text-rose-300">
-                  {locale === "ko" ? "리뷰 등록을 확인하지 못했습니다. 입력한 내용을 확인하고 다시 시도하세요." : "The review could not be confirmed. Check your entry and try again."}
-                </p>
-              )}
-              {reviewSubmitted ? (
-                <p role="status" className="text-sm text-emerald-400 text-center">{c.reviewSubmitted}</p>
-              ) : (
-                <button
-                  onClick={handleSubmitReview}
-                  disabled={reviewSaving || (!reviewName.trim() && !reviewField.trim() && !reviewStars && !reviewComment.trim())}
-                  className="w-full py-2 rounded-lg bg-zinc-700 hover:bg-zinc-600 disabled:opacity-30 disabled:cursor-not-allowed text-zinc-200 text-sm transition-colors"
-                >
-                  {reviewSaving ? (locale === "ko" ? "등록 중…" : "Saving…") : c.reviewSubmitBtn}
-                </button>
-              )}
-            </div>
-
+            <div className="text-center"><ReviewLink locale={locale} tool={tool} /></div>
             {restart}
             <p className="text-xs text-zinc-400 text-center">{c.disclaimer}</p>
           </div>
@@ -1753,7 +1617,7 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <PrivacyLink locale={locale} />
             {hasData && (
-              <button type="button" disabled={loading || checkingFiles || reviewSaving || sendingFeedback || deleting}
+              <button type="button" disabled={loading || checkingFiles || sendingFeedback || deleting}
                 onClick={() => erase()} className="min-h-9 rounded px-1 text-zinc-300 underline underline-offset-4 hover:text-rose-300 disabled:text-zinc-400">
                 {deleting
                   ? (locale === "ko" ? "지우는 중…" : "Deleting…")

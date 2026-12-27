@@ -7,13 +7,16 @@ export function GettingStarted({ locale, tool }: { locale: Locale; tool: "handbo
     : ["Get an API key", "Pick papers and check costs", "Download Word file"];
   return (
     <div className="mt-4">
-      <a href={`/samples/${tool}-${locale}.docx`} download
-        className="inline-flex min-h-10 items-center text-balance gap-2 rounded-lg border border-violet-400/50 bg-violet-500/10 px-3 py-2 text-sm font-medium text-violet-200 hover:bg-violet-500/20">
-        <svg aria-hidden="true" className="size-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7">
-          <path d="M10 2v10m-4-4 4 4 4-4M3 12v5h14v-5" />
-        </svg>
-        {ko ? "무료 예시" : "Free sample"}
-      </a>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <a href={`/samples/${tool}-${locale}.docx`} download
+          className="inline-flex min-h-10 items-center text-balance gap-2 rounded-lg border border-violet-400/50 bg-violet-500/10 px-3 py-2 text-sm font-medium text-violet-200 hover:bg-violet-500/20">
+          <svg aria-hidden="true" className="size-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7">
+            <path d="M10 2v10m-4-4 4 4 4-4M3 12v5h14v-5" />
+          </svg>
+          {ko ? "무료 예시" : "Free sample"}
+        </a>
+        <ReviewLink locale={locale} tool={tool} />
+      </div>
       <ol aria-label={ko ? "시작 가이드" : "Getting started"}
         className="mt-4 grid grid-cols-3 gap-3 text-xs leading-relaxed text-zinc-300">
         {steps.map((step, i) => (
@@ -24,6 +27,18 @@ export function GettingStarted({ locale, tool }: { locale: Locale; tool: "handbo
         ))}
       </ol>
     </div>
+  );
+}
+
+export function ReviewLink({ locale, tool }: { locale: Locale; tool: "handbook" | "hypotheses" }) {
+  const ko = locale === "ko";
+  return (
+    <a href={`${ko ? "/" : "/en"}#reviews-${tool}-write`} target="_blank" rel="noopener noreferrer"
+      className="inline-flex min-h-10 items-center gap-1 rounded text-sm font-medium text-violet-300 hover:text-violet-200 hover:underline underline-offset-4">
+      {ko ? "후기 남기기" : "Leave a review"}
+      <span aria-hidden="true">↗</span>
+      <span className="sr-only">{ko ? " (새 탭)" : " (opens in a new tab)"}</span>
+    </a>
   );
 }
 
@@ -48,8 +63,8 @@ export function UploadPrivacy({ locale }: { locale: Locale }) {
         ? "마지막 사용 후 6시간이 지나면 서버에서 임시 자료를 정리합니다. 보고서 작업이 있으면 원본과 결과는 작업을 마지막으로 사용한 뒤 24시간이 지나면 정리합니다."
         : "The server clears inactive uploads after 6 hours. If you start a report, it keeps the papers and results for 24 hours after your last activity on that report."}</p>
       <p>{ko
-        ? "오류 발생 시각, 제공사·모델, 논문 수, 실패 단계와 오류 유형은 Google Sheets에 자동 기록됩니다. 직접 남긴 리뷰는 공개됩니다."
-        : "On failure, we automatically record the time, provider, model, paper count, stage and error type in Google Sheets. Reviews you submit are public."}{" "}
+        ? "오류 발생 시각, 제공사·모델, 논문 수, 실패 단계와 오류 유형은 Google Sheets에 자동 기록됩니다."
+        : "On failure, we automatically record the time, provider, model, paper count, stage and error type in Google Sheets."}{" "}
         <PrivacyLink locale={locale} />
       </p>
     </aside>
