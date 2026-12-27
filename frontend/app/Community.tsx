@@ -134,23 +134,17 @@ function Board({ locale, rows, status, refresh, apply, reviews }: BoardProps) {
             ))}
           </div>
         )}
-        <p className="break-keep py-4 text-sm leading-relaxed text-zinc-400">
-          {isReview ? (ko ? "보고서나 API 키 없이도 후기를 남길 수 있어요." : "You can leave a review without a report or an API key.")
-            : (ko ? "안부도, 다음에 만나고 싶은 도구 이야기도 좋아요. 글은 모두에게 공개돼요." : "Say hello or suggest a tool you’d like to see. All messages are public.")}
-        </p>
-        <p role="status" className="mb-3 text-sm text-emerald-300 empty:hidden">{notice}</p>
-        {status === "failed" && <div role="alert" className="mb-3 flex flex-wrap items-center gap-2 text-sm text-zinc-300">
+        <p role="status" className="pt-4 text-sm text-emerald-300 empty:hidden">{notice}</p>
+        {status === "failed" && <div role="alert" className="flex flex-wrap items-center gap-2 py-3 text-sm text-zinc-300">
           {ko ? "최신 글을 불러오지 못했어요." : "We couldn't load the latest posts."}
           <button type="button" className="min-h-10 text-violet-300 underline" onClick={refresh}>{ko ? "다시 시도" : "Retry"}</button>
         </div>}
-        {status === "loading" && <p className="pb-4 text-sm text-zinc-400">{ko ? "글을 불러오는 중…" : "Loading posts…"}</p>}
-        {!posts.length && status === "ready" && <p className="pb-5 text-sm text-zinc-300">
+        {status === "loading" && <p className="py-4 text-sm text-zinc-400">{ko ? "글을 불러오는 중…" : "Loading posts…"}</p>}
+        {!posts.length && status === "ready" && <p className="py-4 text-sm text-zinc-300">
           {isReview ? (ko ? "이 도구의 첫 후기를 남겨 주세요." : "Be the first to review this tool.")
             : (ko ? "아직 방명록에 글이 없어요. 첫 인사를 남겨 주세요." : "No messages yet. Be the first to say hello.")}
         </p>}
-        {!!posts.length && <div className="border-t border-zinc-800">
-          <PostList key={tool || id} posts={posts} locale={locale} open={open} />
-        </div>}
+        {!!posts.length && <PostList key={tool || id} posts={posts} locale={locale} open={open} />}
       </div>
       {editor && <PostDialog locale={locale} tool={tool} editor={editor} onClose={() => setEditor(undefined)} onSaved={saved} />}
     </section>
