@@ -44,8 +44,16 @@ for (const locale of ["ko", "en"]) {
     assert.ok(html.indexOf("Life in Squares") < html.indexOf("<details"));
     assert.doesNotMatch(html, /<details[^>]*\bopen\b/);
     assert.ok(html.includes(`href="${prefix}/privacy"`));
-    assert.ok(html.includes("https://www.amazon.com/dp/B0HVC47CG8"));
-    assert.ok(html.includes("Coming soon"));
+    const books = [...html.matchAll(/<a\b([^>]*href="https:\/\/www\.amazon\.com\/dp\/([^"]+)"[^>]*)>(.*?)<\/a>/gs)];
+    assert.deepEqual(books.map(match => match[2]), ["B0HVC47CG8", "B0HXYHTQ61"]);
+    for (const [i, [, attrs, , body]] of books.entries()) {
+      assert.match(attrs, /target="_blank"/);
+      assert.match(attrs, /rel="noopener noreferrer"/);
+      assert.ok(body.includes(i === 0 ? "Brain in Squares" : "Surgery in Squares"));
+      assert.ok(body.includes(ko ? "Amazon에서 보기" : "View on Amazon"));
+    }
+    assert.ok(books[1][3].includes(ko ? "수술 기구" : "surgical instrument"));
+    assert.doesNotMatch(html, /Coming soon/i);
     const articles = html.match(/<article\b.*?<\/article>/gs);
     for (const [i, slug, sample] of [[0, "hypothesis-maker", "handbook"], [1, "hypotheses", "hypotheses"]]) {
       const article = articles[i];

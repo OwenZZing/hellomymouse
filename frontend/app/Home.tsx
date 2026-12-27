@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import BrainInSquares from "./BrainInSquares";
+import LifeInSquares from "./LifeInSquares";
 import Community from "./Community";
 import RecentCommits from "./RecentCommits";
 import { AverageRating, useReviews, type Review } from "./tools/hypothesis-maker/Reviews";
@@ -203,7 +203,7 @@ export default function Home({ locale }: { locale: Locale }) {
         </p>
       </header>
       <ResearchTools locale={locale} widget={widget} reviews={reviews.posts} />
-      <BrainInSquares locale={locale} />
+      <LifeInSquares locale={locale} />
       <Community locale={locale} reviews={reviews} />
       <StairWidget widget={widget} locale={locale} />
       <RecentCommits locale={locale} />
