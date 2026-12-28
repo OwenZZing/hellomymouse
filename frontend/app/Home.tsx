@@ -31,14 +31,6 @@ function researchTools(ko: boolean) {
       sample: "hypotheses",
     },
     {
-      slug: "surgery-trainer",
-      name: "Mouse Stereotaxic Trainer",
-      description: ko
-        ? "실제 동물을 사용하지 않고 마우스 정위 수술 과정을 연습하는 교육용 시뮬레이터입니다. 좌표 확인, 무균 조작, 동물 상태 관찰, 회복 과정 기록을 평가합니다."
-        : "Practice mouse stereotaxic surgery in a simulator without using live animals. Get feedback on coordinate checks, aseptic technique, animal welfare monitoring, and recovery records.",
-      tags: ko ? ["모의 실습", "신경과학", "한국어 / 영어"] : ["Simulation", "Neuroscience", "Korean / English"],
-    },
-    {
       slug: "figurelab",
       name: "FigureLab",
       description: ko
@@ -54,12 +46,12 @@ function ResearchTools({ locale, widget, reviews }: { locale: Locale; widget: Wi
   return (
     <section aria-labelledby="research-tools">
       <h2 id="research-tools" className="mb-3 text-lg font-semibold text-zinc-100">{ko ? "연구 도구" : "Research tools"}</h2>
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4">
         {researchTools(ko).map(({ slug, name, description, tags, sample }) => {
           const external = slug === "figurelab";
           return (
             <article key={slug} className={`flex min-w-0 flex-col rounded-2xl border transition-colors ${sample
-              ? "border-violet-400/25 bg-violet-400/5 hover:border-violet-400/60 md:col-span-2"
+              ? "border-violet-400/25 bg-violet-400/5 hover:border-violet-400/60"
               : "border-zinc-700/80 bg-zinc-900/40 hover:border-amber-300/60"}`}>
               <a
                 href={external ? "/tools/figurelab/index.html" : `${ko ? "" : "/en"}/tools/${slug}`}
@@ -91,7 +83,7 @@ function ResearchTools({ locale, widget, reviews }: { locale: Locale; widget: Wi
                   </div>
                 ) : (
                   <span id={`${slug}-action`} className="mt-5 text-sm font-medium text-amber-200 group-hover:underline">
-                    {external ? (ko ? "새 탭에서 열기" : "Open in a new tab") : (ko ? "시뮬레이터 시작" : "Start simulator")} <span aria-hidden="true">{external ? "↗" : "→"}</span>
+                    {ko ? "새 탭에서 열기" : "Open in a new tab"} <span aria-hidden="true">↗</span>
                   </span>
                 )}
               </a>
@@ -174,6 +166,7 @@ function StairWidget({ widget, locale }: { widget: WidgetData | null; locale: Lo
 
 export default function Home({ locale }: { locale: Locale }) {
   const ko = locale === "ko";
+  const labHref = ko ? "/tools/surgery-trainer" : "/en/tools/surgery-trainer";
   const shopHref = ko ? "https://hellomymouse.rollingoctopus3.chatgpt.site/index-ko" : "https://hellomymouse.rollingoctopus3.chatgpt.site/";
   const widget = useWidget();
   const reviews = useReviews();
@@ -182,7 +175,8 @@ export default function Home({ locale }: { locale: Locale }) {
       <header className="mb-5 border-b border-zinc-800 pb-5">
         <div className="flex flex-wrap items-center justify-between gap-x-3">
           <p className="hidden font-mono text-xs uppercase tracking-wide text-violet-300 min-[380px]:block sm:text-sm sm:tracking-widest">hellomymouse.com</p>
-          <nav aria-label={ko ? "바로가기" : "Quick links"} className="ml-auto flex items-center gap-3 text-sm text-zinc-300 max-[379px]:w-full sm:gap-4">
+          <nav aria-label={ko ? "바로가기" : "Quick links"} className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-zinc-300 sm:ml-auto sm:w-auto sm:gap-x-4 sm:text-sm">
+            <a href={labHref} lang="en" className="py-3 font-medium text-teal-200 hover:text-teal-100">Lab Simulator</a>
             <a href="#reviews" className="py-3 hover:text-violet-200">{ko ? "도구 후기" : "Reviews"}</a>
             <a href="#guestbook" className="py-3 hover:text-violet-200">{ko ? "방명록" : "Guestbook"}</a>
             <a href={shopHref} className="py-3 hover:text-violet-200">{ko ? "굿즈" : "Shop"}</a>
@@ -204,7 +198,29 @@ export default function Home({ locale }: { locale: Locale }) {
         </p>
       </header>
       <ResearchTools locale={locale} widget={widget} reviews={reviews.posts} />
-      <div className="mt-9 flex justify-center">
+      <div className="mx-auto mt-8 grid max-w-xl gap-3 sm:grid-cols-2">
+        <a
+          href={labHref}
+          className="group flex items-center gap-3 rounded-2xl border border-teal-300/30 bg-teal-300/5 py-2 pl-3 pr-5 font-semibold text-teal-100 transition-colors hover:border-teal-200 hover:bg-teal-300/10 focus-visible:outline-teal-200"
+        >
+          <svg aria-hidden="true" width="64" height="64" viewBox="0 0 64 64" shapeRendering="crispEdges">
+            <path fill="#fcd34d" d="M8 14h2v4h4v2h-4v4H8v-4H4v-2h4zM50 4h2v4h4v2h-4v4h-2v-4h-4V8h4z"/>
+            <path fill="#78d9cb" d="M32 18h12v2h6v4h4v6h2v12h-2v6h-4v4h-8v4H28v-8h12v-2h4v-4h2V30h-2v-2h-4v-2h-8z"/>
+            <path fill="#338f95" d="M54 30h2v12h-2v6h-4v4h-8v4h-8v-4h6v-2h8v-4h4v-6h2z"/>
+            <path fill="#c4b5fd" d="M14 42h26v4H14zM18 54h32v2h4v4H14v-4h4z"/>
+            <path fill="#4b437c" d="M14 46h26v2H14zm0 14h40v2H14z"/>
+            <path fill="#effefa" d="M20 12h16v20H20zM18 10h20v4H18z"/>
+            <path fill="#b2e8e1" d="M30 14h6v18h-6zM22 32h12v4H22z"/>
+            <path fill="#87eed5" d="M24 6h8v4h-8zM22 4h12v4H22zM18 30h20v4H18z"/>
+            <path fill="#f9ce79" d="M26 36h4v4h-4zM40 20h8v2h2v8h-2v2h-8v-2h-2v-8h2z"/>
+            <path fill="#453862" d="M42 24h4v4h-4z"/>
+          </svg>
+          <span>
+            <span lang="en">Lab Simulator</span>
+            <span className="mt-0.5 block text-xs font-normal leading-5 text-zinc-300">{ko ? "동물 수술 장면 포함" : "Contains animal surgery"}</span>
+          </span>
+          <span aria-hidden="true" className="ml-auto text-teal-300 group-hover:text-white">→</span>
+        </a>
         <a
           href={shopHref}
           className="group inline-flex items-center gap-3 rounded-2xl border border-violet-400/30 bg-violet-400/5 py-2 pl-3 pr-5 font-semibold text-violet-100 transition-colors hover:border-violet-300 hover:bg-violet-400/10 focus-visible:outline-violet-300"
@@ -223,7 +239,7 @@ export default function Home({ locale }: { locale: Locale }) {
             <path fill="#6d28d9" d="M20 40h4v6h2v2h12v-2h2v-6h4v8h-2v2h-4v2H26v-2h-4v-2h-2z" />
           </svg>
           {ko ? "굿즈샵" : "Gift Shop"}
-          <span aria-hidden="true" className="text-violet-300 group-hover:text-white">↗</span>
+          <span aria-hidden="true" className="ml-auto text-violet-300 group-hover:text-white">↗</span>
         </a>
       </div>
       <Community locale={locale} reviews={reviews} />

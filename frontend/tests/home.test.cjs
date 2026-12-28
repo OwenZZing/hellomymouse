@@ -44,6 +44,14 @@ for (const locale of ["ko", "en"]) {
     const shopLinks = [...html.matchAll(/<a\b([^>]*)>(.*?)<\/a>/gs)]
       .filter(([, attrs]) => attrs.includes('href="' + shopUrl + '"'));
     assert.equal(shopLinks.length, 2);
+    const labLinks = [...html.matchAll(/<a\b([^>]*)>(.*?)<\/a>/gs)]
+      .filter(([, attrs]) => attrs.includes('href="' + prefix + '/tools/surgery-trainer"'));
+    assert.equal(labLinks.length, 2);
+    assert.equal(labLinks[0][2], "Lab Simulator");
+    assert.ok(labLinks[0].index < html.indexOf('id="research-tools"'));
+    assert.ok(labLinks[1].index > html.indexOf("FigureLab"));
+    assert.ok(labLinks[1][2].includes(ko ? "동물 수술 장면 포함" : "Contains animal surgery"));
+    assert.doesNotMatch(html, /Mouse Stereotaxic Trainer|<iframe|surgery-trainer\/assets/);
     const [menu, icon] = shopLinks;
     const tools = html.indexOf('id="research-tools"');
     assert.ok(menu.index < tools && tools < icon.index && icon.index < html.indexOf("<details"));
