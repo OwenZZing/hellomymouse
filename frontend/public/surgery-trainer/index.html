@@ -1,33 +1,97 @@
 <!doctype html>
 <html lang="ko">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta
-      name="description"
-      content="No-animal educational simulator for mouse stereotaxic surgery workflow training."
-    />
-    <title>Mouse Stereotaxic Trainer (Beta)</title>
-    <script type="module" crossorigin src="./assets/index-D7ivWePe.js"></script>
-    <script type="module" src="./language.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-Dkf--7DX.css">
-    <link rel="stylesheet" href="./responsive.css">
-    <style>
-      .top h1::after {
-        content: "Beta";
-        display: inline-block;
-        margin-left: 0.65em;
-        padding: 0.2em 0.5em;
-        border: 2px solid currentColor;
-        border-radius: 6px;
-        background: #ffd166;
-        font-size: 0.5em;
-        vertical-align: middle;
-        text-shadow: none;
-      }
-    </style>
-  </head>
-  <body>
-    <div id="root"></div>
-  </body>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#08191e">
+  <meta name="robots" content="noindex">
+  <title>Lab Simulator · Stereotaxic Lab | Hellomymouse</title>
+  <style>
+html,body{margin:0;background:#08191e;color:#ebf3ef}
+#notice,#notice *{box-sizing:border-box}
+#notice [hidden]{display:none}
+#notice{
+  min-height:100vh;min-height:100dvh;display:grid;place-items:center;
+  padding:clamp(16px,5vw,56px);font:16px/1.65 system-ui,"Malgun Gothic",sans-serif;
+  word-break:keep-all;overflow-wrap:break-word;
+  background:linear-gradient(90deg,#92f5c307 1px,transparent 1px) center/40px 40px,
+    linear-gradient(#92f5c307 1px,transparent 1px) center/40px 40px,
+    radial-gradient(ellipse at 55% 15%,#164346,transparent 70%),#07181e
+}
+#notice .panel{width:min(100%,610px);border:1px solid #386063;border-radius:22px;background:#0b2329;box-shadow:0 28px 70px #020e133d;overflow:hidden}
+#notice header,#notice .brand,#notice .choices,#notice .eyebrow{display:flex;align-items:center}
+#notice header{justify-content:space-between;gap:12px;padding:17px clamp(18px,5vw,36px);border-bottom:1px solid #305156;background:#102e32}
+#notice .brand{gap:12px;line-height:1.3}
+#notice .brand svg{width:52px;height:auto}
+#notice small{display:block;color:#a6ccc0;font:600 12px/1.5 ui-monospace,monospace;letter-spacing:.055em}
+#notice strong{font-weight:680;font-size:20px;letter-spacing:-.035em}
+#notice .content{padding:clamp(22px,5vw,36px)}
+#notice .eyebrow{gap:8px;font-weight:680;font-size:14px;color:#ffd095}
+#notice h1{color:#f9f7ee;margin:12px 0 16px;font-size:clamp(24px,4.6vw,31px);letter-spacing:-.04em;line-height:1.32;text-wrap:balance}
+#notice p{color:#dbe8e6;margin:0;line-height:1.75;text-wrap:pretty}
+#notice #education{font-size:14px;color:#a7c0c0;margin-top:15px}
+#notice a,#notice button{display:inline-flex;justify-content:center;align-items:center;gap:10px;cursor:pointer;font:inherit;font-weight:620;color:#dfefec;text-decoration:none;border:1px solid #527278;border-radius:10px;background:transparent;min-height:48px;padding:10px 15px}
+#notice #switch{font-size:13px;min-height:40px;padding:6px 11px}
+#notice .choices{margin-top:28px;gap:12px;flex-wrap:wrap}
+#notice .choices>*{flex:1 0 auto;font-size:15px}
+#notice #start{background:#86ebc4;color:#062b26;border-color:transparent}
+#notice #start:hover{background:#b3f6da}
+#notice #start span+span{font:22px/1 sans-serif}
+#notice a:hover,#notice #switch:hover{border-color:#9feacb;background:#1d4145}
+#notice :focus-visible{outline:3px solid #ffd095;outline-offset:4px}
+#notice #status:not(:empty),#notice noscript{margin-top:14px;color:#fcdbad;font-size:14px}
+#notice button:disabled{opacity:.65;cursor:wait}
+@media(max-width:500px){
+ #notice{font-size:15px}
+ #notice .brand svg{width:38px}
+ #notice .brand{gap:7px}
+ #notice strong{font-size:17px}
+ #notice .choices>*{width:100%}
+ #notice .choices{gap:9px;margin-top:22px}
+}
+@media(max-height:520px){#notice{padding:10px}#notice header{padding-block:8px}#notice .content{padding-block:16px}#notice .choices{margin-top:16px}}
+</style>
+  <script type="module" src="./notice-210.js"></script>
+</head>
+<body>
+  <main id="notice" aria-labelledby="notice-title" aria-describedby="notice-body">
+    <div class="panel">
+      <header>
+        <div class="brand" lang="en">
+          <svg aria-hidden="true" width="64" height="64" viewBox="0 0 64 64" shapeRendering="crispEdges">
+            <path fill="#fcd34d" d="M8 14h2v4h4v2h-4v4H8v-4H4v-2h4zM50 4h2v4h4v2h-4v4h-2v-4h-4V8h4z"/>
+            <path fill="#78d9cb" d="M32 18h12v2h6v4h4v6h2v12h-2v6h-4v4h-8v4H28v-8h12v-2h4v-4h2V30h-2v-2h-4v-2h-8z"/>
+            <path fill="#338f95" d="M54 30h2v12h-2v6h-4v4h-8v4h-8v-4h6v-2h8v-4h4v-6h2z"/>
+            <path fill="#c4b5fd" d="M14 42h26v4H14zM18 54h32v2h4v4H14v-4h4z"/>
+            <path fill="#4b437c" d="M14 46h26v2H14zm0 14h40v2H14z"/>
+            <path fill="#effefa" d="M20 12h16v20H20zM18 10h20v4H18z"/>
+            <path fill="#b2e8e1" d="M30 14h6v18h-6zM22 32h12v4H22z"/>
+            <path fill="#87eed5" d="M24 6h8v4h-8zM22 4h12v4H22zM18 30h20v4H18z"/>
+            <path fill="#f9ce79" d="M26 36h4v4h-4zM40 20h8v2h2v8h-2v2h-8v-2h-2v-8h2z"/>
+            <path fill="#453862" d="M42 24h4v4h-4z"/>
+          </svg>
+          <div><small>hellomymouse</small><strong>Lab Simulator</strong></div>
+        </div>
+        <button type="button" id="switch" lang="en" hidden>English</button>
+      </header>
+      <div class="content">
+        <div class="eyebrow">
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.9">
+            <path d="M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3zM12 9v5m0 3v.1"/>
+          </svg>
+          <span id="label">시작 전 안내</span>
+        </div>
+        <h1 id="notice-title">동물 수술 장면이 포함되어 있어요</h1>
+        <p id="notice-body">가상 마우스의 두피를 절개하고, 두개골을 확인한 뒤 봉합하는 장면이 나옵니다. 이런 장면이 불편하다면 홈으로 돌아가 주세요.</p>
+        <p id="education">Stereotaxic Lab은 가상 모형을 이용하는 교육용 게임입니다. 실제 수술 교육이나 전문가의 지도를 대신할 수 없습니다.</p>
+        <div class="choices">
+          <a id="leave" target="_top" href="/">홈으로 돌아가기</a>
+          <button type="button" id="start" hidden><span id="start-label">확인하고 시작하기</span><span aria-hidden="true">→</span></button>
+        </div>
+        <div id="status" role="status" aria-live="polite"></div>
+        <noscript>게임을 시작하려면 JavaScript를 켜 주세요. Animal surgery scenes are depicted. JavaScript is required to start.</noscript>
+      </div>
+    </div>
+  </main>
+</body>
 </html>
