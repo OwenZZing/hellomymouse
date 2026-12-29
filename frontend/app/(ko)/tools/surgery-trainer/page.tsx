@@ -16,7 +16,7 @@ export default function SurgeryTrainerPage() {
         src="/surgery-trainer/index.html?lang=ko"
         className="h-full w-full border-0 bg-[#08191e]"
         allowFullScreen
-        sandbox="allow-scripts allow-same-origin allow-top-navigation-by-user-activation"
+        sandbox="allow-scripts allow-same-origin allow-top-navigation-by-user-activation allow-downloads"
       />
     </main>
   );
