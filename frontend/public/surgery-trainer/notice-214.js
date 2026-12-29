@@ -37,14 +37,14 @@ start.addEventListener("click", async () => {
   try {
     await new Promise((resolve, reject) => {
       style.rel = "stylesheet";
-      style.href = "./lab-5b9607443d.css";
+      style.href = "./lab-84d295521c.css";
       style.onload = resolve;
       style.onerror = reject;
       document.head.append(style);
     });
     root.dataset.labLocale = root.lang;
     document.body.append(game);
-    await import("./lab-a0c1f353ab.js");
+    await import("./lab-e8c2e2a506.js");
     notice.remove();
     game.focus({ preventScroll: true });
     window.scrollTo(0, 0);
