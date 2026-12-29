@@ -27,7 +27,7 @@ class ReviewTests(unittest.TestCase):
         ws.row_values.side_effect = lambda index: rows[index - 1]
         ws.get.return_value = rows
         ws.get_all_records.side_effect = lambda **kw: gspread.Worksheet.get_all_records(ws, **kw)
-        ws.append_row.side_effect = lambda row: rows.append(list(map(str, row)))
+        ws.append_row.side_effect = lambda row, **kwargs: rows.append(list(map(str, row)))
         ws.update_cell.side_effect = lambda r, c, value: rows[r - 1].insert(c - 1, value)
         self.enterContext(patch.object(sheets, "_sheet", return_value=ws))
         return ws
@@ -57,6 +57,23 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual([r["stars"] for r in reviews], [5, 3, 0, 4])
         self.assertEqual([r["tool"] for r in reviews], ["hypotheses"] * 3 + ["handbook"])
         ws.update_cell.assert_not_called()
+
+    def test_game_review_round_trips_separately_from_research_and_legacy_ratings(self):
+        rows = [list(sheets._POST_HEADERS), ["legacy", "", "", "3", "older review", "", "", "1"],
+                ["researcher", "", "", "4", "", "", "", "2", "handbook"]]
+        self.review_sheet(rows, width=len(rows[0]))
+        client = self.enterContext(TestClient(main.app))
+        summary = "/api/reviews?summary=true"
+        existing = [{"tool": "hypotheses", "stars": 3}, {"tool": "handbook", "stars": 4}]
+        self.assertEqual(client.get(summary).json()["reviews"], existing)
+        game = {"tool": "surgery-trainer", "stars": 5}
+        response = client.post("/api/reviews", json={**game, "comment": "게임 후기"})
+        self.assertEqual(response.status_code, 200)
+        review = client.get("/api/reviews").json()["reviews"][-1]
+        self.assertEqual(review["id"], response.json()["post"]["id"])
+        self.assertEqual(review["comment"], "게임 후기")
+        self.assertEqual(review["tool"], game["tool"])
+        self.assertEqual(client.get(summary).json()["reviews"], [*existing, game])
 
     def test_tool_column_is_added_only_on_first_write_and_keeps_original_rows(self):
         original = [[f"old-{i}", "", "", "5", "old", "", "", f"2026-0{i}-01"] for i in range(4, 9)]
