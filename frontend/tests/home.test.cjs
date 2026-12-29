@@ -5,6 +5,24 @@ const { renderToStaticMarkup } = require("react-dom/server");
 const compiled = "../.next/cache/handbook-tests";
 const { parseCommits, recentCommits } = require(compiled + "/RecentCommits.js");
 const { default: PostDialog, postError } = require(compiled + "/PostDialog.js");
+const { reviewLink, reviewsForTool, AverageRating } = require(compiled + "/tools/hypothesis-maker/Reviews.js");
+
+test("Lab Simulator links and ratings stay separate from research tools and legacy reviews", () => {
+  const tool = "surgery-trainer";
+  const anchor = "#reviews-surgery-trainer";
+  assert.deepEqual(reviewLink(anchor + "-write"), { tool, anchor, write: true });
+  assert.deepEqual(reviewLink(anchor), { tool, anchor, write: false });
+  assert.equal(reviewLink("#reviews-handbook-write").tool, "handbook");
+  assert.equal(reviewLink("#reviews-hypotheses").tool, "hypotheses");
+  assert.equal(reviewLink(anchor + "-write-extra"), undefined);
+  assert.equal(reviewLink("#guestbook"), undefined);
+  const rows = [{ stars: 1 }, { tool: "handbook", stars: 2 }, { tool, stars: 5 }, { tool, stars: 0 }, { tool, stars: 4 }];
+  assert.deepEqual(reviewsForTool(rows, tool), rows.slice(2));
+  assert.deepEqual(reviewsForTool(rows, "hypotheses"), [rows[0]]);
+  const rating = renderToStaticMarkup(createElement(AverageRating, { reviews: rows, slug: tool, locale: "en" }));
+  assert.match(rating, />4\.5</);
+  assert.match(rating, /2 ratings/);
+});
 
 for (const locale of ["ko", "en"]) {
   const ko = locale === "ko";
@@ -19,15 +37,22 @@ for (const locale of ["ko", "en"]) {
     assert.match(password(guestbook), /\brequired\b/);
     assert.match(guestbook, /<textarea\b[^>]*\brequired\b/);
     assert.doesNotMatch(guestbook, /review-stars/);
-    for (const tool of ["handbook", "hypotheses"]) {
+    for (const tool of ["handbook", "hypotheses", "surgery-trainer"]) {
       const review = form(tool);
       assert.match(review, /review-stars/);
       assert.doesNotMatch(password(review), /\brequired\b/);
       assert.doesNotMatch(review, /<textarea\b[^>]*\brequired\b/);
-      assert.ok(review.includes(tool === "handbook" ? "Research Starter Kit" : "Hypothesis Maker"));
+      if (tool === "surgery-trainer") {
+        assert.ok(review.includes("Lab Simulator"));
+        assert.ok(review.includes(ko ? "플레이 소감" : "Your review"));
+        assert.doesNotMatch(review, /name="(field|position)"|API /);
+      } else {
+        assert.ok(review.includes(tool === "handbook" ? "Research Starter Kit" : "Hypothesis Maker"));
+        assert.match(review, /name="field"/);
+      }
     }
     for (const action of ["edit", "delete"]) {
-      for (const tool of [undefined, "handbook", "hypotheses"]) {
+      for (const tool of [undefined, "handbook", "hypotheses", "surgery-trainer"]) {
         const html = form(tool, { action, post: { comment: "<b>Plain text</b>", name: "Reader" } });
         assert.match(password(html), /\brequired\b/);
         assert.doesNotMatch(password(html), /\bvalue=/);
@@ -51,6 +76,9 @@ for (const locale of ["ko", "en"]) {
     assert.ok(labLinks[0].index < html.indexOf('id="research-tools"'));
     assert.ok(labLinks[1].index > html.indexOf("FigureLab"));
     assert.ok(labLinks[1][2].includes(ko ? "동물 수술 장면 포함" : "Contains animal surgery"));
+    assert.ok(html.includes('href="#reviews-surgery-trainer"'));
+    assert.ok(html.includes('id="reviews-surgery-trainer"'));
+    assert.doesNotMatch(labLinks[1][2], /<a\b/);
     assert.doesNotMatch(html, /Mouse Stereotaxic Trainer|<iframe|surgery-trainer\/assets/);
     const [menu, icon] = shopLinks;
     const tools = html.indexOf('id="research-tools"');
