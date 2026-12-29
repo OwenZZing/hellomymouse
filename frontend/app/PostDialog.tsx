@@ -11,7 +11,9 @@ const stages = {
   en: ["Undergrad", "Master's", "Ph.D. student", "Ph.D."],
 };
 
-export const toolNames = { handbook: "Research Starter Kit", hypotheses: "Hypothesis Maker" };
+export const toolNames: Record<ReviewTool, string> = {
+  handbook: "Research Starter Kit", hypotheses: "Hypothesis Maker", "surgery-trainer": "Lab Simulator",
+};
 export type Editor = { action: "create" } | { action: "edit" | "delete"; post: PublicPost & Partial<Review> };
 
 export function postError(code: number, ko: boolean) {
@@ -38,12 +40,14 @@ export default function PostDialog({ locale, tool, editor, onClose, onSaved }: P
   const deleting = editor.action === "delete";
   const current = editor.action === "create" ? undefined : editor.post;
   const optional = !!tool && !current;
+  const game = tool === "surgery-trainer";
   const dialog = useRef<HTMLDialogElement>(null);
   const [stars, setStars] = useState(current?.stars ?? 0);
   const [comment, setComment] = useState(current?.comment || "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const title = deleting ? (ko ? "글 삭제" : "Delete post") : current ? (ko ? "글 수정" : "Edit post")
+    : game ? (ko ? "게임 후기 남기기" : "Review the game")
     : tool ? (ko ? "후기 남기기" : "Write a review") : (ko ? "글 남기기" : "Sign the guestbook");
 
   useEffect(() => {
@@ -65,7 +69,8 @@ export default function PostDialog({ locale, tool, editor, onClose, onSaved }: P
     }
     const body = deleting ? { password } : {
       name: value("name").trim(), comment: comment.trim(), password,
-      ...(tool && { tool, stars, field: value("field").trim(), position: value("position") }),
+      ...(tool && { tool, stars }),
+      ...(tool && !game && { field: value("field").trim(), position: value("position") }),
     };
     const path = current ? `/${current.id}/${editor.action}` : "";
     setBusy(true);
@@ -110,15 +115,17 @@ export default function PostDialog({ locale, tool, editor, onClose, onSaved }: P
           ) : (
             <>
               <p className="break-keep leading-relaxed text-zinc-400">
-                {ko ? "누구나 볼 수 있어요. 연락처나 API 키는 적지 마세요." : "Anyone can read this. Leave out contact details and API keys."}
-                {tool && (ko ? " 닉네임은 도구 배경에도 표시돼요." : " Your nickname may also appear in the tool’s background.")}
+                {game ? (ko ? "공개되는 후기예요. 개인정보는 적지 마세요." : "Reviews are public. Leave out personal information.")
+                  : (ko ? "누구나 볼 수 있어요. 연락처나 API 키는 적지 마세요." : "Anyone can read this. Leave out contact details and API keys.")}
+                {tool && !game && (ko ? " 닉네임은 도구 배경에도 표시돼요." : " Your nickname may also appear in the tool’s background.")}
               </p>
               {tool && <ReviewRating locale={locale} title={ko ? "별점" : "Rating"} value={stars} onChange={setStars} />}
               <label className="block">
-                {tool ? (ko ? "사용 후기" : "Review") : (ko ? "남길 말" : "Message")}
+                {game ? (ko ? "플레이 소감" : "Your review") : tool ? (ko ? "사용 후기" : "Review") : (ko ? "남길 말" : "Message")}
                 <textarea name="comment" maxLength={2000} required={!tool} rows={4} className={input}
                   value={comment} onChange={e => setComment(e.target.value)}
-                  placeholder={tool ? (ko ? "어떤 점이 도움이 됐나요? 아쉬운 점도 좋아요." : "What worked well? What could be better?")
+                  placeholder={game ? (ko ? "어떤 장면이 재밌었나요? 조작이 불편했던 곳도 알려 주세요." : "What was fun? Were any controls tricky to use?")
+                    : tool ? (ko ? "어떤 점이 도움이 됐나요? 아쉬운 점도 좋아요." : "What worked well? What could be better?")
                     : (ko ? "가벼운 인사나 아이디어를 남겨 주세요." : "Say hello or share an idea.")} />
                 <span className="mt-1 flex justify-between gap-3 text-xs text-zinc-400">
                   <span>{tool && (ko ? "별점과 후기 중 하나만 남겨도 돼요." : "A rating or a written review is enough.")}</span>
@@ -128,7 +135,7 @@ export default function PostDialog({ locale, tool, editor, onClose, onSaved }: P
               <label className="block">{ko ? "닉네임 (선택)" : "Nickname (optional)"}
                 <input name="name" defaultValue={current?.name} maxLength={60} className={input} placeholder={ko ? "익명" : "Anonymous"} />
               </label>
-              {tool && (
+              {tool && !game && (
                 <details open={!!(current?.field || current?.position)}>
                   <summary className="cursor-pointer py-1 text-violet-200">{ko ? "연구 분야와 학업 단계 (선택)" : "Research field and academic stage (optional)"}</summary>
                   <div className="mt-3 grid gap-3 sm:grid-cols-2">
