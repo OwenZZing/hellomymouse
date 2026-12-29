@@ -3,7 +3,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
-export type ReviewTool = "handbook" | "hypotheses";
+export const reviewTools = ["handbook", "hypotheses", "surgery-trainer"] as const;
+export type ReviewTool = typeof reviewTools[number];
+
+export function reviewLink(hash: string) {
+  for (const tool of reviewTools) {
+    const anchor = "#reviews-" + tool;
+    if (hash === anchor || hash === anchor + "-write") return { tool, anchor, write: hash !== anchor };
+  }
+}
 
 export type PublicPost = {
   id?: string;
@@ -80,7 +88,7 @@ export function AverageRating({ reviews, slug, locale }: {
   slug: string;
   locale: "ko" | "en";
 }) {
-  const tool = slug === "hypothesis-maker" ? "handbook" : slug === "hypotheses" ? "hypotheses" : null;
+  const tool = slug === "hypothesis-maker" ? "handbook" : reviewTools.find(key => key === slug);
   if (!tool) return null;
   const rated = reviewsForTool(reviews, tool).filter(r => Number.isInteger(r.stars) && r.stars > 0 && r.stars <= 5);
   const count = rated.length;

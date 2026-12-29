@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import PostDialog, { toolNames, type Editor } from "./PostDialog";
-import { reviewsForTool, usePublicPosts, type PublicPost, type Review, type ReviewTool, type useReviews } from "./tools/hypothesis-maker/Reviews";
+import { reviewLink, reviewTools, reviewsForTool, usePublicPosts, type PublicPost, type Review, type ReviewTool, type useReviews } from "./tools/hypothesis-maker/Reviews";
 
 type Locale = "ko" | "en";
 type Row = PublicPost & Partial<Review>;
@@ -70,22 +70,26 @@ function Board({ locale, rows, status, refresh, apply, reviews }: BoardProps) {
   const [notice, setNotice] = useState("");
   const isReview = !!reviews;
   const id = isReview ? "reviews" : "guestbook";
-  const tool = reviews ? selected || (reviews.length && reviews.at(-1)?.tool !== "handbook" ? "hypotheses" : "handbook") : undefined;
+  const latest = reviews?.at(-1);
+  const tool = reviews ? selected ?? (latest ? reviewTools.find(key => key === latest.tool) ?? "hypotheses" : "handbook") : undefined;
   const posts = reviews && tool ? reviewsForTool(reviews, tool) : rows;
   const title = isReview ? (ko ? "도구 후기" : "Tool reviews") : (ko ? "방명록" : "Guestbook");
-  const write = isReview ? (ko ? "후기 남기기" : "Write a review") : (ko ? "글 남기기" : "Sign guestbook");
+  const write = tool === "surgery-trainer" ? (ko ? "게임 후기 남기기" : "Review game")
+    : isReview ? (ko ? "후기 남기기" : "Write a review") : (ko ? "글 남기기" : "Sign guestbook");
 
   useEffect(() => {
     if (!isReview) return;
-    function followLink() {
-      const match = /^#reviews-(handbook|hypotheses)(-write)?$/.exec(window.location.hash);
+    function followLink(event?: HashChangeEvent) {
+      const match = reviewLink(window.location.hash);
       if (!match) return;
-      setSelected(match[1] as ReviewTool);
+      setSelected(match.tool);
       setNotice("");
       document.getElementById("reviews")?.scrollIntoView({ block: "start" });
-      if (match[2]) {
+      if (match.write) {
         setEditor({ action: "create" });
-        window.history.replaceState(window.history.state, "", "#reviews-" + match[1]);
+        window.history.replaceState(window.history.state, "", match.anchor);
+      } else if (event) {
+        setEditor(undefined);
       }
     }
     followLink();
@@ -121,15 +125,15 @@ function Board({ locale, rows, status, refresh, apply, reviews }: BoardProps) {
       <div hidden={!isReview && status === "ready" && !posts.length && !notice}
         className="min-w-0 rounded-2xl border border-zinc-700/80 bg-zinc-900/40 px-4 sm:px-6">
         {reviews && (
-          <div className="grid grid-cols-2 border-b border-zinc-700" role="group" aria-label={ko ? "후기 볼 도구" : "Choose a tool"}>
-            {(["handbook", "hypotheses"] as const).map(key => (
+          <div className="grid grid-cols-3 border-b border-zinc-700" role="group" aria-label={ko ? "후기 볼 도구" : "Choose a tool"}>
+            {reviewTools.map(key => (
               <button id={`reviews-${key}`} key={key} type="button" lang="en" aria-pressed={tool === key}
                 onClick={() => {
                   setSelected(key);
                   setNotice("");
                   window.history.replaceState(window.history.state, "", "#reviews-" + key);
                 }}
-                className={`-mb-px min-h-14 scroll-mt-24 text-balance border-b-2 px-1 py-3 text-sm font-medium ${key === tool ? "border-violet-300 text-violet-200" : "border-transparent text-zinc-400 hover:text-zinc-100"}`}>
+                className={`-mb-px min-h-14 min-w-0 scroll-mt-24 text-balance border-b-2 px-1 py-3 text-xs font-medium [overflow-wrap:anywhere] sm:text-sm ${key === tool ? "border-violet-300 text-violet-200" : "border-transparent text-zinc-400 hover:text-zinc-100"}`}>
                 {toolNames[key]} {status === "ready" && <span className="text-xs tabular-nums">({reviewsForTool(reviews, key).length})</span>}
               </button>
             ))}
@@ -141,6 +145,8 @@ function Board({ locale, rows, status, refresh, apply, reviews }: BoardProps) {
           <button type="button" className="min-h-10 text-violet-300 underline" onClick={refresh}>{ko ? "다시 시도" : "Retry"}</button>
         </div>}
         {status === "loading" && <p className="py-4 text-sm text-zinc-400">{ko ? "글을 불러오는 중…" : "Loading posts…"}</p>}
+        {status === "ready" && tool === "surgery-trainer" && !posts.length && !notice &&
+          <p className="py-5 text-center text-sm text-zinc-400">{ko ? "첫 게임 후기를 남겨 주세요!" : "Be the first to review the game!"}</p>}
         {!!posts.length && <PostList key={tool || id} posts={posts} locale={locale} open={open} />}
       </div>
       {editor && <PostDialog locale={locale} tool={tool} editor={editor} onClose={() => setEditor(undefined)} onSaved={saved} />}

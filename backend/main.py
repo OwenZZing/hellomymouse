@@ -1084,7 +1084,7 @@ class GuestbookPost(PostPassword):
 
 class ToolReview(GuestbookPost):
     password: SecretStr = Field(default=SecretStr(""), max_length=128)
-    tool: Literal["handbook", "hypotheses"]
+    tool: Literal["handbook", "hypotheses", "surgery-trainer"]
     stars: int = Field(0, strict=True, ge=0, le=5)
     field: str = Field("", max_length=200)
     position: str = Field("", max_length=100)

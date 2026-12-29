@@ -199,28 +199,35 @@ export default function Home({ locale }: { locale: Locale }) {
       </header>
       <ResearchTools locale={locale} widget={widget} reviews={reviews.posts} />
       <div className="mx-auto mt-8 grid max-w-xl gap-3 sm:grid-cols-2">
-        <a
-          href={labHref}
-          className="group flex items-center gap-3 rounded-2xl border border-teal-300/30 bg-teal-300/5 py-2 pl-3 pr-5 font-semibold text-teal-100 transition-colors hover:border-teal-200 hover:bg-teal-300/10 focus-visible:outline-teal-200"
-        >
-          <svg aria-hidden="true" width="64" height="64" viewBox="0 0 64 64" shapeRendering="crispEdges">
-            <path fill="#fcd34d" d="M8 14h2v4h4v2h-4v4H8v-4H4v-2h4zM50 4h2v4h4v2h-4v4h-2v-4h-4V8h4z"/>
-            <path fill="#78d9cb" d="M32 18h12v2h6v4h4v6h2v12h-2v6h-4v4h-8v4H28v-8h12v-2h4v-4h2V30h-2v-2h-4v-2h-8z"/>
-            <path fill="#338f95" d="M54 30h2v12h-2v6h-4v4h-8v4h-8v-4h6v-2h8v-4h4v-6h2z"/>
-            <path fill="#c4b5fd" d="M14 42h26v4H14zM18 54h32v2h4v4H14v-4h4z"/>
-            <path fill="#4b437c" d="M14 46h26v2H14zm0 14h40v2H14z"/>
-            <path fill="#effefa" d="M20 12h16v20H20zM18 10h20v4H18z"/>
-            <path fill="#b2e8e1" d="M30 14h6v18h-6zM22 32h12v4H22z"/>
-            <path fill="#87eed5" d="M24 6h8v4h-8zM22 4h12v4H22zM18 30h20v4H18z"/>
-            <path fill="#f9ce79" d="M26 36h4v4h-4zM40 20h8v2h2v8h-2v2h-8v-2h-2v-8h2z"/>
-            <path fill="#453862" d="M42 24h4v4h-4z"/>
-          </svg>
-          <span>
-            <span lang="en">Lab Simulator</span>
-            <span className="mt-0.5 block text-xs font-normal leading-5 text-zinc-300">{ko ? "동물 수술 장면 포함" : "Contains animal surgery"}</span>
-          </span>
-          <span aria-hidden="true" className="ml-auto text-teal-300 group-hover:text-white">→</span>
-        </a>
+        <div className="min-w-0 rounded-2xl border border-teal-300/30 bg-teal-300/5">
+          <a
+            href={labHref}
+            className="group flex items-center gap-3 rounded-t-2xl py-2 pl-3 pr-5 font-semibold text-teal-100 transition-colors hover:bg-teal-300/10 focus-visible:outline-teal-200"
+          >
+            <svg aria-hidden="true" width="64" height="64" viewBox="0 0 64 64" shapeRendering="crispEdges">
+              <path fill="#fcd34d" d="M8 14h2v4h4v2h-4v4H8v-4H4v-2h4zM50 4h2v4h4v2h-4v4h-2v-4h-4V8h4z"/>
+              <path fill="#78d9cb" d="M32 18h12v2h6v4h4v6h2v12h-2v6h-4v4h-8v4H28v-8h12v-2h4v-4h2V30h-2v-2h-4v-2h-8z"/>
+              <path fill="#338f95" d="M54 30h2v12h-2v6h-4v4h-8v4h-8v-4h6v-2h8v-4h4v-6h2z"/>
+              <path fill="#c4b5fd" d="M14 42h26v4H14zM18 54h32v2h4v4H14v-4h4z"/>
+              <path fill="#4b437c" d="M14 46h26v2H14zm0 14h40v2H14z"/>
+              <path fill="#effefa" d="M20 12h16v20H20zM18 10h20v4H18z"/>
+              <path fill="#b2e8e1" d="M30 14h6v18h-6zM22 32h12v4H22z"/>
+              <path fill="#87eed5" d="M24 6h8v4h-8zM22 4h12v4H22zM18 30h20v4H18z"/>
+              <path fill="#f9ce79" d="M26 36h4v4h-4zM40 20h8v2h2v8h-2v2h-8v-2h-2v-8h2z"/>
+              <path fill="#453862" d="M42 24h4v4h-4z"/>
+            </svg>
+            <span>
+              <span lang="en">Lab Simulator</span>
+              <span className="mt-0.5 block text-xs font-normal leading-5 text-zinc-300">{ko ? "동물 수술 장면 포함" : "Contains animal surgery"}</span>
+            </span>
+            <span aria-hidden="true" className="ml-auto text-teal-300 group-hover:text-white">→</span>
+          </a>
+          <a href="#reviews-surgery-trainer"
+            className="flex min-h-11 flex-wrap items-center justify-between gap-x-2 rounded-b-2xl border-t border-teal-300/15 px-4 py-2 text-sm font-medium text-teal-200 hover:bg-teal-300/10 hover:text-white focus-visible:outline-teal-200 [&>div]:mt-0">
+            <AverageRating reviews={reviews.posts} slug="surgery-trainer" locale={locale} />
+            <span className="ml-auto underline decoration-teal-300/50 underline-offset-4">{ko ? "게임 후기 보기" : "Game reviews"}</span>
+          </a>
+        </div>
         <a
           href={shopHref}
           className="group inline-flex items-center gap-3 rounded-2xl border border-violet-400/30 bg-violet-400/5 py-2 pl-3 pr-5 font-semibold text-violet-100 transition-colors hover:border-violet-300 hover:bg-violet-400/10 focus-visible:outline-violet-300"

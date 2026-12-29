@@ -88,6 +88,19 @@ class CommunityTests(unittest.TestCase):
         self.write(path + "/delete", {"password": self.password})
         self.assertEqual(self.client.get("/api/reviews").json()["reviews"], [plain])
 
+    def test_game_review_can_be_edited_and_removed_but_not_moved_to_a_research_tool(self):
+        body = dict(self.message, tool="surgery-trainer")
+        game = self.write("reviews", body)["post"]
+        self.assertEqual(game["tool"], "surgery-trainer")
+        path = f"reviews/{game['id']}"
+        self.write(path + "/edit", dict(body, tool="handbook"), 400)
+        saved = self.write(path + "/edit", dict(body, stars=5))["post"]
+        self.assertEqual(saved["stars"], 5)
+        self.assertEqual(self.client.get("/api/reviews").json()["reviews"], [saved])
+        self.write(path + "/delete", {"password": self.password})
+        self.assertEqual(self.client.get("/api/reviews").json()["reviews"], [])
+        self.assertEqual(self.client.get("/api/guestbook").json()["entries"], [])
+
     def test_wrong_password_missing_post_or_cross_board_does_not_change_content(self):
         key = self.write("guestbook", self.message)["post"]["id"]
         wrong = "wrong password"
