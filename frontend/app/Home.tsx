@@ -256,6 +256,10 @@ export default function Home({ locale }: { locale: Locale }) {
         <p>© {new Date().getFullYear()} Hellomymouse</p>
         <div className="flex flex-wrap gap-x-5 text-zinc-300 [&>a]:py-3 [&>a]:underline-offset-4 [&>a:hover]:text-violet-300 [&>a:hover]:underline">
           <a href="mailto:kby930@gmail.com">kby930@gmail.com</a>
+          <a href="https://www.threads.com/@hellomymouse.official" target="_blank" rel="noopener noreferrer" className="inline-flex flex-wrap items-center gap-x-2">
+            <span className="text-violet-300">{ko ? "공식 Threads" : "Official Threads"}</span>
+            <span>@hellomymouse.official</span>
+          </a>
           <a href="https://www.threads.com/@hellomymouse" target="_blank" rel="noopener noreferrer">@hellomymouse</a>
           <Link href={ko ? "/privacy" : "/en/privacy"}>{ko ? "개인정보 처리방침" : "Privacy"}</Link>
         </div>
