@@ -1,5 +1,6 @@
 // The Korean lab uses English instrument labels. Match the referring home page.
-if (new URLSearchParams(location.search).get('lang') === 'en') {
+const englishHome = new URLSearchParams(location.search).get('lang') === 'en';
+if (englishHome) {
   document.querySelectorAll('.seriesLink,.startBack').forEach(el=>el.href='/en#lab-simulator');
   document.querySelector('.startBack').innerHTML='<span aria-hidden="true">←</span> Lab Simulator';
   document.querySelector('.seriesLink').setAttribute('aria-label','Back to Lab Simulator');
@@ -7,7 +8,7 @@ if (new URLSearchParams(location.search).get('lang') === 'en') {
   homeLink.href='/en#lab-simulator';
   homeLink.setAttribute('aria-label','Back to Lab Simulator');
   document.querySelectorAll('.release').forEach(b=>b.textContent='Beta');
-  document.title='Confocal Lab · ZEN Blue v0.6 (Beta) | Hellomymouse';
+  document.title='Confocal Lab · ZEN Blue v0.6.1 (Beta) | Hellomymouse';
 }
 // Reuse the existing professor portrait, but let the exercise start independently.
 Promise.all([
@@ -493,6 +494,12 @@ const ScanPlan=(()=>{
 
 'use strict';
 const $=id=>document.getElementById(id),all=q=>Array.from(document.querySelectorAll(q));
+// Keep the in-memory lab session open while the home page hosts the review form.
+const gameReview = '<a class="gameReview" target="_blank" rel="noopener noreferrer" href="'+
+ (englishHome?'/en':'/')+'#reviews-confocal-lab-write">'+
+ '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.7l2.9 6 6.6 1-4.8 4.6 1.1 6.6-5.8-3.1-5.8 3.1 1.1-6.6-4.8-4.6 6.6-1z"/></svg>'+
+ (englishHome?'Review the game':'게임 후기 남기기')+'</a>';
+$('homeReview').innerHTML=gameReview;
 const icons={
  home:'M3 10l9-8 9 8v11h-6v-7H9v7H3z',
  camera:'M3 7h4l2-3h6l2 3h4v13H3z M16 13a4 4 0 1 1-8 0a4 4 0 1 1 8 0',
@@ -1888,7 +1895,7 @@ function viewHint(){
 }
 function wrong(msg){mistakes++;feedback(msg)}
 function result(){
- sheet('실습 기록','<p><strong>촬영 과제 '+finished.size+' / 5 완료</strong> · 정리 '+(tidyDone?'완료':'미완료')+'</p><p>촬영 '+runSnaps+'회 · 힌트 '+hints+'회 · 재확인 '+mistakes+'회</p><p>'+(tidyDone?'“렌즈부터 다음 예약까지 꼼꼼하게 확인했네요.”':'“촬영을 마치면 다음 사람을 위해 장비도 정리해 주세요.”')+'</p><small>김경리 교수 · Confocal Lab</small>',
+ sheet('실습 기록','<p><strong>촬영 과제 '+finished.size+' / 5 완료</strong> · 정리 '+(tidyDone?'완료':'미완료')+'</p><p>촬영 '+runSnaps+'회 · 힌트 '+hints+'회 · 재확인 '+mistakes+'회</p><p>'+(tidyDone?'“렌즈부터 다음 예약까지 꼼꼼하게 확인했네요.”':'“촬영을 마치면 다음 사람을 위해 장비도 정리해 주세요.”')+'</p><small>김경리 교수 · Confocal Lab</small><div class="reviewRow">'+gameReview+'</div>',
  [['과제 선택',selectLesson],["다시 연습",()=>{enterLab();goStep(0,true)}],tidyDone?['자유 연습',free,'primary']:['촬영 후 정리',cleanup,'primary']]);
 }
 function selectLesson(){
@@ -2736,7 +2743,7 @@ function cleanup(){
   sheet('정리 완료',
    '<div class="checkoutLab"><h4>“이제 다음 사람이 바로 시작할 수 있겠네요.”</h4><p>김경리 교수</p>'+
    '<div class="checkoutPrompt"><b class="positive">✓ 물·오일 제거 &nbsp; ✓ SF 전환 &nbsp; ✓ 원점 복귀</b><p>다음 예약 30분 이내 → 스캔을 멈추고 전원 유지<br>30분 초과 또는 예약 없음 → 레이저 포함 전체 종료</p></div>'+
-   '<p>예약 판단 3건 완료 · 다시 확인한 횟수 '+corrections+'회</p><small>세 가지 예약 상황을 연습했어요. 촬영 문서는 연습실에 남아 있어요.</small></div>',
+   '<p>예약 판단 3건 완료 · 다시 확인한 횟수 '+corrections+'회</p><small>세 가지 예약 상황을 연습했어요. 촬영 문서는 연습실에 남아 있어요.</small><div class="reviewRow">'+gameReview+'</div></div>',
    [['다시 정리',cleanup],['실습 기록',result],['첫 화면',openStart,'primary']]);
  }
  wipe();
@@ -2892,7 +2899,7 @@ function bindDesk(){
 
 // All comparison pairs use the same field, depth and deterministic texture.
 // Artefacts belong to these teaching previews only, never to a saved scan.
-function paintCase(canvas,key,normal=false){
+function paintCase(canvas,key,normal=false,plane=0){
  const n=352;
  canvas.width=canvas.height=n;
  const ctx=canvas.getContext('2d'),image=ctx.createImageData(n,n),px=image.data;
@@ -2956,6 +2963,23 @@ function paintCase(canvas,key,normal=false){
   }
  }
  ctx.putImageData(image,0,0);
+ // Thin-section example. A tilted surface has a different focal height at
+ // each point. A level control falls out of focus uniformly at either end.
+ if(key==='tilt'&&(!normal||plane!==0)){
+  const low=createCanvas(60),blur=low.getContext('2d');
+  blur.imageSmoothingQuality='high';
+  blur.drawImage(canvas,0,0,60,60);
+  ctx.imageSmoothingQuality='high';
+  ctx.drawImage(low,0,0,n,n);
+  const hazy=ctx.getImageData(0,0,n,n).data;
+  for(let y=0,i=0;y<n;y++)for(let x=0;x<n;x++,i+=4){
+   const height=normal?0:4.4*((x+.32*y)/n-.66);
+   const d=height-plane;
+   const sharp=Math.exp(-4.8*d*d),haze=(1-sharp)*(.12+.4*Math.exp(-1.35*d*d));
+   for(let k=i;k<i+3;k++)px[k]=px[k]*sharp+hazy[k]*haze+3*(1-sharp);
+  }
+  ctx.putImageData(image,0,0);
+ }
  // Downsample and interpolate so the soft lens effect also works without
  // CanvasRenderingContext2D.filter in tablet browsers.
  if(kind==='contact'||kind==='dirt'){
@@ -3054,7 +3078,13 @@ const casesLab=[
  choices:['밝은 점을 모두 표적 신호로 센다','무염색·음성 대조와 단일 채널 영상을 대조한다'],ok:1,
  retry:'밝기만으로 표적과 배경을 구별하기는 어려워요.',
  why:'정크 시그널에는 먼지, 침전이나 응집, 비특이 결합, 조직 자가형광과 채널 간 신호 섞임이 포함될 수 있어요.',
- fix:'무염색 대조에서도 보이면 자가형광을, 1차 항체를 뺀 대조에도 남으면 배경을 확인해요. 단일 염색 대조로 채널 간 겹침을 살피고 표적 위치와 형태가 일치하는지 검토해요.'}
+ fix:'무염색 대조에서도 보이면 자가형광을, 1차 항체를 뺀 대조에도 남으면 배경을 확인해요. 단일 염색 대조로 채널 간 겹침을 살피고 표적 위치와 형태가 일치하는지 검토해요.'},
+ {key:'tilt',group:'Z 단면 비교',title:'한 단면에서 긴 띠만 선명해요',tag:'슬라이드 기울기',
+ clue:'Z 단면을 아래에서 위로 바꿔 보세요. 길쭉한 띠가 옆으로 이동하고, 같은 높이로 돌아오면 같은 자리가 다시 선명해져요.',
+ choices:['시야 양쪽에서 초점이 맞는 높이와 슬라이드 기울기를 확인한다','띠 바깥에는 표적 신호가 없다고 기록한다'],ok:0,
+ retry:'다른 Z 단면에서 띠 바깥의 구조가 보이는지 비교해 보세요.',
+ why:'슬라이드가 기울면 얇은 조직과 촬영면이 길게 교차해 한 줄만 또렷할 수 있어요. 같은 Z에서도 초점이 계속 바뀌면 흔들림을, 일부만 불규칙하면 조직의 굴곡이나 접힘도 확인해요.',
+ fix:'스캔을 멈추고 렌즈와 유리 사이에 충분한 여유가 있는지 먼저 확인해요. 슬라이드가 홀더에 평평하게 놓였는지 살펴보세요. 억지로 누르지 말고, 접촉이 의심되면 조작을 멈추고 담당자에게 알려 주세요.'}
 ];
 function caseList(){
  if(job)return;
@@ -3063,7 +3093,7 @@ function caseList(){
  const list=casesLab.map((c,i)=>{
   const header=c.group!==group?'<h4>'+c.group+'</h4>':'';
   group=c.group;
-  return header+'<button class="caseItem" id="case'+i+'"><span>'+(caseSolved.has(c.key)?'✓':'0'+(i+1))+'</span>'+c.title+'<b>›</b></button>';
+  return header+'<button class="caseItem" id="case'+i+'"><span>'+(caseSolved.has(c.key)?'✓':String(i+1).padStart(2,'0'))+'</span>'+c.title+'<b>›</b></button>';
  }).join('');
  sheet('트러블슈팅 · '+caseSolved.size+' / '+casesLab.length,
  '<div class="caseIndex"><p>겪고 있는 증상을 골라 보세요. 가상 사진을 비교하고 가장 먼저 확인할 것을 찾아요.</p>'+list+'</div>',
@@ -3072,25 +3102,40 @@ function caseList(){
 }
 function showCase(i){
  const c=casesLab[i];
- let reference=false,solved=false;
+ let reference=false,solved=false,plane=1;
+ const levels=['아래','가운데','위'];
+ const slices=c.key==='tilt'?'<div class="caseSlices" role="group" aria-label="Z 단면 선택"><span>Z 단면</span>'+
+  levels.map((label,k)=>'<button id="sliceZ'+k+'" aria-pressed="'+(k===plane)+'">'+label+'</button>').join('')+'</div>':'';
  const finalCase=i===casesLab.length-1;
  sheet('트러블슈팅 · '+(i+1)+' / '+casesLab.length,
   '<div class="caseLab"><div class="casePhoto"><canvas width="352" height="352" id="caseImage" aria-label="'+c.title+' 가상 예시"></canvas>'+
-  '<div class="caseVisual"><span id="caseView">이상 예시</span><button id="compareCase" aria-pressed="false">정상 예시 보기</button></div></div>'+
+  slices+'<div class="caseVisual"><span id="caseView">이상 예시</span><button id="compareCase" aria-pressed="false">정상 예시 보기</button></div></div>'+
   '<div class="caseText"><h4>'+c.title+'</h4><p>'+c.clue+'</p><b>먼저 무엇을 확인할까요?</b>'+
   c.choices.map((v,k)=>'<button class="casePick" id="pick'+k+'"><span>'+(k===0?'A':'B')+'</span>'+v+'</button>').join('')+
   '<div id="caseNote" role="status"></div></div></div>'+
   '<div class="caseNav"><button id="caseBack">증상 목록</button><button id="caseNext" hidden>'+(finalCase?'학습 기록':'다음 사례 →')+'</button></div>'+
   '<small class="caseDisclaimer">가상 비교 사진이에요. 정상 예시는 원본을 보정한 결과가 아니에요. 접촉이나 장비 이상이 의심되면 조작을 멈추고 담당자에게 알려 주세요.</small>');
  const view=$('caseImage');
- paintCase(view,c.key,false);
+ function drawCase(){
+  paintCase(view,c.key,reference,plane-1);
+  const name=reference?'같은 시야의 정상 비교 예시':c.title+' 가상 예시';
+  view.setAttribute('aria-label',slices?name+' · Z '+levels[plane]+' 단면':name);
+ }
+ drawCase();
+ if(slices)levels.forEach((_,k)=>{
+  $('sliceZ'+k).onclick=()=>{
+   $('sliceZ'+plane).setAttribute('aria-pressed','false');
+   plane=k;
+   $('sliceZ'+plane).setAttribute('aria-pressed','true');
+   drawCase();
+  };
+ });
  $('compareCase').onclick=()=>{
   reference=!reference;
-  paintCase(view,c.key,reference);
+  drawCase();
   $('caseView').textContent=reference?'정상 예시':'이상 예시';
   $('compareCase').textContent=reference?'이상 예시 보기':'정상 예시 보기';
   $('compareCase').setAttribute('aria-pressed',String(reference));
-  view.setAttribute('aria-label',reference?'같은 시야의 정상 비교 예시':c.title+' 가상 예시');
  };
  $('caseBack').onclick=caseList;
  for(let k=0;k<2;k++)$('pick'+k).onclick=()=>{
