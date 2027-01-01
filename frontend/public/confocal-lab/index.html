@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex,follow">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
-<title>Confocal Lab · ZEN Blue 연습실 v0.7 (베타) | Hellomymouse</title>
+<title>Confocal Lab · ZEN Blue 연습실 v0.7.1 (베타) | Hellomymouse</title>
 <style>*{box-sizing:border-box}
 :root{color-scheme:dark;--line:#161f30;--blue:#568fff;--sky:#abd1ff;--muted:#afbed3;--panel:#323e53;--glow:#72b1ff;--fg:#eef4ff;--button:linear-gradient(#495771,#354158)}
 body{margin:0;background:#121924;color:var(--fg);font:13px/1.4 "Segoe UI","Malgun Gothic","Apple SD Gothic Neo",sans-serif;height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden;user-select:none}
@@ -351,7 +351,7 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
 <link rel="stylesheet" href="./confocal-v04.css">
 <link rel="stylesheet" href="./confocal-v05.css">
 <link rel="stylesheet" href="./confocal-v06.css?v=061">
-<link rel="stylesheet" href="./confocal-v07.css">
+<link rel="stylesheet" href="./confocal-v071.css">
 </head>
 <body>
 <dialog id="startScreen" aria-labelledby="startTitle" open>
@@ -401,7 +401,6 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
             <video id="startMovie" src="./focus-v05.mp4" preload="auto" muted playsinline loop disablepictureinpicture disableremoteplayback aria-hidden="true"></video>
             <canvas id="startSlice" width="512" height="512" aria-label="초점에 따라 바뀌는 가상 형광 표본"></canvas>
             <div class="focusSweep" aria-hidden="true"></div>
-            <div class="focusHUD" aria-hidden="true"><span id="focusState">초점 탐색</span></div>
           </div>
           <svg viewBox="0 0 420 420" class="startScale" aria-hidden="true" fill="none">
             <circle cx="210" cy="210" r="206" stroke="#a2cbff" stroke-opacity=".3"/>
@@ -419,9 +418,8 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
           </svg>
         </div>
         <div class="startFocus">
-          <button type="button" id="startAuto" aria-label="자동 초점" aria-pressed="true" title="자동 초점 멈추기">
+          <button type="button" id="startAuto" aria-label="자동 초점" aria-pressed="true">
             <svg viewBox="0 0 24 24" aria-hidden="true" width="20" height="20" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round"><path d="M3 8V4a1 1 0 0 1 1-1h4m8 0h4a1 1 0 0 1 1 1v4m0 8v4a1 1 0 0 1-1 1h-4m-8 0H4a1 1 0 0 1-1-1v-4"/><circle cx="12" cy="12" r="4"/></svg>
-            <span id="autoLabel">자동 초점</span>
           </button>
           <label for="startZ">Z</label>
           <input type="range" id="startZ" aria-label="표본 미리보기 초점 Z" aria-describedby="startHelp" min="-6" max="6" step=".1" value="-5.8">
@@ -430,7 +428,7 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
         <span id="startHelp">표본을 위아래로 밀거나 Z 바를 움직이면 직접 조절할 수 있어요.</span>
       </div>
     </div>
-    <div class="startFoot"><div class="startExtras"><button id="homeCases" type="button" aria-haspopup="dialog"><i data-i="bulb"></i>트러블슈팅</button><div id="homeReview"></div></div><span>가상 표본을 사용하는 교육용 시뮬레이터입니다.</span><span>v0.7 <b>베타</b></span></div>
+    <div class="startFoot"><div class="startExtras"><button id="homeCases" type="button" aria-haspopup="dialog"><i data-i="bulb"></i>트러블슈팅</button><div id="homeReview"></div></div><span>가상 표본을 사용하는 교육용 시뮬레이터입니다.</span><span>v0.7.1 <b>베타</b></span></div>
   </div>
 </dialog>
 
@@ -710,5 +708,5 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
  </div>
  <div id="introActions"><button id="introPrev">‹ 이전</button><span id="introCount"></span><div class="push"></div><button id="introJump" class="plain">과제 선택</button><button id="introNext" class="primary">다음 ›</button></div>
 </dialog>
-<script type="module" src="./confocal-v07.js"></script>
+<script type="module" src="./confocal-v071.js"></script>
 </body></html>
