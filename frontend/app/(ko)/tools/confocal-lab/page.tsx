@@ -1,6 +1,6 @@
 import { pageMetadata } from "../../../siteMetadata";
 
-const title = "Confocal Lab · ZEN Blue 연습실 (베타)";
+const title = "Confocal Lab · ZEN Blue · LAS X 연습실 (베타)";
 
 export const metadata = pageMetadata(
   "ko", "/tools/confocal-lab", title,
