@@ -1,0 +1,366 @@
+/* Constrain the stage to the viewer's existing rail. The canvas re-fits
+   through its existing ResizeObserver, including when split or enlarged. */
+#workspace .stageRail {
+  container:stage / size;
+  flex:0 0 160px;
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  grid-auto-rows:max-content;
+  gap:4px;
+  align-content:start;
+  padding:6px;
+  background:#202e46;
+  border-right:1px solid #101a2d;
+  scrollbar-width:thin;
+  overflow:auto;
+  overscroll-behavior:contain;
+}
+#workspace .stageRail button {
+  width:100%;min-width:0;min-height:44px;
+  padding:0 1px;font-size:14px;letter-spacing:-.02em;
+  border-radius:7px;touch-action:manipulation
+}
+#workspace .stageRail button:focus-visible {outline-offset:-3px}
+#stageToggle {color:#b2d8ff;flex-direction:column;gap:1px;background:#243c60;border-color:#51749f}
+#workspace .stageRail:has(#stageToggle[aria-expanded=false]) {
+  flex-basis:55px;padding-inline:5px;grid-template-columns:100%
+}
+#workspace #stageToggle[aria-expanded=false] {box-shadow:inset 0 -3px #82c2ff}
+#stageToggle[aria-expanded=false]+#stagePad {display:none}
+#stagePad {
+  grid-column:1/-1;display:flex;flex-direction:column;gap:14px;
+  color:#e5f0ff;padding-top:10px
+}
+.stageCaption {
+  font-size:14px;font-weight:650;display:flex;justify-content:space-between;
+  align-items:center;color:#e1eaff;padding:0 3px;margin-bottom:7px
+}
+.stageCaption span {font:600 12px ui-monospace,monospace;color:#95b6de}
+.stageArrows,.magOptions {
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px
+}
+.stageArrows {
+  background:radial-gradient(circle at center,#3d5676,#18263b 69%,transparent 70%);
+  grid-template-areas:". up ." "left reset right" ". down ."
+}
+#moveN {grid-area:up}
+#moveS {grid-area:down}
+#moveW {grid-area:left}
+#moveE {grid-area:right}
+#workspace #moveOrigin {grid-area:reset;background:#15253b;color:#abd9ff;border-radius:50%;border-color:#7095c5}
+#moveOrigin svg {width:24px;height:24px}
+#workspace .stageArrows button {
+  touch-action:none;-webkit-touch-callout:none;
+  border-radius:12px;background:linear-gradient(150deg,#4b6486,#2b4163);
+  color:#f4faff;border-color:#617998
+}
+#workspace .stageArrows button:active {background:#7dbbff;color:#0b2145}
+.stageArrows button:not(:where(#moveOrigin)):before {
+  content:"";width:10px;height:10px;box-sizing:border-box;
+  border:solid currentColor;border-width:2.5px 2.5px 0 0;
+  transform:rotate(-45deg);margin-top:4px
+}
+.stageArrows #moveW:before {transform:rotate(-135deg);margin:0 -4px 0 0}
+.stageArrows #moveE:before {transform:rotate(45deg);margin:0 4px 0 0}
+.stageArrows #moveS:before {transform:rotate(135deg);margin:-4px 0 0}
+#xyReadout {
+  display:block;color:#b7d4f3;text-align:center;
+  font:600 12px/1.4 ui-monospace,monospace;
+  font-variant-numeric:tabular-nums;margin-top:7px;letter-spacing:-.03em
+}
+#workspace .magOptions button {font-size:16px;color:#dceaff;background:#2c415e;border-color:#516583}
+#workspace .magOptions button[aria-pressed=true],#workspace .magOptions button.on {
+  color:#0c2344;background:#a6d8ff;border-color:#bfe5ff;font-weight:750
+}
+#workspace #lensInfo {
+  grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:8px;
+  color:#a7d9ff;background:#172944;border:1px solid #466487;font-size:15px;
+  white-space:normal;word-break:keep-all;line-height:1.25
+}
+#lensInfo span+span {font-size:17px}
+@container stage (min-height:370px) {
+  .magOptions {grid-template-columns:repeat(6,minmax(0,1fr))}
+  .magOptions button {grid-column:span 2}
+  #mag40,#mag63 {grid-column:span 3}
+}
+@container stage (max-height:436px) {
+  #stagePad {gap:8px;padding-top:4px}
+  #xyReadout {margin-top:4px}
+  .stageCaption {display:none}
+}
+@container stage (max-height:369px) {
+  #workspace #lensInfo {grid-column:auto;flex-direction:column;gap:0;font-size:12px;line-height:1.1}
+  #lensInfo span+span {font-size:14px}
+  #stagePad {gap:5px;padding-top:0}
+  #xyReadout {margin-top:2px}
+}
+@container stage (max-height:305px) {
+  #xyReadout {display:none}
+}
+@media(max-width:743px) {
+  #workspace .stageRail {flex-basis:147px;gap:3px;padding:3px}
+  #workspace .stageRail:has(#stageToggle[aria-expanded=false]) {flex-basis:50px;padding-inline:3px}
+  .stageArrows,.magOptions {gap:3px}
+}
+
+#workspace #lensInfo[data-medium=W] {color:#a7daff;border-color:#619ed7;background:#143457}
+#workspace #lensInfo[data-medium=Oil] {color:#ffdc99;border-color:#c29652;background:#43352c}
+#dialog:has(.lensLesson),#dialog:has(.checkoutLab) {max-width:min(93vw,600px);max-height:94dvh;overflow:auto}
+#dialog .lensLesson,#dialog .checkoutLab {font-size:17px;line-height:1.56;overflow-wrap:anywhere}
+#dialog .lensLesson small,#dialog .checkoutLab small {display:block;font-size:14px;line-height:1.55;color:#bdcde3}
+.lensCurrent,.checkoutPrompt {background:#16243b;border:1px solid #49637d;padding:15px;border-radius:12px;margin:0 0 15px}
+#dialog .lensCurrent b,.checkoutLab h4 {color:#9ed6ff;font-size:20px;margin:0 0 8px}
+#dialog .lensCurrent p {margin:4px 0}
+.lensList {display:grid;grid-template-columns:auto 1fr;gap:10px 18px;border-block:1px solid #486081;padding:16px 0;margin:14px 0}
+.lensList b {font-size:16px;color:#cfe0f9}
+.lensList b:nth-of-type(2) {color:#7eceff}
+.lensList b:nth-of-type(3) {color:#ffcf87}
+#dialog .taskList #wrapLesson {color:#c4ffe8;background:#1c4246;border-color:#4b8587}
+#finishLab {background:#1e3747;color:#abf4e1;border:1px solid #467076;min-height:40px;border-radius:7px;padding:5px 13px;font-size:16px}
+#finishLab svg {width:18px;height:18px}
+.checkoutSteps {display:flex;gap:6px;margin-bottom:13px}
+.checkoutSteps span {flex:1;border-top:4px solid #50617b;padding-top:5px;color:#b1bfd5;font-size:14px}
+.checkoutSteps span.now {border-color:#8bceff;color:#bfe7ff;font-weight:bold}
+.checkoutSteps span.past {border-color:#45d1a3;color:#93f3d5}
+.checkoutLab #cleanTools,.checkoutChoices {display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr));margin:16px 0}
+#dialog .checkoutLab button {min-height:54px;padding:11px;white-space:normal;word-break:keep-all;font-size:17px;font-weight:600;line-height:1.4;border-radius:12px;border-color:#57769e;background:#304969;touch-action:manipulation}
+#dialog #cleanTools button {display:flex;flex-direction:column;gap:8px;min-height:165px}
+#dialog #cleanTools button[disabled] {opacity:1;background:#143738;border-color:#57ba9f;color:#9df6d2}
+#cleanTools button svg {width:108px;height:94px}
+#dialog .checkoutLab .positive {color:#acffdc}
+#dialog .checkoutLab .retry {color:#ffcf98}
+#dialog .checkoutLab .checkoutNext {margin:9px 0 12px;width:100%;background:#97ceff;border-color:#b7dcfc;color:#122541;font-weight:700}
+#dialog .checkoutLab .checkoutNext:disabled {opacity:.55;background:#354761;color:#e7f2ff}
+#dialog .checkoutLab .checkoutChoices button[aria-pressed=true] {background:#123d3d;border-color:#82f4ca;color:#99fdda;opacity:1}
+#dialog .checkoutLab .checkoutChoices button:disabled {cursor:default}
+.checkoutDiagram {display:grid;place-items:center;min-height:118px;background:#152338;border:1px solid #405470;border-radius:12px;margin:14px 0;gap:8px;padding:12px}
+.checkoutDiagram svg {width:min(100%,270px);height:130px}
+.checkoutDiagram b {font-size:20px;color:#abe2ff}
+.checkoutLab .badgeMode {display:block;text-align:center;font-size:24px;letter-spacing:.05em;background:#163542;border:1px solid #4ca0a8;border-radius:10px;margin-block:8px;padding:12px;color:#a5f8e2}
+#dialog .checkoutLab .quizFeedback {min-height:49px;font-size:16px;margin-bottom:2px}
+@media(max-width:940px) {
+ #finishLab {padding:4px 8px;font-size:15px}
+ #finishLab svg {display:none}
+}
+@media(max-width:743px) {
+ #finishLab {min-width:39px;min-height:36px;font-size:13px;padding:3px 5px}
+ .top .release,.top .tag {display:none}
+ .top .brand strong {font-size:13px}
+ .top {gap:4px}
+ .top #openStart {min-width:25px;padding:3px}
+ #dialog .checkoutLab,#dialog .lensLesson,#dialog .checkoutLab button {font-size:15px}
+ #dialog .checkoutLab small,#dialog .lensLesson small {font-size:13px}
+ #dialog .lensList {grid-template-columns:1fr;gap:4px}
+ .lensList b:not(:first-child) {margin-top:7px}
+ .checkoutSteps span {font-size:13px}
+}
+@media(max-width:477px) {
+ .top .brand strong {display:none}
+ .top .brand.back svg {display:block;width:23px;height:23px}
+ #workspace #info>div {min-height:18px}
+}
+@media(max-width:355px) {
+ .top .brand.back {display:none}
+ .top .seg button {padding-inline:4px}
+}
+
+#startMovie {clip-path:circle(49.95%);background:#051123}
+#dialog .lensLesson .lensPractice {border-radius:12px;margin:0 0 14px;padding:13px;background:#1b273c}
+#dialog .lensPractice>div {display:flex;gap:8px;flex-wrap:wrap;margin-bottom:7px}
+#dialog .lensPractice button {flex:1;min-height:46px;background:#334b6a;font-size:16px;border:1px solid #537fb1;border-radius:8px}
+#dialog .lensPractice button.on {color:#afffea;border-color:#76dabe;background:#1b4953}
+#dialog .lensPractice .lensAnswer {font-size:16px;min-height:26px;color:#cae4ff}
+
+/* The controller replaces only the settings pane. Keep the specimen visible. */
+#workspace.padOpen .settings {display:none}
+#workspace #controlPad {
+ grid-column:1;grid-row:1/3;background:linear-gradient(125deg,#434f61,#253142 48%,#364254);
+ overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#647790 #172132;color:#eef5ff;
+ box-shadow:inset 0 0 0 1px #71829955,inset 0 2px 5px #ffffff12
+}
+#controlPad .deskTop {
+ position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:9px;
+ padding-left:14px;min-height:45px;background:#1b2637;border-bottom:1px solid #65748a;
+ font:600 17px "Segoe UI",sans-serif;letter-spacing:.015em
+}
+.deskTop>span {width:7px;height:7px;border-radius:50%;background:#88f4d0;box-shadow:0 0 9px #57f8c9}
+#controlPad button {min-height:44px;font-weight:600;font-size:15px;border-radius:7px;touch-action:manipulation;padding:3px}
+#controlPad #padClose {margin-left:auto;background:none;border:0;box-shadow:none;min-width:46px;font-size:27px;font-weight:400;color:#d5e5f6}
+#controlPad .deskBody {padding:12px 9px 15px;max-width:410px;margin:auto}
+.padBezel {border-radius:15px;padding:7px;background:linear-gradient(140deg,#1d2735,#080e16);box-shadow:0 1px 1px #8695aa,inset 0 2px 4px #000a}
+.padScreen {
+ background:linear-gradient(125deg,#153d66,#102641 74%);border:1px solid #49759b;
+ padding:10px 6px 8px;border-radius:9px;box-shadow:inset 0 0 16px #0d1d30;
+ display:grid;gap:7px;grid-template-columns:minmax(0,1fr)
+}
+.padSection,.padLenses,.padQuick,.deskSwitches,.deskHardware {display:flex;align-items:center;gap:5px}
+.padSection {padding:0 2px 1px;color:#dceefe;justify-content:space-between;font-size:16px}
+.padSection small {font:600 11px/1.2 "Segoe UI",sans-serif;letter-spacing:.11em;color:#99c4e8}
+#controlPad .padScreen button {
+ border:1px solid #4b7ea9;color:#e6f4ff;min-width:0;flex:1;
+ background:linear-gradient(#2c5987,#19416c);box-shadow:inset 0 1px #b1dfff22,0 2px 3px #00173544
+}
+#controlPad .padScreen button[aria-pressed=true] {color:#072641;background:linear-gradient(#cef3ff,#7fc8ff);border-color:#b7e9ff;box-shadow:0 0 10px #58c3ff35}
+#controlPad #padMedia {justify-content:space-between;color:#afe3ff;background:#103054;padding-inline:10px}
+#padMedia:after {content:"ⓘ";font-size:17px}
+#controlPad #padFocus {flex:1.75}
+#controlPad #padLight {flex:1.65}
+#controlPad .padLenses {gap:3px}
+#controlPad .padQuick button {font-size:13px;letter-spacing:-.04em}
+#padReadout {
+ display:block;text-align:center;background:#071c30;color:#a9edff;border:1px solid #315479;
+ font:600 14px/1.5 ui-monospace,monospace;letter-spacing:-.02em;font-variant-numeric:tabular-nums;
+ border-radius:6px;padding:7px 3px;white-space:pre-line;overflow-wrap:anywhere
+}
+.deskHardware {justify-content:space-around;gap:8px;margin-block:14px}
+.padHardwareGroup {display:grid;gap:7px;justify-items:center;flex:1;font-size:14px;color:#c6d3e3}
+.padHardwareGroup b {color:white;letter-spacing:.03em;font-size:15px}
+.padHardwareGroup b span {color:#cad6e6;font-weight:500}
+#stickBase,#focusDial {
+ position:relative;width:min(100%,123px);aspect-ratio:1;touch-action:none;cursor:grab;
+ border-radius:50%;user-select:none;-webkit-touch-callout:none;
+ box-shadow:0 1px 1px #c0c8d377,inset 0 1px 5px #000d,0 -1px 1px #0a101b
+}
+#stickBase:focus-visible,#focusDial:focus-visible {outline:2px solid #aae5ff;outline-offset:3px}
+#stickBase:active,#focusDial:active {cursor:grabbing}
+#stickBase *,#focusDial * {pointer-events:none}
+#stickBase {
+ background:radial-gradient(circle at center,#0d131b 37%,#202932 39%,#080e15 43%,#363f48 46%,#121820 50%,#070d16 53%,#2f3740 56%,#101722 59%,#1e2937 60%,#111a27 70%)
+}
+#stickBase svg {position:absolute;inset:0;width:100%;height:100%}
+#stickCap {
+ position:absolute;inset:23%;border-radius:50%;transform:translate(var(--sx,0px),var(--sy,0px));
+ background:radial-gradient(circle at 35% 25%,#4b5663,#212934 53%,#0c111a 74%);
+ border:1px solid #060e16;box-shadow:inset 0 2px 2px #adb9c255,0 5px 1px #0a111b,0 8px 8px #000a
+}
+#stickCap:before {
+ content:"";position:absolute;inset:12%;border-radius:50%;
+ background:radial-gradient(circle,#0d131a 0.6px,transparent 1px) 0 0 / 4px 4px,linear-gradient(160deg,#141b25,#34404e);
+ box-shadow:inset 0 2px 4px #05080d,0 1px 1px #a5b6c047
+}
+#focusDial {background:repeating-conic-gradient(#bcc5d3 0deg 1deg,transparent 1deg 10deg),#1a2534;border:5px solid #1a2432}
+.dialGrip {
+ position:absolute;inset:6%;border-radius:50%;transform:rotate(var(--rotation,0deg));
+ background:repeating-conic-gradient(#0d141d 0deg 1.6deg,#8995a1 2.4deg,#3e4955 4.4deg,#10151e 5deg);
+ box-shadow:0 0 0 2px #131b26,0 2px 7px #0009
+}
+.dialGrip:before {
+ content:"";position:absolute;inset:9%;border-radius:50%;
+ background:radial-gradient(circle,#323d4a 36%,transparent 37%),repeating-radial-gradient(#fff1 0 1px,transparent 1px 3px),conic-gradient(#95a2ad,#e6e9ee,#8f9cab,#dfe4e9,#808b9b,#dae2e9,#95a2ad);
+ box-shadow:0 0 0 1px #e1e6eb,inset 0 0 0 2px #465260,0 2px 6px #000a
+}
+.dialGrip span {position:absolute;left:48%;width:4%;top:9%;height:17%;background:#1a4e7c;border-radius:2px;box-shadow:0 0 0 1px #d9f2ff}
+.deskSwitches {gap:7px}
+#controlPad .deskSwitches button {
+ min-width:46px;border:1px solid #0f1824;color:#eff8ff;
+ background:linear-gradient(#445266,#263649);box-shadow:inset 0 1px 1px #9aaabc88,0 2px 0 #101927,0 3px 3px #10192799
+}
+#controlPad .deskSwitches button:active {transform:translateY(2px);box-shadow:inset 0 2px 4px #0d1627}
+#controlPad #padMinus,#controlPad #padPlus {font-size:24px;touch-action:none}
+#padStep {flex:1}
+@media(max-width:1049px) {
+ #workspace.padOpen .docs {display:none}
+}
+@media(max-width:743px) {
+ #workspace.padOpen .bottom {display:none}
+ #workspace #controlPad {grid-row:2}
+ #controlPad .deskBody {padding-block:6px 12px}
+ .deskHardware {margin-block:8px}
+}
+@media(min-width:744px) and (max-height:780px) {
+ #controlPad .deskBody {padding-block:7px 10px}
+ #stickBase,#focusDial {width:min(100%,110px)}
+ .deskHardware {margin-block:10px}
+ .padHardwareGroup {gap:4px}
+}
+
+#openPad {min-height:42px;border-radius:8px;padding:4px 13px;gap:0;font-weight:600;font-size:16px;background:#293e5d;border:1px solid #5e80a6;color:#d5ebff}
+#openPad span {margin-right:.26em}
+#openPad svg {margin-right:6px}
+#openPad[aria-expanded=true] {background:#9ad2ff;color:#072341}
+#workspace #padMask {position:absolute;z-index:7;inset:0;background:#040c19;display:grid;place-items:center;white-space:pre-line;text-align:center;word-break:keep-all;line-height:1.7;font-size:17px;padding:12px;color:#b9d9ff}
+#workspace #padMask[hidden],#workspace #controlPad[hidden] {display:none}
+#workspace #padReadout {font-size:14px;white-space:normal;min-height:31px}
+#workspace #padMedia {width:100%;font-size:16px}
+#workspace #padLight {padding-inline:3px}
+#workspace #padStep {min-width:114px}
+#workspace #focusDial:focus-visible,#workspace #stickBase:focus-visible {outline:3px solid #80caff;outline-offset:3px}
+@media(max-width:1160px) {
+ .top .tag {display:none}
+ #openPad {padding-inline:8px}
+}
+@media(max-width:1020px) {
+ .top .release,.top #basics span,.top #guide span {display:none}
+}
+@media(max-width:850px) {
+ #openPad span {display:none}
+ .top {gap:6px}
+ #openPad {padding-inline:7px}
+}
+@media(max-width:743px) {
+ #openPad {font-size:13px;padding:3px 5px;min-height:36px;min-width:38px}
+ #openPad svg,.top #openStart span {display:none}
+ .top .seg button {padding-inline:5px}
+}
+@media(max-width:410px) {
+ .top {padding-inline:4px;gap:3px}
+ .top .brand.back {display:none}
+ .top button.plain {min-width:24px;padding-inline:3px}
+}
+@media(max-width:344px) {
+ .top .seg button {font-size:10px;padding-inline:3px}
+ .top #guide,.top #basics {min-width:18px;padding-inline:2px}
+}
+
+#homeCases {border:1px solid #536d92;background:#162e4d;border-radius:12px;min-height:44px;font-size:16px;gap:8px;padding:7px 16px;color:#e0f3ff;font-weight:600}
+#homeCases svg {color:#ffdc94;width:21px;height:21px}
+#startScreen .startFoot {padding-top:8px}
+#dialog:has(.caseLab),#dialog:has(.caseIndex) {max-height:94dvh;overflow:auto;width:min(94vw,850px);max-width:none}
+#dialog:has(.caseIndex) {max-width:min(94vw,595px)}
+#dialog .caseIndex,#dialog .caseLab {font-size:17px;line-height:1.5}
+#dialog .caseIndex h4 {font-size:16px;color:#acd6ff;margin:12px 0 5px}
+#dialog .caseItem,#dialog .casePick,#dialog .caseNav button,#dialog #compareCase {
+ min-height:46px;font-size:16px;line-height:1.45;border:1px solid #496383;
+ padding:8px 12px;background:#304460;white-space:normal;text-align:left;border-radius:9px
+}
+#dialog .caseItem,#dialog .casePick {display:flex;width:100%;gap:11px;justify-content:flex-start;margin:6px 0;word-break:keep-all}
+.caseItem span,.casePick span {color:#8fd4ff;font-size:15px;font-weight:650}
+.caseItem b {margin-left:auto}
+#dialog .caseLab {display:grid;grid-template-columns:minmax(240px,42%) minmax(0,1fr);gap:21px}
+.caseText h4 {font-size:22px;font-weight:700;margin:0 0 8px;color:#daeeff}
+.casePhoto {align-self:start;position:sticky;top:73px}
+#caseImage {display:block;width:100%;aspect-ratio:1;border-radius:10px;border:1px solid #7295bc;background:#0d1827}
+.caseVisual {display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:10px;flex-wrap:wrap;font-size:15px}
+#caseView {color:#dbedff}
+#dialog #compareCase {color:#b2dfff;font-weight:650;background:#172e49;border-color:#678ec1}
+#dialog #compareCase[aria-pressed=true] {color:#aef5de;background:#0e4646}
+#dialog .casePick.correct {background:#184444;color:#cbfff1;border-color:#67dcb0}
+#dialog .casePick[hidden] {display:none}
+#dialog #caseNote {line-height:1.55;scroll-margin-top:70px}
+#dialog #caseNote:not(:empty) {margin-top:14px;padding:13px;background:#18273d;border-radius:10px}
+#dialog #caseNote strong {display:block;color:#a8f8d9;margin-bottom:5px}
+#caseNote.tryAgain {color:#ffe1ae}
+#dialog #caseNote p:last-child {margin:0}
+.caseNav {display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid #48607a;padding-top:14px;margin-block:14px 10px}
+#dialog #caseNext {background:#a5d6ff;color:#11223d;font-weight:700}
+#dialog .caseDisclaimer {font-size:13px;display:block;color:#b6c7de;line-height:1.5}
+#dialog:has(.caseLab) #actions {display:none}
+#dialog:has(.caseLab) #body {padding-bottom:17px}
+#dialog:has(.firstCard) #actions {gap:6px}
+#dialog:has(.firstCard) #actions button {padding-inline:12px}
+@media(max-width:743px) {
+ #dialog .caseLab {display:flex;flex-direction:column;gap:10px}
+ .casePhoto {position:static;width:min(100%,330px);align-self:center}
+ #caseImage {width:min(100%,33dvh);margin:auto}
+ #dialog .caseLab,#dialog .caseIndex,#dialog .caseItem,#dialog .casePick,#dialog #compareCase {font-size:15px}
+ .caseText h4 {font-size:19px}
+ #homeCases {font-size:14px;min-height:44px;padding-inline:9px}
+ #startScreen .startFoot {display:grid;grid-template-columns:auto 1fr;gap:6px;padding-top:5px}
+ #startScreen .startFoot>span:first-of-type {grid-column:1/3;grid-row:2}
+ #startScreen .startFoot>span:last-child {text-align:right}
+}
+@media(max-height:750px) {
+ #dialog .caseItem {min-height:44px;padding-block:5px}
+ #dialog .caseIndex h4 {margin-top:9px}
+ #dialog:has(.firstCard) #actions {padding-block:6px 13px}
+}
