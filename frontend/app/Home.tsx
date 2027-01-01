@@ -30,14 +30,6 @@ function researchTools(ko: boolean) {
       tags: ko ? ["가설 7개 · 임팩트 등급", "Word 보고서"] : ["7 hypotheses · Impact ratings", "Word report"],
       sample: "hypotheses",
     },
-    {
-      slug: "figurelab",
-      name: "FigureLab",
-      description: ko
-        ? "데이터 표를 편집하고 그룹 간 차이나 시간에 따른 변화를 그래프로 그립니다. 논문용 색상 팔레트를 제공하며 그래프를 SVG 또는 PNG로 저장할 수 있습니다. 데이터는 브라우저에서만 처리하며, 베타 버전에서는 아직 통계 검정을 지원하지 않습니다."
-        : "Edit data tables and plot group differences or changes over time. Choose a color palette and export your figures as SVG or PNG files. Your data stays in your browser. This beta is in Korean and does not yet support statistical tests.",
-      tags: ko ? ["그룹 비교", "시계열 그래프", "SVG / PNG", "로컬 데이터 처리"] : ["Group comparisons", "Time series", "SVG / PNG", "Local processing"],
-    },
   ];
 }
 
@@ -48,44 +40,29 @@ function ResearchTools({ locale, widget, reviews }: { locale: Locale; widget: Wi
       <h2 id="research-tools" className="mb-3 text-lg font-semibold text-zinc-100">{ko ? "연구 도구" : "Research tools"}</h2>
       <div className="grid gap-4">
         {researchTools(ko).map(({ slug, name, description, tags, sample }) => {
-          const external = slug === "figurelab";
           return (
-            <article key={slug} className={`flex min-w-0 flex-col rounded-2xl border transition-colors ${sample
-              ? "border-violet-400/25 bg-violet-400/5 hover:border-violet-400/60"
-              : "border-zinc-700/80 bg-zinc-900/40 hover:border-amber-300/60"}`}>
+            <article key={slug} className="flex min-w-0 flex-col rounded-2xl border transition-colors border-violet-400/25 bg-violet-400/5 hover:border-violet-400/60">
               <a
-                href={external ? "/tools/figurelab/index.html" : `${ko ? "" : "/en"}/tools/${slug}`}
-                target={external ? "_blank" : undefined}
-                rel={external ? "noopener noreferrer" : undefined}
+                href={`${ko ? "" : "/en"}/tools/${slug}`}
                 aria-labelledby={`${slug}-title ${slug}-action`}
                 className="group flex flex-1 flex-col rounded-2xl p-4 sm:p-6"
               >
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <h3 id={`${slug}-title`} lang="en" className="text-lg font-semibold leading-tight text-zinc-50 sm:text-xl">{name}</h3>
-                  {sample ? (
-                    <span id={`${slug}-action`} className="inline-flex items-center gap-2 rounded-lg bg-violet-300 px-3 py-2 text-sm font-semibold text-zinc-950 group-hover:bg-violet-200">
-                      {ko ? "시작하기" : "Get started"} <span aria-hidden="true">→</span>
-                    </span>
-                  ) : (
-                    <span className="rounded-full bg-amber-400/10 px-2.5 py-1 text-xs font-medium text-amber-300">{ko ? "베타" : "Beta"}</span>
-                  )}
+                  <span id={`${slug}-action`} className="inline-flex items-center gap-2 rounded-lg bg-violet-300 px-3 py-2 text-sm font-semibold text-zinc-950 group-hover:bg-violet-200">
+                    {ko ? "시작하기" : "Get started"} <span aria-hidden="true">→</span>
+                  </span>
                 </div>
                 <p className="mb-4 break-keep text-pretty text-sm leading-relaxed text-zinc-300">{description}</p>
                 <div className="mt-auto flex flex-wrap gap-2">
-                  {(sample ? [...tags, "Claude / GPT / Gemini / OpenRouter"] : tags).map(tag => (
+                  {[...tags, "Claude / GPT / Gemini / OpenRouter"].map(tag => (
                     <span key={tag} className="rounded-md bg-zinc-800 px-2 py-1 text-xs leading-5 text-zinc-300">{tag}</span>
                   ))}
                 </div>
-                {sample ? (
-                  <div className="mt-3 flex min-h-5 flex-wrap items-center gap-x-4 gap-y-1 [&>*]:mt-0">
-                    <ReportCount widget={widget} slug={slug} locale={locale} />
-                    <AverageRating reviews={reviews} slug={slug} locale={locale} />
-                  </div>
-                ) : (
-                  <span id={`${slug}-action`} className="mt-5 text-sm font-medium text-amber-200 group-hover:underline">
-                    {ko ? "새 탭에서 열기" : "Open in a new tab"} <span aria-hidden="true">↗</span>
-                  </span>
-                )}
+                <div className="mt-3 flex min-h-5 flex-wrap items-center gap-x-4 gap-y-1 [&>*]:mt-0">
+                  <ReportCount widget={widget} slug={slug} locale={locale} />
+                  <AverageRating reviews={reviews} slug={slug} locale={locale} />
+                </div>
               </a>
               {sample && (
                 <div className="mx-4 flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-violet-300/20 py-3 sm:mx-6">

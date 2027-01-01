@@ -74,7 +74,11 @@ for (const locale of ["ko", "en"]) {
     assert.equal(labLinks.length, 2);
     assert.equal(labLinks[0][2], "Lab Simulator");
     assert.ok(labLinks[0].index < html.indexOf('id="research-tools"'));
-    assert.ok(labLinks[1].index > html.indexOf("FigureLab"));
+    assert.doesNotMatch(html, /figurelabs?/i);
+    const researchTools = html.indexOf('id="research-tools"');
+    const sectionEnd = html.indexOf("</section>", researchTools);
+    assert.ok(researchTools >= 0 && sectionEnd > researchTools && labLinks[1].index > sectionEnd);
+    assert.equal(html.slice(researchTools, sectionEnd).match(/<article\b/g)?.length, 2);
     assert.ok(labLinks[1][2].includes(ko ? "동물 수술 장면 포함" : "Contains animal surgery"));
     assert.ok(html.includes('href="#reviews-surgery-trainer"'));
     assert.ok(html.includes('id="reviews-surgery-trainer"'));
@@ -121,6 +125,11 @@ for (const locale of ["ko", "en"]) {
       assert.equal(openGraph.url, alternates.canonical);
       assert.equal(openGraph.locale, ko ? "ko_KR" : "en_US");
       assert.equal(twitter.images[0].url, "/site-card.png");
+      if (path === "") {
+        for (const data of [page.metadata, openGraph, twitter]) {
+          assert.doesNotMatch(data.description, /figurelabs?|plot data/i);
+        }
+      }
       if (path === "/tools/surgery-trainer") {
         assert.match(openGraph.title, /Mouse Stereotaxic Trainer/);
         const html = renderToStaticMarkup(createElement(page.default));
