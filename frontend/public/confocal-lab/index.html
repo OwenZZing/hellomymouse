@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex,follow">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
-<title>Confocal Lab · ZEN Blue 연습실 v0.14.3 (베타) | Hellomymouse</title>
+<title>Confocal Lab · ZEN Blue 연습실 v0.14.4 (베타) | Hellomymouse</title>
 <style>*{box-sizing:border-box}
 :root{color-scheme:dark;--line:#161f30;--blue:#568fff;--sky:#abd1ff;--muted:#afbed3;--panel:#323e53;--glow:#72b1ff;--fg:#eef4ff;--button:linear-gradient(#495771,#354158)}
 body{margin:0;background:#121924;color:var(--fg);font:13px/1.4 "Segoe UI","Malgun Gothic","Apple SD Gothic Neo",sans-serif;height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden;user-select:none}
@@ -270,6 +270,13 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
 .optics .opx-focus{display:flex;align-items:center;justify-content:center;gap:10px;margin:9px 0;padding:5px 14px;background:#21324b;border:1px solid #415a7d;border-radius:6px;min-height:39px}
 .optics .opx-focus .opx-end{font-size:11px;color:#b7cbe7}
 .optics .opx-focus output{min-width:67px;text-align:right;color:#93d1ff;font:600 14px Consolas,monospace}
+#intro .opx-focus{padding:4px 10px 4px 5px;gap:8px;font-variant-numeric:tabular-nums}
+#intro .opx-focus label{white-space:nowrap}
+#intro .opx-focus input{min-height:44px;touch-action:pan-y}
+#intro .opx-focus button{width:44px;height:44px;flex:none;padding:0;border-radius:9px;color:#dbedff;background:#162d4e;border:1px solid #8fb4df99}
+#intro .opx-focus button[aria-pressed=true]{color:#96ffe2;background:#103f4b;border-color:#65e7cbad}
+.zPlayback[aria-pressed=true] .zPlay,.zPlayback[aria-pressed=false] .zPause{display:none}
+#startOptics:not(.filmReady) #startMovie{opacity:0}
 .optics .opx-focus input{flex:1;min-width:40px;padding:0}
 .optics .opx-note{color:#d8e4f4;word-break:keep-all;line-height:1.6;font-size:14px}
 .optics .opx-note b{color:#94d3ff}
@@ -397,17 +404,6 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
 }
 </style>
 <style>
-#workspace #stageToggle[aria-expanded=true] {grid-column:1/-1;flex-direction:row;gap:6px}
-@container stage (max-height:480px) {
-  #stagePad {gap:6px;padding-top:2px}
-  #stagePad .stageCaption {display:none}
-}
-@container stage (max-height:188px) {
-  #workspace .stageRail:has(#stageToggle[aria-expanded=false])>button {min-height:clamp(32px,calc(25cqh - 3px),44px)}
-  #stageToggle[aria-expanded=false] svg {display:none}
-}
-</style>
-<style>
 #dialog:has(.mediumTrainer) {width:min(94vw,490px);max-width:94vw;max-height:94dvh;overflow:auto}
 #dialog:has(.mediumTrainer) #actions {display:none}
 #dialog:has(.mediumTrainer) #body {padding:16px}
@@ -418,11 +414,10 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
 #mediumW {color:#93e6ff}
 #mediumOil {color:#ffda8a}
 #dialog .mediumTrainer small {display:block;font-size:13px;line-height:1.5;margin-top:14px;color:#c6d6ed}
-#workspace .stageRail button.firstTarget,#workspace #trackList button.firstTarget {background:#66491e;color:#fff4c8;outline:3px solid #ffda73;outline-offset:-3px}
+#workspace #controlPad .padLenses button.firstTarget,#workspace .imageTabs button.firstTarget,#workspace #trackList button.firstTarget {background:#66491e;color:#fff4c8;outline:3px solid #ffda73;outline-offset:-3px}
 @media(max-width:743px){
  #mediumStep {font-size:16px}
  #dialog:has(.mediumTrainer) #body {padding:12px}
- .guided+#workspace .stageRail:has(.firstTarget) #stagePad .stageDrive {display:none}
 }
 </style>
 <style>
@@ -479,8 +474,9 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
  #dialog .setupNav{margin-top:10px}
 }
 </style>
-  <link id="hmm-theme" rel="stylesheet" href="./hmm-optics.css">
+  <link id="hmm-theme" rel="stylesheet" href="./hmm-optics.css?v=0144">
   <script src="../visual-mode.js"></script>
+  <link rel="stylesheet" href="./viewer-v0144.css">
 </head>
 <body>
 <dialog id="startScreen" aria-labelledby="startTitle" open>
@@ -552,17 +548,17 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
           </svg>
         </div>
         <div class="startFocus">
-          <button type="button" id="startAuto" aria-label="자동 초점" aria-pressed="true">
-            <svg viewBox="0 0 24 24" aria-hidden="true" width="20" height="20" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round"><path d="M3 8V4a1 1 0 0 1 1-1h4m8 0h4a1 1 0 0 1 1 1v4m0 8v4a1 1 0 0 1-1 1h-4m-8 0H4a1 1 0 0 1-1-1v-4"/><circle cx="12" cy="12" r="4"/></svg>
+          <button type="button" id="startAuto" class="zPlayback" aria-label="Z축 자동 재생" aria-pressed="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true" width="22" height="22" fill="currentColor"><path class="zPlay" d="M7 4v16l13-8z"/><path class="zPause" d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
           </button>
           <label for="startZ">Z</label>
           <input type="range" id="startZ" aria-label="표본 미리보기 초점 Z" aria-describedby="startHelp" min="-6" max="6" step=".1" value="-5.8">
           <output for="startZ" id="startDepth" aria-live="off">-5.8 µm</output>
         </div>
-        <span id="startHelp">표본을 위아래로 밀거나 Z 바를 움직이면 직접 조절할 수 있어요.</span>
+        <span id="startHelp">표본을 위아래로 밀거나 Z 바를 움직여 보세요. 재생 버튼을 누르면 초점이 다시 움직여요.</span>
       </div>
     </div>
-    <div class="startFoot"><div class="startExtras"><button id="homeCases" type="button" aria-haspopup="dialog"><i data-i="bulb"></i>트러블슈팅</button><div id="homeReview"></div></div><span>가상 표본을 사용하는 교육용 시뮬레이터입니다.</span><span>v0.14.3 <b>베타</b></span></div>
+    <div class="startFoot"><div class="startExtras"><button id="homeCases" type="button" aria-haspopup="dialog"><i data-i="bulb"></i>트러블슈팅</button><div id="homeReview"></div></div><span>가상 표본을 사용하는 교육용 시뮬레이터입니다.</span><span>v0.14.4 <b>베타</b></span></div>
   </div>
 </dialog>
 
@@ -570,9 +566,6 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
   <a class="brand back" target="_top" href="/#lab-simulator" aria-label="Lab Simulator 목록으로"><svg viewBox="0 0 40 40" aria-hidden="true"><g fill="none" stroke-width="3.1"><circle cx="20" cy="13" r="10" stroke="#79aaff"/><circle cx="12.5" cy="25.5" r="10" stroke="#50e2ad"/><circle cx="27.5" cy="25.5" r="10" stroke="#ff728c"/></g></svg><strong>Confocal Lab</strong><span class="release">베타</span><span id="scopeTag" class="tag">ZEN Blue 연습실</span></a>
   <button class="plain" id="openStart" title="첫 화면" aria-label="첫 화면"><i data-i="home"></i><span>첫 화면</span></button>
   <div class="push"></div><div class="seg"><button id="lesson" class="on" title="과제 선택">과제 실습 ▾</button><button id="free">자유 연습</button></div>
-  <button id="openPad" type="button" aria-label="컨트롤 패드" aria-controls="controlPad" aria-expanded="false" title="터치스크린 · 조이스틱 · 초점 다이얼">
-    <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="4"/><path d="M6 9h5m-2.5-2.5v5M15 14h.25M18 11h.25M6 17h7"/></svg>
-    <span>컨트롤 </span>패드</button>
   <button type="button" id="finishLab" title="촬영 후 정리" aria-label="촬영 후 정리"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v9M6 6a9 9 0 1 0 12 0"/></svg>정리</button>
   <button class="plain" id="basics" title="기초 튜토리얼"><i data-i="book"></i><span>인트로</span></button>
   <button class="plain" id="guide" title="도움말 및 참고 자료" aria-label="도움말 및 참고 자료">?<span>도움말</span></button>
@@ -591,55 +584,6 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
   <div class="push"></div><button id="faultBtn" type="button" aria-haspopup="dialog" hidden>돌발 상황 ON</button><button id="hint"><i data-i="bulb"></i>힌트</button><button class="primary" id="judge">확인</button>
 </div>
 <main id="workspace" data-panel="view">
-<section id="controlPad" class="pane" hidden aria-label="현미경 조작 패드">
-  <div class="deskTop">
-    <span aria-hidden="true"></span><strong>Control Pad</strong>
-    <button id="padClose" type="button" aria-label="조작 패드 닫기" title="촬영 프로그램으로 돌아가기">×</button>
-  </div>
-  <div class="deskBody">
-    <div class="padBezel">
-      <div class="padScreen">
-        <div class="padSection"><b>대물렌즈</b><small>OBJECTIVE</small></div>
-        <div class="padLenses" role="group" aria-label="대물렌즈 선택">
-          <button id="padMag5" type="button" aria-pressed="false">5×</button>
-          <button id="padMag10" type="button" aria-pressed="false">10×</button>
-          <button id="padMag20" type="button" aria-pressed="false">20×</button>
-          <button id="padMag40" type="button" aria-pressed="false">40×</button>
-          <button id="padMag63" type="button" aria-pressed="false">63×</button>
-        </div>
-        <button id="padMedia" type="button" aria-haspopup="dialog" title="침지 매질과 렌즈 안내">렌즈와 침지 매질</button>
-        <div class="padQuick">
-          <button id="padSF" type="button" aria-pressed="false" title="SF 대기 모드">SF</button>
-          <button id="padLight" type="button" aria-pressed="false">조명 OFF</button>
-          <button id="padHome" type="button" aria-label="XY 원점으로">원점</button>
-          <button id="padFocus" type="button">Find Focus</button>
-        </div>
-        <output id="padReadout" aria-label="현재 위치와 초점" aria-live="off">X 0 · Y 0 · Z 0.0 µm</output>
-      </div>
-    </div>
-    <div class="deskHardware">
-      <div class="padHardwareGroup">
-        <b>XY <span>이동</span></b>
-        <div id="stickBase" tabindex="0" role="group" aria-label="XY 조이스틱" aria-describedby="stickHelp">
-          <svg viewBox="0 0 120 120" fill="#a9b4c4" aria-hidden="true"><path d="M60 5l-4 6h8zM5 60l6-4v8zM115 60l-6-4v8zM60 115l-4-6h8z"/></svg>
-          <div id="stickCap"></div>
-        </div>
-        <span id="stickHelp">밀어서 이동</span>
-      </div>
-      <div class="padHardwareGroup">
-        <b>Z <span>초점</span></b>
-        <div id="focusDial" tabindex="0" role="slider" aria-label="Z 초점 다이얼" aria-valuemin="-25" aria-valuemax="25" aria-valuenow="0" aria-describedby="dialHelp"><div class="dialGrip"><span></span></div></div>
-        <span id="dialHelp">돌려서 조절</span>
-      </div>
-    </div>
-    <div class="deskSwitches">
-      <button id="padMinus" type="button" aria-label="Z 감소">−</button>
-      <button id="padStep" type="button" title="조동과 미동 전환">미동 · 0.1 µm</button>
-      <button id="padPlus" type="button" aria-label="Z 증가">+</button>
-    </div>
-  </div>
-</section>
-
 <section class="settings pane" aria-label="촬영 설정">
  <nav class="workTabs" id="benchTabs"><button id="lasProject" aria-haspopup="dialog" hidden>Projects <span id="lasProjectCount">0</span></button><button id="locateTab" data-page="locate"><i data-i="cross"></i>Locate</button><button id="acqTab" data-page="acq" class="on"><i data-i="camera"></i>Acquisition</button><button id="processTab" data-page="process"><i data-i="layers"></i>Processing</button></nav>
  <div class="scroll">
@@ -731,7 +675,7 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
     <b class="tabHeading">무엇을 찍을까요?</b>
     <p>먼저 가상 슬라이드에서 관찰할 구조가 선명한 곳을 찾아요. 여기서는 파란 핵과 초록색 가지를 함께 담아 볼게요.</p>
     <button class="primary" id="findSample"><i data-i="cross"></i> Find Focus · 초점 찾기</button>
-    <p>영상 옆 XY를 열고 화살표로 관찰 위치를 옮겨 보세요. 가운데 버튼은 원점으로 돌아가요. 5×에서 구역을 찾고 배율을 올리면 그 중심을 더 크게 찍어요.</p><button id="lensLearn">대물렌즈 · 물과 오일 알아보기</button><p>XY 좌표는 20× 한 시야 폭을 1로 둔 상대 위치예요. 아래 + 버튼은 저장 범위를 바꾸지 않고 화면만 확대해요.</p>
+    <p>오른쪽 아래의 XY 조이스틱으로 위치를 옮기고 Z 다이얼로 초점을 맞춰 보세요. 패드의 원점을 누르면 처음 위치로 돌아가요. 작은 화면에서는 렌즈 · 패드를 눌러 배율을 바꿔요.</p><button id="lensLearn">대물렌즈 · 물과 오일 알아보기</button><p>XY 좌표는 20× 한 시야 폭을 1로 둔 상대 위치예요. 아래 + 버튼은 저장 범위를 바꾸지 않고 화면만 확대해요.</p>
     <button id="center">화면 확대 초기화</button>
     <div class="tabInfoBox"><b>촬영 전 확인</b><p>원하는 구조가 보이나요? 초점은 맞나요? 필요한 색을 골랐다면 Acquisition에서 신호가 너무 밝거나 어둡지 않은지 확인해요.</p></div>
     <button id="toAcq">Acquisition으로 →</button>
@@ -755,40 +699,18 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
 </section>
 <section class="viewer pane">
   <div class="imageBar"><span id="runMark"></span><b id="imgTitle">Reference</b><div class="push"></div><span id="status">Reference</span><button id="photoOpen" type="button" hidden aria-haspopup="dialog" title="선택한 촬영본을 채널별로 내보내기"><i data-i="save"></i>Export</button><button id="enlarge" title="시야 확대" aria-label="시야 확대" class="plain"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 8V2h6m4 0h6v6m0 4v6h-6m-4 0H2v-6"/></svg></button><button id="openDocs" class="plain" aria-label="Images and Documents"><i data-i="folder"></i></button></div>
+  <nav class="imageTabs" id="imageTabs" aria-label="영상 보기">
+    <button id="twoD" type="button" class="on" aria-pressed="true" aria-controls="area" title="현재 영상의 표시 설정으로 돌아가기">Preview</button>
+    <button id="split" type="button" aria-pressed="false" aria-controls="area" title="채널별로 나눠 보기">Split</button>
+    <button id="mergeView" type="button" aria-pressed="false" aria-controls="area" title="촬영된 채널을 모두 합쳐 보기">Merge</button>
+    <button id="volOpen" type="button" disabled aria-label="3D 보기" aria-haspopup="dialog" aria-controls="volDialog" title="두 단면 이상 촬영한 Z-Stack에서 3D를 열 수 있어요.">3D</button>
+    <button id="infoView" type="button" aria-pressed="false" aria-controls="imageDetails" title="현재 영상의 촬영 조건과 신호 정보">Image Info</button>
+  </nav>
   <div class="imaging">
-    <div class="sidebar stageRail"><button id="twoD" class="on" title="한 화면에서 보기">2D</button><button id="split" title="채널별로 나눠 보기">Split</button>
-      <button id="volOpen" type="button" disabled aria-label="3D 보기" aria-haspopup="dialog" aria-controls="volDialog" title="두 단면 이상 촬영한 Z-Stack에서 3D를 열 수 있어요.">3D</button>
-      <button type="button" id="stageToggle" aria-controls="stagePad" aria-expanded="true" aria-label="XY 이동과 대물렌즈 패널" title="XY 이동과 대물렌즈 패널 열기·닫기">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4"/>
-        </svg>
-        <span>XY</span>
-      </button>
-      <div id="stagePad">
-        <div class="stageDrive" role="group" aria-label="표본 위치 조절">
-          <div class="stageCaption">표본 이동 <span>XY</span></div>
-          <div class="stageArrows">
-            <button type="button" id="moveN" aria-label="위로 이동" title="위로 이동"></button>
-            <button type="button" id="moveW" aria-label="왼쪽으로 이동" title="왼쪽으로 이동"></button>
-            <button type="button" id="moveOrigin" aria-label="표본 원점으로" title="표본 원점으로"><i data-i="cross"></i></button>
-            <button type="button" id="moveE" aria-label="오른쪽으로 이동" title="오른쪽으로 이동"></button>
-            <button type="button" id="moveS" aria-label="아래로 이동" title="아래로 이동"></button>
-          </div>
-          <output id="xyReadout" aria-label="표본 위치" aria-live="off">X 0 · Y 0</output>
-        </div>
-        <div class="stageLens" role="group" aria-label="대물렌즈 배율과 침지 매질">
-          <div class="stageCaption">대물렌즈</div>
-          <div class="magOptions">
-            <button type="button" id="mag5" aria-pressed="false">5×</button>
-            <button type="button" id="mag10" aria-pressed="false">10×</button>
-            <button type="button" id="mag20" aria-pressed="false">20×</button>
-            <button type="button" id="mag40" aria-pressed="false">40×</button>
-            <button type="button" id="mag63" aria-pressed="false">63×</button>
-            <button type="button" id="lensInfo" title="대물렌즈와 물·오일 침지 알아보기" aria-haspopup="dialog"><span id="mediumName">건식</span><span aria-hidden="true">ⓘ</span></button>
-          </div>
-        </div>
-      </div>
-    </div>
+    <section id="imageDetails" tabindex="0" aria-label="현재 영상 정보" hidden>
+      <h2 id="infoHeading">Image Info</h2>
+      <div id="info"></div>
+    </section>
     <div class="canvasArea" id="area">
      <canvas id="screen" width="512" height="512" aria-label="형광 이미지"></canvas>
      <div id="padMask" hidden></div><div id="overlayGrid" hidden></div>
@@ -821,12 +743,11 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
    </div>
  </section>
 </section>
+<div class="rightStack">
 <aside class="docs pane">
  <h2 id="labDocs"><i data-i="folder"></i> Images and Documents</h2>
  <div class="docList" id="docList"></div>
  <div class="docBar"><button id="reuse" title="선택한 문서의 촬영 설정 복원"><i data-i="rotate"></i> Reuse</button><button id="save" type="button" aria-haspopup="dialog" title="선택한 촬영본 내보내기"><i data-i="save"></i> Export</button></div>
- <h2>Image Info</h2>
- <div id="info"></div>
  <div class="push"></div>
  <div class="coach">
    <div class="coachTitle"><i data-i="book"></i>실습 노트 <button class="plain" id="replay" title="과제 처음부터 시작" aria-label="과제 처음부터 시작"><i data-i="rotate"></i></button></div>
@@ -834,8 +755,61 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
    <div class="feed" id="feedback" role="status"></div>
  </div>
 </aside>
+<section id="controlPad" class="pane" aria-label="현미경 조작 패드">
+  <div class="deskTop">
+    <span aria-hidden="true"></span><strong>Control Pad</strong>
+    <button id="padClose" type="button" aria-label="조작 패드 축소" title="작은 패드로 돌아가기">×</button>
+  </div>
+  <div class="deskBody">
+    <div class="padBezel">
+      <div class="padScreen">
+        <div class="padSection"><b>대물렌즈</b><small>OBJECTIVE</small></div>
+        <div class="padLenses" role="group" aria-label="대물렌즈 선택">
+          <button id="padMag5" type="button" aria-pressed="false">5×</button>
+          <button id="padMag10" type="button" aria-pressed="false">10×</button>
+          <button id="padMag20" type="button" aria-pressed="false">20×</button>
+          <button id="padMag40" type="button" aria-pressed="false">40×</button>
+          <button id="padMag63" type="button" aria-pressed="false">63×</button>
+        </div>
+        <button id="padMedia" type="button" aria-haspopup="dialog" title="침지 매질과 렌즈 안내">렌즈와 침지 매질</button>
+        <div class="padQuick">
+          <button id="padSF" type="button" aria-pressed="false" title="SF 대기 모드">SF</button>
+          <button id="padLight" type="button" aria-pressed="false">조명 OFF</button>
+          <button id="padHome" type="button" aria-label="XY 원점으로">원점</button>
+          <button id="padFocus" type="button">Find Focus</button>
+        </div>
+        <output id="padReadout" aria-label="현재 위치와 초점" aria-live="off">X 0 · Y 0 · Z 0.0 µm</output>
+      </div>
+    </div>
+    <div class="deskHardware">
+      <div class="padHardwareGroup">
+        <b>XY <span>이동</span></b>
+        <div id="stickBase" tabindex="0" role="group" aria-label="XY 조이스틱" aria-describedby="stickHelp">
+          <svg viewBox="0 0 120 120" fill="#a9b4c4" aria-hidden="true"><path d="M60 5l-4 6h8zM5 60l6-4v8zM115 60l-6-4v8zM60 115l-4-6h8z"/></svg>
+          <div id="stickCap"></div>
+        </div>
+        <span id="stickHelp">밀어서 이동</span>
+      </div>
+      <div class="padHardwareGroup">
+        <b>Z <span>초점</span></b>
+        <div id="focusDial" tabindex="0" role="slider" aria-label="Z 초점 다이얼" aria-valuemin="-25" aria-valuemax="25" aria-valuenow="0" aria-describedby="dialHelp"><div class="dialGrip"><span></span></div></div>
+        <span id="dialHelp">돌려서 조절</span>
+      </div>
+    </div>
+    <div class="deskSwitches">
+      <button id="padMinus" type="button" aria-label="Z 감소">−</button>
+      <button id="padStep" type="button" title="조동과 미동 전환">미동 · 0.1 µm</button>
+      <button id="padPlus" type="button" aria-label="Z 증가">+</button>
+    </div>
+  </div>
+</section>
+
+</div>
+<nav class="dock" aria-label="작업 패널">
+ <button data-panel="acq">촬영 설정</button><button data-panel="view" class="on">표시 설정</button><button data-panel="docs">파일 · 노트</button>
+ <button id="openPad" type="button" aria-controls="controlPad" aria-expanded="false">렌즈 · 패드</button>
+</nav>
 </main>
-<nav class="dock"><button data-panel="acq">촬영 설정</button><button data-panel="view" class="on">표시 설정</button><button data-panel="docs">파일 · 노트</button></nav>
 <footer><div><span class="light"></span>Simulator <span class="dot">/</span> <span id="activity"></span></div><span>합성 이미지 · 실제 장비와 연결되지 않음</span><b>HELLOMYMOUSE</b></footer>
 <div id="toast" hidden></div>
 <dialog id="dialog" aria-labelledby="dtitle"><div class="dialogHead"><h3 id="dtitle"></h3><button class="plain" id="close" aria-label="닫기">×</button></div><div id="body"></div><div id="actions"></div></dialog>
@@ -1150,5 +1124,5 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
  </div>
  <div id="introActions"><button id="introPrev">‹ 이전</button><span id="introCount"></span><div class="push"></div><button id="introJump" class="plain">과제 선택</button><button id="introNext" class="primary">다음 ›</button></div>
 </dialog>
-<script type="module" src="./confocal-v0143.js"></script>
+<script type="module" src="./confocal-v0144.js"></script>
 </body></html>

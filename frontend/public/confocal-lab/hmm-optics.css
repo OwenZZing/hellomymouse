@@ -232,14 +232,15 @@ body #startScreen #focusRing {
 @media (max-width:720px) {
   #startScreen .startHeader {padding-bottom:12px}
   #startScreen .startBody {padding-block:16px;row-gap:16px}
-  #startScreen .startOptics {grid-area:3/1}
-  #startScreen .startChoices {grid-area:2/1;max-width:530px}
+  /* Keep the animated field and its Z control together above the menu. */
+  #startScreen .startOptics {grid-area:2/1}
+  #startScreen .startChoices {grid-area:3/1;max-width:530px}
   #startScreen #instrumentChoice {margin-top:0}
   #startScreen .startChoices button, body.las #startScreen .startChoices button:not(#startIntro) {
     min-height:66px;padding:10px 14px;gap:11px;font-size:18px;
   }
   #startScreen .startChoices small {font-size:14px}
-  #startScreen #startOptics {padding-top:7px}
+  #startScreen #startOptics {padding-top:5px;gap:13px}
   #startScreen .startChoices button i {width:36px}
   #startScreen .startFoot {font-size:13px}
 }
