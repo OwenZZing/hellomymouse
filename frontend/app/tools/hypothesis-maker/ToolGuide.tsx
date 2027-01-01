@@ -6,7 +6,7 @@ export function GettingStarted({ locale, tool }: { locale: Locale; tool: "handbo
     ? ["개인 API 키 발급", "논문 선택과 비용 확인", "Word 문서 받기"]
     : ["Get an API key", "Pick papers and check costs", "Download Word file"];
   return (
-    <div className="mt-4">
+    <div className="rt-guide mt-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <a href={`/samples/${tool}-${locale}.docx`} download
           className="inline-flex min-h-10 items-center text-balance gap-2 rounded-lg border border-violet-400/50 bg-violet-500/10 px-3 py-2 text-sm font-medium text-violet-200 hover:bg-violet-500/20">
@@ -81,10 +81,16 @@ type Choice<T extends string> = {
   disabled: boolean;
 };
 
+function ProviderLabel({ text }: { text: string }) {
+  const split = text.indexOf(" (");
+  if (split < 0) return <span>{text}</span>;
+  return <span>{text.slice(0, split)}<span className="rt-provider-detail">{text.slice(split)}</span></span>;
+}
+
 export function ChoiceGroup<T extends string>({ title, name, choices, selected, label, onChange, disabled }: Choice<T>) {
   const providers = name === "provider";
   return (
-    <fieldset disabled={disabled}>
+    <fieldset className={providers ? "rt-providers" : "rt-levels"} disabled={disabled}>
       <legend className="mb-3 text-sm text-zinc-300">{title}</legend>
       <div className={providers ? "grid grid-cols-2 gap-2 sm:grid-cols-4" : "grid gap-2 sm:grid-cols-3"}>
         {choices.map((value, i) => (
@@ -92,7 +98,7 @@ export function ChoiceGroup<T extends string>({ title, name, choices, selected, 
             <input type="radio" name={name} value={value} checked={value === selected}
               onChange={() => onChange(value)} className="peer sr-only" />
             <span className={`flex h-full cursor-pointer items-center justify-center rounded-lg border border-zinc-600 px-2 py-2.5 text-center font-medium text-zinc-300 transition-colors hover:border-violet-400 peer-checked:border-violet-400 peer-checked:bg-violet-500/10 peer-checked:text-violet-200 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-violet-300 peer-disabled:cursor-not-allowed ${providers ? "text-sm" : "text-xs"}`}>
-              {label(value, i)}
+              {providers ? <ProviderLabel text={label(value, i)} /> : <span>{label(value, i)}</span>}
             </span>
           </label>
         ))}
