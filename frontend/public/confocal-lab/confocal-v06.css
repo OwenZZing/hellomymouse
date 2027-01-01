@@ -334,6 +334,9 @@
 #caseView {color:#dbedff}
 #dialog #compareCase {color:#b2dfff;font-weight:650;background:#172e49;border-color:#678ec1}
 #dialog #compareCase[aria-pressed=true] {color:#aef5de;background:#0e4646}
+.caseSlices {display:grid;grid-template-columns:auto repeat(3,1fr);align-items:center;gap:5px;margin-top:9px;color:#c9def7;font-size:15px}
+#dialog .caseSlices button {min-height:44px;padding:4px;border:1px solid #536d92;border-radius:9px;background:#223854;font-size:15px}
+#dialog .caseSlices button[aria-pressed=true] {background:#a5d6ff;color:#11223d;border-color:#c1e7ff;font-weight:700}
 #dialog .casePick.correct {background:#184444;color:#cbfff1;border-color:#67dcb0}
 #dialog .casePick[hidden] {display:none}
 #dialog #caseNote {line-height:1.55;scroll-margin-top:70px}
@@ -363,4 +366,21 @@
  #dialog .caseItem {min-height:44px;padding-block:5px}
  #dialog .caseIndex h4 {margin-top:9px}
  #dialog:has(.firstCard) #actions {padding-block:6px 13px}
+}
+
+.startExtras {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#startScreen .gameReview,#body .gameReview {
+ display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;
+ color:#e0f3ff;border:1px solid #536d92;background:#162e4d;border-radius:12px;padding:7px 16px;
+ font-size:16px;font-weight:600;line-height:1.4;text-decoration:none;white-space:nowrap
+}
+.gameReview svg {width:20px;height:20px;stroke:#ffdc94;stroke-width:1.8;fill:none;stroke-linejoin:round}
+.gameReview:hover svg,.gameReview:focus-visible svg {fill:#ffdc94}
+.reviewRow {display:flex;justify-content:center;margin-top:14px}
+@media(max-width:743px) {
+ #startScreen .gameReview {font-size:14px;padding-inline:9px;gap:5px}
+ .startExtras {gap:6px;grid-column:1/-1}
+ #startScreen .startFoot {grid-template-columns:1fr auto}
+ #startScreen .startFoot>span:first-of-type {grid-column:1}
+ #startScreen .startFoot>span:last-child {grid-column:2;grid-row:2}
 }

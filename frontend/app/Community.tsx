@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import PostDialog, { toolNames, type Editor } from "./PostDialog";
-import { reviewLink, reviewTools, reviewsForTool, usePublicPosts, type PublicPost, type Review, type ReviewTool, type useReviews } from "./tools/hypothesis-maker/Reviews";
+import { isGameReview, reviewLink, reviewTools, reviewsForTool, usePublicPosts, type PublicPost, type Review, type ReviewTool, type useReviews } from "./tools/hypothesis-maker/Reviews";
 
 type Locale = "ko" | "en";
 type Row = PublicPost & Partial<Review>;
@@ -74,7 +74,7 @@ function Board({ locale, rows, status, refresh, apply, reviews }: BoardProps) {
   const tool = reviews ? selected ?? (latest ? reviewTools.find(key => key === latest.tool) ?? "hypotheses" : "handbook") : undefined;
   const posts = reviews && tool ? reviewsForTool(reviews, tool) : rows;
   const title = isReview ? (ko ? "도구 후기" : "Tool reviews") : (ko ? "방명록" : "Guestbook");
-  const write = tool === "surgery-trainer" ? (ko ? "게임 후기 남기기" : "Review game")
+  const write = isGameReview(tool) ? (ko ? "게임 후기 남기기" : "Review game")
     : isReview ? (ko ? "후기 남기기" : "Write a review") : (ko ? "글 남기기" : "Sign guestbook");
 
   useEffect(() => {
@@ -125,7 +125,7 @@ function Board({ locale, rows, status, refresh, apply, reviews }: BoardProps) {
       <div hidden={!isReview && status === "ready" && !posts.length && !notice}
         className="min-w-0 rounded-2xl border border-zinc-700/80 bg-zinc-900/40 px-4 sm:px-6">
         {reviews && (
-          <div className="grid grid-cols-3 border-b border-zinc-700" role="group" aria-label={ko ? "후기 볼 도구" : "Choose a tool"}>
+          <div className="grid grid-cols-2 border-b border-zinc-700 sm:grid-cols-4" role="group" aria-label={ko ? "후기 볼 도구" : "Choose a tool"}>
             {reviewTools.map(key => (
               <button id={`reviews-${key}`} key={key} type="button" lang="en" aria-pressed={tool === key}
                 onClick={() => {
@@ -145,7 +145,7 @@ function Board({ locale, rows, status, refresh, apply, reviews }: BoardProps) {
           <button type="button" className="min-h-10 text-violet-300 underline" onClick={refresh}>{ko ? "다시 시도" : "Retry"}</button>
         </div>}
         {status === "loading" && <p className="py-4 text-sm text-zinc-400">{ko ? "글을 불러오는 중…" : "Loading posts…"}</p>}
-        {status === "ready" && tool === "surgery-trainer" && !posts.length && !notice &&
+        {status === "ready" && isGameReview(tool) && !posts.length && !notice &&
           <p className="py-5 text-center text-sm text-zinc-400">{ko ? "첫 게임 후기를 남겨 주세요!" : "Be the first to review the game!"}</p>}
         {!!posts.length && <PostList key={tool || id} posts={posts} locale={locale} open={open} />}
       </div>

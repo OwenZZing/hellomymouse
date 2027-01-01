@@ -24,6 +24,19 @@ test("Lab Simulator links and ratings stay separate from research tools and lega
   assert.match(rating, /2 ratings/);
 });
 
+test("Confocal Lab deep links and ratings use only microscope reviews", () => {
+  const tool = "confocal-lab";
+  const anchor = "#reviews-confocal-lab";
+  assert.deepEqual(reviewLink(anchor + "-write"), { tool, anchor, write: true });
+  assert.deepEqual(reviewLink(anchor), { tool, anchor, write: false });
+  const rows = [{ stars: 1 }, { tool: "surgery-trainer", stars: 2 }, { tool, stars: 4 }, { tool, stars: 0 }];
+  assert.deepEqual(reviewsForTool(rows, tool), rows.slice(2));
+  assert.deepEqual(reviewsForTool(rows, "surgery-trainer"), [rows[1]]);
+  const rating = renderToStaticMarkup(createElement(AverageRating, { reviews: rows, slug: tool, locale: "en" }));
+  assert.match(rating, />4</);
+  assert.match(rating, /1 rating\)/);
+});
+
 for (const locale of ["ko", "en"]) {
   const ko = locale === "ko";
   const prefix = ko ? "" : "/en";
@@ -37,13 +50,13 @@ for (const locale of ["ko", "en"]) {
     assert.match(password(guestbook), /\brequired\b/);
     assert.match(guestbook, /<textarea\b[^>]*\brequired\b/);
     assert.doesNotMatch(guestbook, /review-stars/);
-    for (const tool of ["handbook", "hypotheses", "surgery-trainer"]) {
+    for (const tool of ["handbook", "hypotheses", "surgery-trainer", "confocal-lab"]) {
       const review = form(tool);
       assert.match(review, /review-stars/);
       assert.doesNotMatch(password(review), /\brequired\b/);
       assert.doesNotMatch(review, /<textarea\b[^>]*\brequired\b/);
-      if (tool === "surgery-trainer") {
-        assert.ok(review.includes("Lab Simulator"));
+      if (tool === "surgery-trainer" || tool === "confocal-lab") {
+        assert.ok(review.includes(tool === "confocal-lab" ? "Confocal Lab" : "Lab Simulator"));
         assert.ok(review.includes(ko ? "플레이 소감" : "Your review"));
         assert.doesNotMatch(review, /name="(field|position)"|API /);
       } else {
@@ -52,7 +65,7 @@ for (const locale of ["ko", "en"]) {
       }
     }
     for (const action of ["edit", "delete"]) {
-      for (const tool of [undefined, "handbook", "hypotheses", "surgery-trainer"]) {
+      for (const tool of [undefined, "handbook", "hypotheses", "surgery-trainer", "confocal-lab"]) {
         const html = form(tool, { action, post: { comment: "<b>Plain text</b>", name: "Reader" } });
         assert.match(password(html), /\brequired\b/);
         assert.doesNotMatch(password(html), /\bvalue=/);
@@ -103,6 +116,8 @@ for (const locale of ["ko", "en"]) {
     if (!ko) assert.match(confocal[2], /Korean tutorial/);
     assert.ok(html.includes('href="#reviews-surgery-trainer"'));
     assert.ok(html.includes('id="reviews-surgery-trainer"'));
+    assert.ok(link("#reviews-confocal-lab")[2].includes(ko ? "게임 후기 보기" : "Game reviews"));
+    assert.ok(html.includes('id="reviews-confocal-lab"'));
     assert.doesNotMatch(html, /Mouse Stereotaxic Trainer|<iframe|surgery-trainer\/assets/);
     const [menu, icon] = shopLinks;
     const tools = html.indexOf('id="research-tools"');
