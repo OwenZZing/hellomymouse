@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex,follow">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
-<title>Confocal Lab · ZEN Blue 연습실 v0.13 (베타) | Hellomymouse</title>
+<title>Confocal Lab · ZEN Blue 연습실 v0.14 (베타) | Hellomymouse</title>
 <style>*{box-sizing:border-box}
 :root{color-scheme:dark;--line:#161f30;--blue:#568fff;--sky:#abd1ff;--muted:#afbed3;--panel:#323e53;--glow:#72b1ff;--fg:#eef4ff;--button:linear-gradient(#495771,#354158)}
 body{margin:0;background:#121924;color:var(--fg);font:13px/1.4 "Segoe UI","Malgun Gothic","Apple SD Gothic Neo",sans-serif;height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden;user-select:none}
@@ -351,7 +351,7 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
 <link rel="stylesheet" href="./confocal-v04.css">
 <link rel="stylesheet" href="./confocal-v05.css">
 <link rel="stylesheet" href="./confocal-v06.css?v=061">
-<link rel="stylesheet" href="./confocal-v013.css">
+<link rel="stylesheet" href="./confocal-v014.css">
 </head>
 <body>
 <dialog id="startScreen" aria-labelledby="startTitle" open>
@@ -372,6 +372,11 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
           </svg>
         <span><small>hellomymouse</small>Lab Simulator</span>
       </a>
+      <label class="startParticipant" for="startName">
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a7 6 0 0 1 7-6h2a7 6 0 0 1 7 6v2"/></svg>
+        <span>실습자</span>
+        <input id="startName" type="text" value="" maxlength="24" aria-label="실습자 이름 또는 닉네임" placeholder="이름 또는 닉네임 (선택)" dir="auto" autocomplete="off" enterkeyhint="done" spellcheck="false">
+      </label>
       <button class="plain" id="resumeLab" hidden>이어서 하기 <span aria-hidden="true">→</span></button>
       <a class="startBack" href="/#lab-simulator" target="_top"><span aria-hidden="true">←</span> 시뮬레이터 목록</a>
     </div>
@@ -428,7 +433,7 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
         <span id="startHelp">표본을 위아래로 밀거나 Z 바를 움직이면 직접 조절할 수 있어요.</span>
       </div>
     </div>
-    <div class="startFoot"><div class="startExtras"><button id="homeCases" type="button" aria-haspopup="dialog"><i data-i="bulb"></i>트러블슈팅</button><div id="homeReview"></div></div><span>가상 표본을 사용하는 교육용 시뮬레이터입니다.</span><span>v0.13 <b>베타</b></span></div>
+    <div class="startFoot"><div class="startExtras"><button id="homeCases" type="button" aria-haspopup="dialog"><i data-i="bulb"></i>트러블슈팅</button><div id="homeReview"></div></div><span>가상 표본을 사용하는 교육용 시뮬레이터입니다.</span><span>v0.14 <b>베타</b></span></div>
   </div>
 </dialog>
 
@@ -758,7 +763,7 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
    </div>
    <div class="pxSection" id="photoToFigure" hidden>
     <button type="button" id="photoFigure" aria-haspopup="dialog">피겨 만들기 <span aria-hidden="true">↗</span></button>
-    <p>세 채널 전체를 기본 색상으로 표시하고 Coloc 그래프와 영문 범례를 붙여요. 선택한 단면과 스케일바를 유지해요.</p>
+    <p>세 채널 전체를 기본 색상으로 표시하고 Coloc 그래프와 영문 범례를 붙여요. 선택한 단면과 스케일바를 유지해요. 피겨 화면에서 실습 보고서도 PDF로 저장할 수 있어요.</p>
    </div>
    <p class="photoNote">모의 촬영 이미지예요. Display의 밝기와 대비를 반영하고, 확대·포화 표시·타일 경계선은 저장하지 않아요.</p>
   </section>
@@ -915,6 +920,7 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
   <button type="button" id="figSvg" disabled title="사진을 포함하고 글자와 그래프를 편집할 수 있는 SVG로 저장">SVG<span class="figLong"> 저장</span></button>
   <button type="button" id="figSave" disabled><i data-i="save"></i> PNG<span class="figLong"> 저장</span></button>
   <button type="button" id="figZip" disabled title="피겨 PNG와 SVG, 영문 범례 TXT, 정량 CSV를 한 번에 저장"><i data-i="folder"></i>Export ZIP</button>
+  <button type="button" id="figReport" disabled aria-haspopup="dialog" aria-label="실습 보고서 PDF" title="이름과 촬영 조건, 정량 결과, 피겨와 영문 범례를 PDF로 저장"><i data-i="book"></i><span>보고서 PDF</span></button>
   <button type="button" id="figClose" aria-label="피겨 만들기 닫기">×</button>
  </header>
  <div class="figBody">
@@ -970,12 +976,37 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
    </div>
    <div class="figBox figNotes">
     <h4>피겨와 영문 범례</h4>
+    <p><strong>보고서 PDF</strong>에서 이름을 확인하고 촬영 조건, 분석 결과, 피겨와 영문 범례가 담긴 실습 보고서를 저장해요.</p>
     <p><strong>Export ZIP</strong>으로 피겨 PNG·SVG, 영문 범례 TXT, 그래프의 수치가 담긴 CSV를 한 번에 저장해요.</p>
     <p><strong lang="en">Figure legend</strong>를 누르면 촬영 조건과 정량 방법이 담긴 영어 설명을 복사하거나 TXT로 저장할 수 있어요.</p>
     <p>PNG는 300 dpi로 저장해요. SVG는 사진을 포함하며 글자와 그래프를 따로 편집할 수 있어요.</p>
     <p>모의 촬영 결과라서 그림에 <strong lang="en">SIMULATED DATA</strong>가 표시돼요.</p>
    </div>
   </section>
+ </div>
+</dialog>
+<dialog id="reportDialog" aria-labelledby="reportTitle">
+ <header>
+  <div><small>CONFOCAL LAB</small><h3 id="reportTitle">실습 보고서</h3></div>
+  <button type="button" class="plain" id="reportClose" aria-label="실습 보고서 닫기">×</button>
+ </header>
+ <div class="reportBody">
+  <div class="reportThumb"><img id="reportFigure" alt="보고서에 들어갈 피겨"></div>
+  <div class="reportDetail">
+   <div id="reportDoc"></div>
+   <div id="reportFacts"></div>
+   <p><b>1</b> 촬영 조건과 채널별 설정, 정량 결과</p>
+   <p><b>2</b> 현재 피겨와 영문 Figure legend</p>
+  </div>
+ </div>
+ <div class="reportActions">
+  <label for="reportName">실습자 이름 또는 닉네임</label>
+  <div class="reportRow">
+   <input id="reportName" type="text" dir="auto" value="" required maxlength="24" placeholder="보고서에 표시할 이름" autocomplete="off" enterkeyhint="done" spellcheck="false" aria-describedby="reportHelp">
+   <button type="button" id="reportSave" disabled><i data-i="save"></i> PDF 저장</button>
+  </div>
+  <p id="reportHelp">이름은 서버로 보내지 않아요. 이 화면과 PDF에만 사용해요.</p>
+  <div class="reportResponse"><span id="reportStatus" role="status"></span><a id="reportLink" target="_blank" rel="noopener" hidden>PDF 열기 ↗</a></div>
  </div>
 </dialog>
 <dialog id="intro" aria-labelledby="introTitle">
@@ -987,5 +1018,5 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
  </div>
  <div id="introActions"><button id="introPrev">‹ 이전</button><span id="introCount"></span><div class="push"></div><button id="introJump" class="plain">과제 선택</button><button id="introNext" class="primary">다음 ›</button></div>
 </dialog>
-<script type="module" src="./confocal-v013.js"></script>
+<script type="module" src="./confocal-v014.js"></script>
 </body></html>
