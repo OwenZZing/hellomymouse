@@ -11,6 +11,7 @@ import { ReportCount, useWidget, type WidgetData } from "./Widget";
 type Locale = "ko" | "en";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
+const contactEmail = "kby930@gmail.com";
 
 function researchTools(ko: boolean) {
   return [
@@ -165,7 +166,22 @@ export default function Home({ locale }: { locale: Locale }) {
           </nav>
         </div>
         <h1 className="mt-1 text-[min(11vw,3rem)] font-bold leading-tight tracking-tight text-zinc-100">Hellomymouse</h1>
-        <p className="mt-1 text-base text-zinc-300 sm:text-lg" lang="en">Kyungri Kim · Ph.D. in Neuroscience</p>
+        <div className="mt-1 flex flex-wrap items-center gap-x-5">
+          <p className="text-base text-zinc-300 sm:text-lg" lang="en">Kyungri Kim · Ph.D. in Neuroscience</p>
+          <a
+            href={`mailto:${contactEmail}`}
+            className="group inline-flex min-h-11 max-w-full flex-wrap items-center gap-x-2 rounded-md py-2 text-sm text-violet-200 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-violet-300"
+          >
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
+                <rect x="2" y="4.5" width="20" height="15" rx="3" />
+                <path d="m3 6 9 7 9-7" />
+              </svg>
+              {ko ? "협업 문의" : "Collaborations"}
+            </span>
+            <span className="select-text underline decoration-violet-300/50 underline-offset-4 group-hover:decoration-current">{contactEmail}</span>
+          </a>
+        </div>
         <p className="mt-3 break-keep text-pretty leading-relaxed text-zinc-300">
           {ko ? "연구하면서 직접 만든 도구들을 공유합니다. 대학원 생활에 도움이 되면 좋겠어요."
             : "I share tools I’ve built for my own research. I hope they help you in grad school."}
@@ -263,7 +279,7 @@ export default function Home({ locale }: { locale: Locale }) {
       <footer className="flex flex-wrap items-center justify-between gap-x-6 border-t border-zinc-800 py-4 text-sm text-zinc-400">
         <p>© {new Date().getUTCFullYear()} Hellomymouse</p>
         <div className="flex flex-wrap gap-x-5 text-zinc-300 [&>a]:py-3 [&>a]:underline-offset-4 [&>a:hover]:text-violet-300 [&>a:hover]:underline">
-          <a href="mailto:kby930@gmail.com">kby930@gmail.com</a>
+          <a href={`mailto:${contactEmail}`}>{contactEmail}</a>
           <a href="https://www.threads.com/@hellomymouse.official" target="_blank" rel="noopener noreferrer" className="inline-flex flex-wrap items-center gap-x-2">
             <span className="text-violet-300">{ko ? "공식 Threads" : "Official Threads"}</span>
             <span>@hellomymouse.official</span>
