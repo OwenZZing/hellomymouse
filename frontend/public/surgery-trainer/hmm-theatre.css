@@ -1,0 +1,211 @@
+/* Stereotaxic Lab. Keep the theatre palette local to the notice and lobby.
+   The simulator inserts its own bundled stylesheet when the notice closes. */
+html #notice, #root .app.home {
+  --night: #101326;
+  --ivory: #fff9ee;
+  --butter: #ffda87;
+  --iris: #c8bdff;
+  --mist: #c7cbe2;
+  --rule: #454b6b;
+  --quick: 160ms cubic-bezier(.23,1,.32,1);
+  color: var(--ivory);
+  background: var(--night);
+}
+
+html #notice {
+  color-scheme: dark;
+  padding: max(18px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right))
+           max(18px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));
+  background:
+    radial-gradient(circle, #c0c4ff1e 1px, transparent 1.3px) center / 26px 26px,
+    radial-gradient(ellipse at 48% 8%, #2b2a53, transparent 72%), var(--night);
+}
+html #notice .panel {
+  width: min(100%, 660px);
+  min-width: 0;
+  background: #191d35;
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  box-shadow: 0 5px 0 #0b0f20, 0 22px 60px #06091d73;
+  --gutter: clamp(20px,5vw,40px);
+}
+html #notice header {
+  padding: 16px var(--gutter);
+  border-color: var(--rule);
+  background: #212541;
+}
+html #notice .brand svg { width: 46px; flex: none; }
+html #notice small { color: var(--iris); }
+html #notice strong { letter-spacing: -.02em; }
+html #notice .content { padding: clamp(24px,4vw,36px) var(--gutter); }
+html #notice .eyebrow { color: var(--butter); font-size: 15px; }
+html #notice h1 {
+  color: var(--ivory);
+  font-size: clamp(24px,4.6vw,34px);
+  line-height: 1.28;
+  margin: 12px 0 16px;
+  letter-spacing: -.035em;
+}
+html #notice #notice-body { font-size: clamp(16px,2.25vw,18px); color: #e9eaf6; line-height: 1.65; }
+html #notice #education {
+  color: var(--mist);
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px dashed var(--rule);
+  font-size: clamp(15px,2vw,16px);
+  line-height: 1.6;
+}
+html #notice #media-option {
+  align-items: center;
+  color: var(--mist);
+  min-height: 44px;
+  gap: 10px;
+  font-size: 14px;
+  margin-top: 10px;
+  text-wrap: pretty;
+}
+html #notice #media { accent-color: var(--butter); width: 20px; height: 20px; }
+html #notice :is(a,button), #root .app.home :is(.topbar a,.topbar button,.intro button) {
+  transition: background-color var(--quick), border-color var(--quick),
+              color var(--quick), transform var(--quick), box-shadow var(--quick);
+  touch-action: manipulation;
+}
+html #notice .choices { gap: 12px; margin-top: 24px; }
+html #notice .choices > * { font-size: 16px; min-height: 52px; }
+html #notice :is(#switch,#leave), #root .app.home .start-row .secondary {
+  background: #272b49;
+  border-color: #60668c;
+  color: #f5f2ff;
+  border-radius: 9px;
+}
+html #notice #switch { min-height: 44px; padding-inline: 14px; font-size: 14px; white-space: nowrap; }
+html #notice #start, #root .app.home .start-row .primary:enabled {
+  color: #251d16;
+  background: var(--butter);
+  box-shadow: 0 3px 0 #be8650;
+  border-radius: 9px;
+}
+html #notice #start { flex-grow: 1.6; }
+html #notice #status:not(:empty) { color: var(--butter); }
+html #notice :focus-visible, #root .app :is(button,a,select):focus-visible {
+  outline: 3px solid #ffe199;
+  outline-offset: 3px;
+}
+
+/* Preserve the existing interactive model, title geometry and canvas offsets. */
+#root .app.home .background {
+  background: radial-gradient(ellipse 58% 74% at 70% 45%, #3c416d, #212847 52%, transparent 92%), var(--night);
+}
+#root .app.home .background > div {
+  background-image: radial-gradient(circle,#dadfff38 1px,transparent 1.3px);
+  background-size: 24px 24px;
+}
+#root .app.home::before {
+  border-color: #c5caff26;
+  box-shadow: 0 0 0 26px #a69cff08, 0 0 0 27px #dadaff12, inset 0 0 80px #b6b7ff0b;
+}
+#root .app.home .topbar, #root .app.home .home-foot {
+  background: #10132699;
+  border-color: #c9caff2b;
+  color: var(--mist);
+}
+#root .app.home :is(.wordmark em,.brand-icon,.eyebrow,.story-button) { color: var(--iris); }
+#root .app.home .topbar :is(.site-tab,.icon,.language) {
+  color: #e0e1fb;
+  min-height: 40px;
+}
+#root .app.home .topbar :is(.site-tab,.atlas-btn,.language) {
+  background: #222640;
+  border-color: var(--rule);
+}
+#root .app.home .eyebrow > span {
+  width: 5px;
+  height: 5px;
+  margin-inline: 5px;
+  color: var(--butter);
+  box-shadow: 5px 0, -5px 0, 0 5px, 0 -5px;
+}
+#root .app.home h1 { color: var(--ivory); letter-spacing: -.055em; }
+#root .app.home h1 em { color: var(--iris); }
+#root .app.home h1 i { color: var(--butter); }
+#root .app.home :is(.intro > p,.new-link,.hero-caption,.mode-caption) { color: var(--mist); }
+#root .app.home :is(.player-line,.mode-pick) {
+  border-color: #535a7e;
+  background: #13172eeb;
+  color: var(--iris);
+  border-radius: 10px;
+}
+#root .app.home .player-line:focus-within { border-color: var(--butter); box-shadow: 0 0 0 3px #ffda872e; }
+#root .app.home .player-line input { border-color: var(--rule); color: var(--ivory); }
+#root .app.home .player-line input::placeholder { color: #babed8; }
+#root .app.home .mode-pick button { color: var(--mist); font-size: 14px; }
+#root .app.home .mode-pick button[aria-pressed="true"] {
+  background: #433e72;
+  color: var(--ivory);
+  box-shadow: inset 0 0 0 1px #a89ced;
+}
+#root .app.home .mode-pick button[aria-pressed="true"] .level-icon { color: var(--butter); }
+#root .app.home .mode-pick button:focus-visible { outline-offset: 0; }
+#root .app.home .mode-caption { line-height: 1.45; font-size: 14px; word-break: keep-all; }
+#root .app.home .home-foot button { min-height: 38px; font-size: 13px; }
+#root .app.home .live-dot { background: var(--butter); box-shadow: none; }
+
+@media (hover:hover) and (pointer:fine) {
+  html #notice #start:enabled:hover, #root .app.home .start-row .primary:enabled:hover {
+    background: #ffe7ad;
+    transform: translateY(-1px);
+  }
+  html #notice :is(#switch,#leave):hover, #root .app.home .start-row .secondary:hover,
+  #root .app.home .topbar :is(.site-tab,.icon,.language):hover,
+  #root .app.home .mode-pick button[aria-pressed="false"]:hover {
+    color: white;
+    border-color: #9a94ce;
+    background: #343858;
+  }
+  #root .app.home :is(.home-foot button,.new-link,.hero-caption button):hover { color: var(--butter); }
+}
+html #notice .choices > :active, #root .app.home .start-row button:enabled:active { transform: translateY(2px); }
+@media (min-height:720px) and (min-width:736px) {
+  #root .app.home .mode-pick button { min-height: 44px; }
+  #root .app.home .topbar :is(.site-tab,.icon,.language) { min-height: 44px; min-width: 42px; }
+}
+@media (max-width:735px), (max-aspect-ratio:4/5) {
+  #root .app.home .background { background: radial-gradient(ellipse 84% 50% at 50% 41%,#383f68,transparent 95%),var(--night); }
+  #root .app.home .intro h1 { font-size: clamp(26px,min(10.6vw,6.6vh),62px); }
+  #root .app.home .intro .eyebrow { font-size: 11px; gap: 10px; }
+  #root .app.home .mode-pick button { min-height: 42px; }
+  #root .app.home .mode-caption { font-size: 13px; }
+  #root .app.home .home-foot button { font-size: 12px; }
+}
+@media (max-width:580px) {
+  html #notice .brand svg { width: 36px; }
+  html #notice .brand { gap: 8px; }
+  html #notice .choices { gap: 10px; margin-top: 18px; }
+  html #notice .choices > * { width: 100%; min-height: 48px; font-size: 15px; }
+}
+@media (max-width:375px) {
+  html #notice .panel { --gutter: 16px; }
+  html #notice header { gap: 6px; }
+  html #notice #switch { padding-inline: 9px; font-size: 13px; }
+  html #notice strong { font-size: 15px; }
+  #root .app.home .start-row button { padding-inline: 9px; gap: 5px; }
+  #root .app.home .intro .player-line { padding-inline: 9px; gap: 5px; }
+  #root .app.home .intro .player-line input { padding-left: 8px; font-size: 16px; }
+  #root .app.home .intro .player-line input::placeholder { font-size: 12px; }
+}
+@media (max-height:570px) {
+  html #notice { padding-block: 10px; }
+  html #notice header { padding-block: 8px; }
+  html #notice .content { padding-block: 16px; }
+  html #notice h1, html #notice #education, html #notice .choices { margin-top: 10px; }
+  html #notice h1 { margin-bottom: 8px; font-size: 24px; }
+  html #notice #education { padding-top: 10px; }
+  html #notice #notice-body { font-size: 16px; }
+  #root .app.home .mode-caption { font-size: 13px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  html #notice :is(a,button), #root .app.home :is(.topbar a,.topbar button,.intro button,.home-foot button) {
+    transition: none;
+    transform: none !important;
+  }
+}
