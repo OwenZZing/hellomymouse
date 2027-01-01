@@ -69,20 +69,40 @@ for (const locale of ["ko", "en"]) {
     const shopLinks = [...html.matchAll(/<a\b([^>]*)>(.*?)<\/a>/gs)]
       .filter(([, attrs]) => attrs.includes('href="' + shopUrl + '"'));
     assert.equal(shopLinks.length, 2);
-    const labLinks = [...html.matchAll(/<a\b([^>]*)>(.*?)<\/a>/gs)]
-      .filter(([, attrs]) => attrs.includes('href="' + prefix + '/tools/surgery-trainer"'));
-    assert.equal(labLinks.length, 2);
-    assert.equal(labLinks[0][2], "Lab Simulator");
-    assert.ok(labLinks[0].index < html.indexOf('id="research-tools"'));
+    const link = href => {
+      const matches = [...html.matchAll(/<a\b([^>]*)>(.*?)<\/a>/gs)]
+        .filter(([, attrs]) => attrs.includes(`href="${href}"`));
+      assert.equal(matches.length, 1, href);
+      return matches[0];
+    };
+    const labMenu = link("#lab-simulator");
+    const surgery = link(prefix + "/tools/surgery-trainer");
+    const confocal = link(prefix + "/tools/confocal-lab");
+    assert.equal(labMenu[2], "Lab Simulator");
+    assert.ok(labMenu.index < html.indexOf('id="research-tools"'));
     assert.doesNotMatch(html, /figurelabs?/i);
     const researchTools = html.indexOf('id="research-tools"');
     const sectionEnd = html.indexOf("</section>", researchTools);
-    assert.ok(researchTools >= 0 && sectionEnd > researchTools && labLinks[1].index > sectionEnd);
+    const labStart = html.indexOf('id="lab-simulator"');
+    const labEnd = html.indexOf("</section>", labStart);
+    assert.ok(researchTools >= 0 && sectionEnd > researchTools && labStart > sectionEnd);
     assert.equal(html.slice(researchTools, sectionEnd).match(/<article\b/g)?.length, 2);
-    assert.ok(labLinks[1][2].includes(ko ? "동물 수술 장면 포함" : "Contains animal surgery"));
+    for (const card of [surgery, confocal]) {
+      assert.ok(labStart < card.index && card.index < labEnd);
+      assert.doesNotMatch(card[2], /<a\b/);
+      assert.match(card[2], /<svg\b[^>]*aria-hidden="true"/);
+    }
+    assert.match(surgery[2], /Stereotaxic Lab/);
+    const warning = ko ? "동물 수술 장면 포함" : "Contains animal surgery";
+    assert.ok(surgery[2].includes(warning));
+    assert.ok(!confocal[2].includes(warning));
+    assert.match(confocal[2], /Confocal Lab/);
+    assert.ok(confocal[2].includes(ko ? ">베타<" : ">Beta<"));
+    assert.match(confocal[2], /ZEN Blue/);
+    assert.match(confocal[2], /Z-Stack · Tile Scan/);
+    if (!ko) assert.match(confocal[2], /Korean tutorial/);
     assert.ok(html.includes('href="#reviews-surgery-trainer"'));
     assert.ok(html.includes('id="reviews-surgery-trainer"'));
-    assert.doesNotMatch(labLinks[1][2], /<a\b/);
     assert.doesNotMatch(html, /Mouse Stereotaxic Trainer|<iframe|surgery-trainer\/assets/);
     const [menu, icon] = shopLinks;
     const tools = html.indexOf('id="research-tools"');
@@ -116,7 +136,7 @@ for (const locale of ["ko", "en"]) {
   });
 
   test(locale + " canonical, language alternates, preview and simulator locale match the URL", () => {
-    for (const path of ["", "/tools/hypothesis-maker", "/tools/hypotheses", "/tools/surgery-trainer"]) {
+    for (const path of ["", "/tools/hypothesis-maker", "/tools/hypotheses", "/tools/surgery-trainer", "/tools/confocal-lab"]) {
       const page = require(root + path + "/page.js");
       const { alternates, openGraph, twitter } = page.metadata;
       assert.equal(alternates.canonical, prefix + path || "/");
@@ -134,6 +154,13 @@ for (const locale of ["ko", "en"]) {
         assert.match(openGraph.title, /Mouse Stereotaxic Trainer/);
         const html = renderToStaticMarkup(createElement(page.default));
         assert.ok(html.includes(`src="/surgery-trainer/index.html?lang=${locale}"`));
+      }
+      if (path === "/tools/confocal-lab") {
+        assert.match(openGraph.title, /Confocal Lab/);
+        assert.match(openGraph.title, /ZEN Blue/);
+        assert.ok(openGraph.title.includes(ko ? "베타" : "Beta"));
+        const html = renderToStaticMarkup(createElement(page.default));
+        assert.ok(html.includes(`src="/confocal-lab/index.html?lang=${locale}"`));
       }
     }
   });
