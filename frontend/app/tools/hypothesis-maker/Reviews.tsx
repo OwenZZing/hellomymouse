@@ -3,8 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
-export const reviewTools = ["handbook", "hypotheses", "surgery-trainer"] as const;
+export const reviewTools = ["handbook", "hypotheses", "surgery-trainer", "confocal-lab"] as const;
 export type ReviewTool = typeof reviewTools[number];
+
+export function isGameReview(tool?: ReviewTool) {
+  return tool === "surgery-trainer" || tool === "confocal-lab";
+}
 
 export function reviewLink(hash: string) {
   for (const tool of reviewTools) {
