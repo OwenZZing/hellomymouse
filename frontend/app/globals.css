@@ -83,21 +83,24 @@ body:has(.mouseHome) { background: #101122; }
 .mouseHome nav a:first-child {color:var(--glow); font-weight:650}
 .mouseHome nav a:last-child {border-color:#535573; padding-inline:14px; border-radius:10px}
 .mouseHome .study {
-  isolation:isolate; position:relative; display:flex; flex-direction:column; justify-content:center;
-  min-height:268px; padding: 30px 48% 30px clamp(24px,3.4vw,44px);
+  padding: 27px clamp(24px,3.4vw,44px);
   background:#171831; border:1px solid #383856; border-radius:20px;
-}
-.mouseHome .study::after {
-  content:""; position:absolute; z-index:-1; inset:0 1.3% 0 auto; width:46%;
-  background:url(/mouse-study.svg) center / contain no-repeat; image-rendering:pixelated;
 }
 .mouseHome h1 {color:var(--ink); font-size:clamp(38px,5.05vw,62px);line-height:1.09;letter-spacing:-.058em; margin:0 0 5px}
 .mouseHome .study > div {gap:0 15px; align-items:center; margin:0}
 .mouseHome .study > div > p {font-size:15px; color:var(--quiet)}
 .mouseHome .study a {color:#d2c4ff; font-size:14px}
-.mouseHome .study > p {margin:8px 0 0; font-size:16px; line-height:1.65; color:#e9e8f5; max-width:46ch}
-.mouseHome .study > p:last-child {max-width:none; font-size:13px; gap:0 11px; color:var(--glow); margin-top:13px}
+.mouseHome .study > p {margin:8px 0 0; font-size:16px; line-height:1.65; color:#e9e8f5; text-wrap:balance}
+.mouseHome .study > p:last-child {font-size:13px; gap:0 11px; color:var(--glow); margin-top:13px}
 .mouseHome .study i {font-family:Georgia, serif; font-size:15px}
+@media (min-width:1000px) {
+  .mouseHome .study {
+    display:grid; grid-template-columns:1fr 1fr; grid-template-rows:auto auto;
+    grid-auto-flow:column; align-items:center; column-gap:clamp(26px,4vw,56px);
+  }
+  .mouseHome .study > p {margin-top:0; align-self:end}
+  .mouseHome .study > p:last-child {align-self:start; margin-top:10px}
+}
 .mouseHome .directory {display:grid; gap:clamp(20px,3.1vw,38px); grid-template-columns:minmax(0,1.48fr) minmax(335px,1fr)}
 .mouseHome h2 {font-size:22px; line-height:1.35; color:var(--ink); letter-spacing:-.022em}
 .mouseHome .directory h2 {display:flex; align-items:center; gap:12px; margin-bottom:14px}
@@ -124,14 +127,14 @@ body:has(.mouseHome) { background: #101122; }
 .mouseHome .samples a,.mouseHome .labs a[href^="#"] > span:last-child {text-underline-offset:4px;text-decoration-color:currentColor}
 .mouseHome #lab-simulator {margin:0}
 .mouseHome #lab-simulator .grid {grid-template-columns:1fr}
-.mouseHome #lab-simulator .grid > div {--tone:#ffda92; --tint:#292333; --edge:#554054; background:var(--tint); border-color:var(--edge)}
+.mouseHome #lab-simulator .grid > div {--tone:#86ebc4; --tint:#0b2329; --edge:#386063; background:var(--tint); border-color:var(--edge)}
 .mouseHome #lab-simulator .grid > div + div {--tone:#9bd7ff; --tint:#152740; --edge:#30486b}
 .mouseHome #lab-simulator .grid > div > a:first-child {
   min-height:124px; padding: 20px 18px; gap:16px; color:var(--ink); font-size:20px; letter-spacing:-.02em;
 }
 .mouseHome .labs svg {width:clamp(56px,6vw,76px); height:auto; flex-shrink:0}
 .mouseHome .labs a > span > span.block {color:#d9dae9; font-size:14px;line-height:1.52;letter-spacing:0; margin-top:3px}
-.mouseHome #lab-simulator .grid > div:first-child a > span > span.block {color:var(--glow)}
+.mouseHome #lab-simulator .grid > div:first-child a > span > span.block {color:#ffd095}
 .mouseHome .labs a[href^="#"] {min-height:49px;border-color:var(--edge);padding-inline:20px;color:var(--tone)}
 .mouseHome .labs a > span[aria-hidden] {font-size:23px; color:var(--tone,var(--key)); transition:transform var(--snap)}
 .mouseHome .gift {max-width:none}
@@ -153,8 +156,6 @@ body:has(.mouseHome) { background: #101122; }
   .mouseHome #lab-simulator {margin-top:28px}
   .mouseHome #lab-simulator .grid {grid-template-columns:repeat(2,minmax(0,1fr))}
   .mouseHome .gift {max-width:380px}
-  .mouseHome .study {padding-right:44%}
-  .mouseHome .study::after {width:43%}
   .mouseHome .study > div > p {margin-top:6px}
 }
 @media (min-width:760px) and (max-width:900px) {
@@ -167,8 +168,7 @@ body:has(.mouseHome) { background: #101122; }
   .mouseHome header > div:first-child {margin-bottom:4px}
   .mouseHome nav {justify-content:space-between; width:100%;gap:0 6px; font-size:clamp(12px,3.4vw,14px)}
   .mouseHome nav a:last-child {margin:0;border:0;padding:0;color:#d4c7ff}
-  .mouseHome .study {padding:21px 19px 10px;min-height:0}
-  .mouseHome .study::after {position:relative;inset:auto; width:100%; max-width:390px;aspect-ratio:24/11; align-self:center; margin-top:8px}
+  .mouseHome .study {padding:21px 19px}
   .mouseHome h1 {font-size:clamp(30px,10.4vw,48px)}
   .mouseHome .study > div > p {font-size:14px; margin-top:3px}
   .mouseHome .study > p {font-size:15px;margin:0}
