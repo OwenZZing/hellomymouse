@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex,follow">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
-<title>Confocal Lab · ZEN Blue 연습실 v0.12 (베타) | Hellomymouse</title>
+<title>Confocal Lab · ZEN Blue 연습실 v0.13 (베타) | Hellomymouse</title>
 <style>*{box-sizing:border-box}
 :root{color-scheme:dark;--line:#161f30;--blue:#568fff;--sky:#abd1ff;--muted:#afbed3;--panel:#323e53;--glow:#72b1ff;--fg:#eef4ff;--button:linear-gradient(#495771,#354158)}
 body{margin:0;background:#121924;color:var(--fg);font:13px/1.4 "Segoe UI","Malgun Gothic","Apple SD Gothic Neo",sans-serif;height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden;user-select:none}
@@ -351,7 +351,7 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
 <link rel="stylesheet" href="./confocal-v04.css">
 <link rel="stylesheet" href="./confocal-v05.css">
 <link rel="stylesheet" href="./confocal-v06.css?v=061">
-<link rel="stylesheet" href="./confocal-v012.css">
+<link rel="stylesheet" href="./confocal-v013.css">
 </head>
 <body>
 <dialog id="startScreen" aria-labelledby="startTitle" open>
@@ -428,7 +428,7 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
         <span id="startHelp">표본을 위아래로 밀거나 Z 바를 움직이면 직접 조절할 수 있어요.</span>
       </div>
     </div>
-    <div class="startFoot"><div class="startExtras"><button id="homeCases" type="button" aria-haspopup="dialog"><i data-i="bulb"></i>트러블슈팅</button><div id="homeReview"></div></div><span>가상 표본을 사용하는 교육용 시뮬레이터입니다.</span><span>v0.12 <b>베타</b></span></div>
+    <div class="startFoot"><div class="startExtras"><button id="homeCases" type="button" aria-haspopup="dialog"><i data-i="bulb"></i>트러블슈팅</button><div id="homeReview"></div></div><span>가상 표본을 사용하는 교육용 시뮬레이터입니다.</span><span>v0.13 <b>베타</b></span></div>
   </div>
 </dialog>
 
@@ -604,13 +604,13 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
  <section hidden id="process" class="tabInfo">
    <h2 data-las-label="Process · 결과 확인과 처리">Processing · 결과 확인과 처리</h2>
    <div class="inner">
-    <p>촬영한 문서를 열어 채널을 따로 보거나 한 화면에 합쳐 보세요. 여기에선 원본을 유지하고 표시한 결과를 PNG로 내보내요.</p>
+    <p>촬영한 문서를 열어 채널을 따로 보거나 한 화면에 합쳐 보세요. Export에서 채널과 스케일바를 선택해 한 장 또는 채널별 ZIP으로 저장할 수 있어요.</p>
     <div id="photoSummary" class="tabInfoBox"></div>
     <button id="volProcess" type="button" hidden aria-haspopup="dialog">3D 보기 · Surface · Spots</button>
     <p id="volHint">두 장 이상 촬영한 Z-Stack에서 3D 보기를 눌러 보세요. DAPI, AF488, AF568을 함께 촬영하면 Coloc에서 이중 양성률을 볼 수 있어요.</p>
     <button id="inspectPhoto" class="primary">채널별 보기 · Split</button>
     <p>Display에서 바꾼 대비와 색은 PNG에 적용돼요. 화면 확대와 포화 표시는 제외돼요.</p>
-    <button id="export"><i data-i="save"></i> Export PNG</button>
+    <button id="export" type="button" aria-haspopup="dialog"><i data-i="save"></i> Export · 사진 내보내기</button>
     <p class="subtle">합성 이미지 · 연구 데이터로 사용할 수 없어요.</p>
    </div>
  </section>
@@ -618,7 +618,7 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
  <div id="lasStrip" hidden><div id="lasHint"></div><div id="lasKeys"></div></div>
 </section>
 <section class="viewer pane">
-  <div class="imageBar"><span id="runMark"></span><b id="imgTitle">Reference</b><div class="push"></div><span id="status">Reference</span><button id="volOpen" type="button" hidden aria-haspopup="dialog"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/></svg>3D 보기</button><button id="enlarge" title="시야 확대" aria-label="시야 확대" class="plain"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 8V2h6m4 0h6v6m0 4v6h-6m-4 0H2v-6"/></svg></button><button id="openDocs" class="plain" aria-label="Images and Documents"><i data-i="folder"></i></button></div>
+  <div class="imageBar"><span id="runMark"></span><b id="imgTitle">Reference</b><div class="push"></div><span id="status">Reference</span><button id="photoOpen" type="button" hidden aria-haspopup="dialog" title="선택한 촬영본을 채널별로 내보내기"><i data-i="save"></i>Export</button><button id="volOpen" type="button" hidden aria-haspopup="dialog"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/></svg>3D 보기</button><button id="enlarge" title="시야 확대" aria-label="시야 확대" class="plain"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 8V2h6m4 0h6v6m0 4v6h-6m-4 0H2v-6"/></svg></button><button id="openDocs" class="plain" aria-label="Images and Documents"><i data-i="folder"></i></button></div>
   <div class="imaging">
     <div class="sidebar stageRail"><button id="twoD" class="on" title="한 화면에서 보기">2D</button><button id="split" title="채널별로 나눠 보기">Split</button>
       <button type="button" id="stageToggle" aria-controls="stagePad" aria-expanded="true" aria-label="XY 이동과 대물렌즈 패널" title="XY 이동과 대물렌즈 패널 열기·닫기">
@@ -687,7 +687,7 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
 <aside class="docs pane">
  <h2 id="labDocs"><i data-i="folder"></i> Images and Documents</h2>
  <div class="docList" id="docList"></div>
- <div class="docBar"><button id="reuse" title="선택한 문서의 촬영 설정 복원"><i data-i="rotate"></i> Reuse</button><button id="save"><i data-i="save"></i> PNG</button></div>
+ <div class="docBar"><button id="reuse" title="선택한 문서의 촬영 설정 복원"><i data-i="rotate"></i> Reuse</button><button id="save" type="button" aria-haspopup="dialog" title="선택한 촬영본 내보내기"><i data-i="save"></i> Export</button></div>
  <h2>Image Info</h2>
  <div id="info"></div>
  <div class="push"></div>
@@ -702,6 +702,68 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
 <footer><div><span class="light"></span>Simulator <span class="dot">/</span> <span id="activity"></span></div><span>합성 이미지 · 실제 장비와 연결되지 않음</span><b>HELLOMYMOUSE</b></footer>
 <div id="toast" hidden></div>
 <dialog id="dialog" aria-labelledby="dtitle"><div class="dialogHead"><h3 id="dtitle"></h3><button class="plain" id="close" aria-label="닫기">×</button></div><div id="body"></div><div id="actions"></div></dialog>
+<dialog id="photoDialog" aria-labelledby="photoTitle">
+ <header class="photoHead">
+  <div><h3 id="photoTitle">사진 내보내기</h3><div id="photoDoc"></div></div>
+  <div class="push"></div>
+  <button type="button" id="photoZip" disabled title="선택한 채널별 PNG와 Merge를 한 번에 저장"><i data-i="layers"></i> <span>채널별 ZIP</span></button>
+  <button type="button" id="photoSave" disabled title="미리보기와 같은 이미지를 PNG로 저장"><i data-i="save"></i> PNG 저장</button>
+  <button type="button" id="photoClose" aria-label="사진 내보내기 닫기">×</button>
+ </header>
+ <div class="photoBody">
+  <section class="photoView" aria-label="PNG 미리보기">
+   <div class="photoToolbar"><b id="photoOutput"></b><span id="photoSize"></span></div>
+   <div class="photoStage">
+    <canvas id="photoCanvas" hidden width="1" height="1" role="img" aria-label="내보낼 사진"></canvas>
+    <img id="photoImage" hidden alt="내보낼 사진">
+    <p id="photoEmpty" hidden></p>
+   </div>
+   <p id="photoStatus" role="status"></p>
+  </section>
+  <section id="photoSettings" aria-label="사진 내보내기 설정">
+   <div class="pxSection">
+    <h4>채널 선택</h4>
+    <div class="photoChannels" role="group" aria-label="저장할 채널">
+     <button type="button" id="photoCh0" aria-pressed="true"><i></i>DAPI</button>
+     <button type="button" id="photoCh1" aria-pressed="true"><i></i>AF488</button>
+     <button type="button" id="photoCh2" aria-pressed="true"><i></i>AF568</button>
+    </div>
+    <p id="photoMissing" hidden></p>
+    <label>PNG 구성<select id="photoMode">
+     <option value="merge">Merge · 선택한 채널 합치기</option>
+     <option value="single">단일 채널</option>
+     <option value="grid">채널별 사진과 Merge 한 장에</option>
+    </select></label>
+    <label id="photoOne" hidden>표시할 채널<select id="photoSingle">
+     <option id="photoOpt0" value="0">DAPI</option><option id="photoOpt1" value="1">AF488</option><option id="photoOpt2" value="2">AF568</option>
+    </select></label>
+    <p id="photoZipInfo"></p>
+   </div>
+   <div class="pxSection">
+    <h4>이미지 설정</h4>
+    <label id="photoSourceBox" hidden>Z-stack<select id="photoSource">
+     <option value="slice">단면 한 장</option><option value="max">최대 강도 투영 (MIP)</option>
+    </select></label>
+    <label id="photoZ" hidden><output id="photoZText" for="photoSlice"></output>
+     <input type="range" id="photoSlice" min="1" max="1" step="1" value="1" aria-label="내보낼 Z 단면">
+    </label>
+    <div class="photoMark">
+     <label>스케일바<select id="photoScale">
+      <option value="off">없음</option><option value="um">가상 길이 (µm)</option><option value="px">원본 픽셀 (px)</option>
+     </select></label>
+     <label id="photoLengthBox" hidden>길이<select id="photoLength"><option value="auto">자동</option></select></label>
+    </div>
+    <p id="photoScaleNote" hidden></p>
+    <button type="button" id="photoLabel" aria-pressed="false"><span>사진에 채널 이름 표시</span><i aria-hidden="true"></i></button>
+   </div>
+   <div class="pxSection" id="photoToFigure" hidden>
+    <button type="button" id="photoFigure" aria-haspopup="dialog">피겨 만들기 <span aria-hidden="true">↗</span></button>
+    <p>세 채널 전체를 기본 색상으로 표시하고 Coloc 그래프와 영문 범례를 붙여요. 선택한 단면과 스케일바를 유지해요.</p>
+   </div>
+   <p class="photoNote">모의 촬영 이미지예요. Display의 밝기와 대비를 반영하고, 확대·포화 표시·타일 경계선은 저장하지 않아요.</p>
+  </section>
+ </div>
+</dialog>
 <dialog id="volDialog" aria-labelledby="volTitle" aria-describedby="volMeta">
  <div class="volHead">
   <svg width="34" height="34" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 9l13-7 13 7-13 7z" fill="#67d5ed" fill-opacity=".24"/><path d="M3 9v14l13 7 13-7V9M3 16l13 7 13-7M16 16v14"/></svg>
@@ -850,8 +912,9 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
   <svg width="32" height="32" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="24" height="22" rx="3"/><path d="M14 3v22M2 14h12M18 19v-5m4 5V9"/></svg>
   <div><h3 id="figTitle">피겨 만들기</h3><div id="figDoc"></div></div>
   <div class="push"></div>
-  <button type="button" id="figSvg" disabled title="사진을 포함하고 글자와 그래프를 편집할 수 있는 SVG로 저장">SVG 저장</button>
-  <button type="button" id="figSave" disabled><i data-i="save"></i> PNG 저장</button>
+  <button type="button" id="figSvg" disabled title="사진을 포함하고 글자와 그래프를 편집할 수 있는 SVG로 저장">SVG<span class="figLong"> 저장</span></button>
+  <button type="button" id="figSave" disabled><i data-i="save"></i> PNG<span class="figLong"> 저장</span></button>
+  <button type="button" id="figZip" disabled title="피겨 PNG와 SVG, 영문 범례 TXT, 정량 CSV를 한 번에 저장"><i data-i="folder"></i>Export ZIP</button>
   <button type="button" id="figClose" aria-label="피겨 만들기 닫기">×</button>
  </header>
  <div class="figBody">
@@ -894,7 +957,8 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
     <label id="figZControl" hidden><output id="figZText" for="figSlice"></output>
       <input type="range" id="figSlice" min="1" max="9" step="1" value="1" aria-label="피겨 Z 단면">
     </label>
-    <label>스케일바<select id="figScale"><option value="um">가상 길이 (µm)</option><option value="px">원본 픽셀 (px)</option></select></label>
+    <div class="photoMark"><label>스케일바<select id="figScale"><option value="off">없음</option><option value="um">가상 길이 (µm)</option><option value="px">원본 픽셀 (px)</option></select></label>
+     <label id="figLengthBox">길이<select id="figLength"><option value="auto">자동</option></select></label></div>
     <p id="figScaleText"></p>
    </div>
    <div class="figBox">
@@ -906,6 +970,7 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
    </div>
    <div class="figBox figNotes">
     <h4>피겨와 영문 범례</h4>
+    <p><strong>Export ZIP</strong>으로 피겨 PNG·SVG, 영문 범례 TXT, 그래프의 수치가 담긴 CSV를 한 번에 저장해요.</p>
     <p><strong lang="en">Figure legend</strong>를 누르면 촬영 조건과 정량 방법이 담긴 영어 설명을 복사하거나 TXT로 저장할 수 있어요.</p>
     <p>PNG는 300 dpi로 저장해요. SVG는 사진을 포함하며 글자와 그래프를 따로 편집할 수 있어요.</p>
     <p>모의 촬영 결과라서 그림에 <strong lang="en">SIMULATED DATA</strong>가 표시돼요.</p>
@@ -922,5 +987,5 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
  </div>
  <div id="introActions"><button id="introPrev">‹ 이전</button><span id="introCount"></span><div class="push"></div><button id="introJump" class="plain">과제 선택</button><button id="introNext" class="primary">다음 ›</button></div>
 </dialog>
-<script type="module" src="./confocal-v012.js"></script>
+<script type="module" src="./confocal-v013.js"></script>
 </body></html>
