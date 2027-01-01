@@ -239,7 +239,7 @@ export default function Home({ locale }: { locale: Locale }) {
                   <span lang="en">Confocal Lab</span>
                   <span className="rounded-full border border-blue-300/30 bg-blue-300/10 px-2 py-0.5 text-xs font-medium text-blue-200">{ko ? "베타" : "Beta"}</span>
                 </span>
-                <span className="mt-0.5 block text-xs font-normal leading-5 text-zinc-300">{ko ? "ZEN Blue · 공초점 현미경 실습" : "ZEN Blue · Korean tutorial"}</span>
+                <span className="mt-0.5 block text-xs font-normal leading-5 text-zinc-300">{ko ? "ZEN Blue · LAS X 공초점 실습" : "ZEN Blue · LAS X · Korean tutorial"}</span>
                 <span lang="en" className="block text-xs font-normal leading-5 text-blue-200">Z-Stack · Tile Scan</span>
               </span>
               <span aria-hidden="true" className="ml-auto text-blue-300 group-hover:text-white">→</span>
