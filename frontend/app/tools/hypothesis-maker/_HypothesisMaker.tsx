@@ -367,9 +367,10 @@ function StepBar({ current, locale, partial }: { current: Step; locale: Locale; 
   const labels = COPY[locale].steps;
   const idx = STEP_KEYS.indexOf(current);
   return (
-    <div className="flex items-center justify-between gap-1 mb-10">
+    <div className="rt-progress flex items-center justify-between gap-1 mb-10"
+      role="list" aria-label={locale === "ko" ? "진행 단계" : "Report progress"}>
       {STEP_KEYS.map((key, i) => (
-        <div key={key} className="flex items-center" aria-current={i === idx ? "step" : undefined}>
+        <div key={key} role="listitem" className="flex items-center" aria-current={i === idx ? "step" : undefined}>
           <div
             className={`flex items-center gap-1 whitespace-nowrap px-1 py-1.5 sm:px-1.5 rounded-full text-xs transition-all ${
               i < idx
@@ -408,10 +409,10 @@ function DropZone({
   const [dragging, setDragging] = useState(false);
 
   return (
-    <div>
+    <div className="rt-papers">
       <p className="text-sm text-zinc-400 mb-2">{label}</p>
       <div
-        className={`border-2 border-dashed rounded-xl relative p-6 text-center focus-within:border-violet-400 transition-all ${
+        className={`rt-drop border-2 border-dashed rounded-xl relative p-6 text-center focus-within:border-violet-400 transition-all ${
           dragging ? "border-violet-400 bg-violet-500/5" : "border-zinc-700 hover:border-zinc-500"
         }`}
         onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
@@ -434,6 +435,10 @@ function DropZone({
         />
         {files.length === 0 ? (
           <div>
+            <svg className="rt-upload-icon hidden" aria-hidden="true" width="24" height="24"
+              viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.65" fill="none" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 16V3m-5 5 5-5 5 5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/>
+            </svg>
             <p className="text-zinc-400 text-sm">{c.dropHint}</p>
             <p className="text-zinc-400 text-xs mt-1">{c.dropMulti}</p>
           </div>
@@ -441,7 +446,7 @@ function DropZone({
           <div className="text-left space-y-1">
             {files.map((f, i) => (
               <div key={i} className="flex items-center justify-between text-sm">
-                <span className="min-w-0 truncate text-zinc-300">{f.name}</span>
+                <span className="min-w-0 truncate text-zinc-300" title={f.name}>{f.name}</span>
                 <button
                   aria-label={(locale === "ko" ? "제거 " : "Remove ") + f.name}
                   className="relative ml-2 size-8 shrink-0 rounded text-zinc-300 transition-colors hover:text-red-400"
@@ -461,12 +466,44 @@ function DropZone({
 
 // ── Main component ────────────────────────────────────────────
 
+function ToolMark({ tool }: { tool: Tool }) {
+  return (
+    <svg aria-hidden="true" width="50" height="46" viewBox="0 0 50 46"
+      className="rt-mark hidden" fill="none" stroke="currentColor" strokeWidth="1.8"
+      strokeLinecap="round" strokeLinejoin="round">
+      {tool === "handbook" ? (
+        <>
+          <path d="M3 10v28c9-2 16-1 22 3 6-4 13-5 22-3V10" opacity=".55" />
+          <path fill="currentColor" fillOpacity=".09" d="M25 37c-5-4-12-5-18-4V5c7-1 13 0 18 4 5-4 11-5 18-4v28c-6-1-13 0-18 4ZM25 9v28" />
+          <path d="M12 12c3 0 5 .4 8 2m-8 4c3 0 5 .4 8 2m-8 4c3 0 5 .4 8 2" opacity=".8" />
+          <path fill="currentColor" d="M32 6v15l3-3 3 2V5Z" />
+        </>
+      ) : (
+        <>
+          <path d="m24 21-11-9m12 10L36 9m-10 14 13 8m-16-7-9 11M13 11l23-4m-21 30 23-4M11 14l1 19" opacity=".65" />
+          <g fill="var(--color-bg)">
+            <circle cx="10" cy="10" r="5"/><circle cx="38" cy="7" r="4"/>
+            <circle cx="41" cy="32" r="6"/><circle cx="12" cy="37" r="4"/>
+          </g>
+          <circle cx="25" cy="22" r="5.8" fill="currentColor" />
+        </>
+      )}
+    </svg>
+  );
+}
+
 export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { locale?: Locale; tool?: Tool }) {
   const config = TOOL_CONFIG[tool];
   const { pendingKey: PENDING_JOB_KEY, flowKey: FLOW_STATE_KEY } = config;
   const c = tool === "hypotheses" ? { ...COPY[locale], ...HYPOTHESIS_COPY[locale] } : COPY[locale];
 
   const [step, setStep] = useState<Step>("setup");
+  const [previousLook, setPreviousLook] = useState(false);
+  const currentStep = useRef(step);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    setPreviousLook(new URLSearchParams(window.location.search).get("look") === "before");
+  }, []);
   const [provider, setProvider] = useState<Provider>("claude");
   const [apiKey, setApiKey] = useState("");
   const [model, setModel] = useState(MODELS.claude[0]);
@@ -519,6 +556,15 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
     window.addEventListener("beforeunload", guard.beforeUnload);
     return () => window.removeEventListener("beforeunload", guard.beforeUnload);
   }, [guard]);
+
+  // On small screens the next stage can otherwise open halfway down the page.
+  useEffect(() => {
+    if (step === currentStep.current) return;
+    currentStep.current = step;
+    if (previousLook || error || downloadError || document.activeElement !== document.body) return;
+    heading.current?.focus({ preventScroll: true });
+    heading.current?.scrollIntoView({ block: "start" });
+  }, [step, previousLook, error, downloadError]);
 
   useEffect(() => {
     if (error || downloadError) document.querySelector('main section[role="alert"]')?.scrollIntoView({ block: "center" });
@@ -1102,43 +1148,55 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
   };
 
   return (
-    <>
-      <ReviewSky names={existingReviews.map(r => r.name)} locale={locale} tool={tool} />
-      <main className="max-w-2xl mx-auto px-6 py-16 relative" inert={deleting}>
-        {/* Top nav */}
-        <div className="flex items-center justify-between mb-10">
-          <Link
-            href={locale === "ko" ? "/" : "/en"}
-            onNavigate={guard?.onNavigate}
-            className="inline-flex items-center gap-2 text-zinc-400 hover:text-zinc-300 text-sm transition-colors"
-          >
-            {c.backHome}
-          </Link>
-          <Link
-            href={c.langSwitchHref}
-            onNavigate={guard?.onNavigate}
-            className="text-xs font-mono text-zinc-400 hover:text-violet-400 transition-colors border border-zinc-800 hover:border-violet-500/40 px-2 py-1 rounded"
-          >
-            {c.langSwitch}
-          </Link>
-        </div>
+    <main className={`max-w-2xl mx-auto px-6 py-16 relative${previousLook ? "" : " paperTool"}`}
+      data-stage={step} inert={deleting}>
+      {/* Top nav */}
+      <nav aria-label={locale === "ko" ? "홈과 언어" : "Home and language"} className="rt-nav flex items-center justify-between mb-10">
+        <Link
+          href={locale === "ko" ? "/" : "/en"}
+          onNavigate={guard?.onNavigate}
+          className="inline-flex items-center gap-2 text-zinc-400 hover:text-zinc-300 text-sm transition-colors"
+        >
+          {c.backHome}
+        </Link>
+        <Link
+          href={c.langSwitchHref}
+          onNavigate={guard?.onNavigate}
+          className="text-xs font-mono text-zinc-400 hover:text-violet-400 transition-colors border border-zinc-800 hover:border-violet-500/40 px-2 py-1 rounded"
+        >
+          {c.langSwitch}
+        </Link>
+      </nav>
 
-        <h1 className="text-3xl font-bold text-zinc-100 mb-2">{config.title}</h1>
+      <header className="rt-intro">
+        {step === "setup" && <ToolMark tool={tool} />}
+        <h1 ref={heading} tabIndex={-1} lang="en" className="text-3xl font-bold text-zinc-100 mb-2">{config.title}</h1>
         <div className="mb-8">
-          <p className={`text-sm font-medium text-violet-300 ${locale === "en" && tool === "handbook" ? "text-balance" : ""}`}>{c.subtitle}</p>
+          <p className={`rt-subtitle text-sm font-medium text-violet-300 ${locale === "en" && tool === "handbook" ? "text-balance" : ""}`}>{c.subtitle}</p>
           {step === "setup" && (
             <>
               {tool === "handbook" && (
-                <p className={`mt-4 text-base font-medium leading-relaxed text-zinc-200 ${locale === "en" ? "text-balance" : "break-keep"}`}>
+                <p className={`rt-dedication mt-4 text-base font-medium leading-relaxed text-zinc-200 ${locale === "en" ? "text-balance" : "break-keep"}`}>
                   {c.introLines[0]}{locale === "ko" ? <br /> : " "}{c.introLines[1]}
                 </p>
               )}
-              <p className="mt-3 break-keep text-sm leading-relaxed text-zinc-400">{c.kitIntro}</p>
+              <p className="rt-description mt-3 break-keep text-sm leading-relaxed text-zinc-400">{c.kitIntro}</p>
               <GettingStarted locale={locale} tool={tool} />
             </>
           )}
         </div>
-
+      </header>
+      <div className="rt-work">
+        {step === "setup" && (
+          <h2 className="rt-setup-title hidden">
+            <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" stroke="currentColor"
+              fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M10.6 14.4a6.6 6.6 0 1 0-1-1L3 20v2h4v-3h3v-3Z"/>
+              <circle cx="16" cy="8" r="1.3" />
+            </svg>
+            {c.steps[0]}
+          </h2>
+        )}
         {step !== "setup" && <StepBar current={step} locale={locale}
           partial={step === "done" && (!!partialFailure || hasMissingPapers(result.warnings))} />}
 
@@ -1212,7 +1270,7 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
 
         {/* ── Step: setup ── */}
         {step === "setup" && (
-          <div className="space-y-6">
+          <div className="rt-setup space-y-6">
             <ChoiceGroup title={c.providerLabel} name="provider" disabled={loading}
               choices={["claude", "openai", "gemini", "openrouter"] as const}
               label={p => PROVIDER_LABELS[locale][p]} selected={provider}
@@ -1224,13 +1282,13 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
               }} />
 
             {provider === "gemini" && (
-              <div className="p-3 rounded-lg bg-amber-500/5 border border-amber-500/20">
+              <div className="rt-limit p-3 rounded-lg bg-amber-500/5 border border-amber-500/20">
                 <p className="text-xs text-amber-400">{c.geminiWarning}</p>
               </div>
             )}
 
             {/* API key signup guide — one box per selected provider */}
-            <div className="p-3 rounded-lg bg-violet-500/5 border border-violet-500/20">
+            <div className="rt-provider-help p-3 rounded-lg bg-violet-500/5 border border-violet-500/20" aria-live="polite" aria-atomic="true">
               <p className="text-xs text-zinc-400 leading-relaxed">
                 {PROVIDER_GUIDES[provider][locale]}
               </p>
@@ -1280,7 +1338,7 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
               <PriceGuide provider={provider} model={model} locale={locale} tool={tool} lab={returnStep ? paperCount : labFiles.length} refs={returnStep ? referenceCount : refFiles.length} />
             </div>
 
-            <label className="flex items-start gap-2 text-sm text-zinc-200">
+            <label className="rt-recovery flex items-start gap-2 text-sm text-zinc-200">
               <input type="checkbox" checked={remember} disabled={loading}
                 onChange={e => changeRemember(e.target.checked)}
                 className="mt-0.5 size-4 shrink-0 accent-violet-400" />
@@ -1295,6 +1353,7 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
             </label>
 
             <button
+              aria-busy={loading}
               disabled={!apiKey.trim() || loading}
               onClick={async () => {
                 setError("");
@@ -1315,52 +1374,6 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
             >
               {loading ? (locale === "ko" ? "API 키 점검 중..." : "Checking API key...") : c.nextBtn}
             </button>
-
-            {/* ── User reviews ── */}
-            {existingReviews.length > 0 && (
-              <div className="space-y-3 pt-4 border-t border-zinc-800">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-medium text-zinc-400">{c.reviewsTitle}</h3>
-                  <a href={`${locale === "ko" ? "/" : "/en"}#reviews-${tool}`} target="_blank" rel="noopener noreferrer"
-                    className="py-2 text-sm text-violet-300 underline-offset-4 hover:underline">
-                    {locale === "ko" ? "후기 전체 보기" : "See all reviews"}
-                  </a>
-                </div>
-                {existingReviews.slice(-3).reverse().map((r, i) => (
-                  <div key={i} className="p-3 rounded-lg border border-zinc-800 bg-zinc-900/50">
-                    <div className="flex flex-wrap items-center gap-2 mb-1">
-                      {r.stars > 0 && (
-                        <span role="img" aria-label={locale === "ko" ? `5점 만점에 ${r.stars}점` : `${r.stars} out of 5 stars`}
-                          className={`text-sm ${r.stars >= 4 ? "text-amber-400" : "text-zinc-400"}`}>
-                          {"★".repeat(Math.min(5, r.stars))}{"☆".repeat(Math.max(0, 5 - r.stars))}
-                        </span>
-                      )}
-                      {r.name && (
-                        <span className={`text-xs font-medium break-all ${
-                          r.position === "박사" || r.position === "Ph.D." ? "text-amber-400"
-                          : r.position === "박사과정" || r.position === "Ph.D. student" ? "text-zinc-200"
-                          : r.position === "석사과정" || r.position === "Master's" ? "text-gray-300"
-                          : "text-zinc-400"
-                        }`}>
-                          @{String(r.name).replace(/^@/, "")}
-                        </span>
-                      )}
-                      {(r.position || r.field) && (
-                        <span className="break-words text-xs text-zinc-400">
-                          {[r.position, r.field].filter(Boolean).join("  ·  ")}
-                        </span>
-                      )}
-                    </div>
-                    {r.comment && <p className="whitespace-pre-wrap text-sm text-zinc-300 break-words">{r.comment}</p>}
-                    {(r.provider || r.model) && (
-                      <p className="text-xs text-zinc-400 mt-1">
-                        {c.reviewModelLabel}: {[r.provider, r.model].filter(Boolean).join(" · ")}
-                      </p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
         )}
 
@@ -1613,45 +1626,96 @@ export default function HypothesisMaker({ locale = "ko", tool = "handbook" }: { 
             <p className="text-xs text-zinc-400 text-center">{c.disclaimer}</p>
           </div>
         )}
-        <div className="mt-7 space-y-2 border-t border-zinc-800 pt-4 text-xs leading-relaxed">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <PrivacyLink locale={locale} />
-            {hasData && (
-              <button type="button" disabled={loading || checkingFiles || sendingFeedback || deleting}
-                onClick={() => erase()} className="min-h-9 rounded px-1 text-zinc-300 underline underline-offset-4 hover:text-rose-300 disabled:text-zinc-400">
-                {deleting
-                  ? (locale === "ko" ? "지우는 중…" : "Deleting…")
-                  : (locale === "ko" ? "내 자료와 API 키 지우기" : "Delete my data and clear API key")}
-              </button>
-            )}
+      </div>
+      <div className="rt-thanks" aria-hidden="true">
+        <span className="hidden">{locale === "ko" ? "함께해 주신 분들" : "With thanks to"}</span>
+        <ReviewSky names={existingReviews.map(r => r.name)} locale={locale} tool={tool} />
+      </div>
+
+      {/* ── User reviews ── */}
+      {step === "setup" && existingReviews.length > 0 && (
+        <div className="rt-reviews space-y-3 pt-4 border-t border-zinc-800">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-medium text-zinc-400">{c.reviewsTitle}</h2>
+            <a href={`${locale === "ko" ? "/" : "/en"}#reviews-${tool}`} target="_blank" rel="noopener noreferrer"
+              className="py-2 text-sm text-violet-300 underline-offset-4 hover:underline">
+              {locale === "ko" ? "후기 전체 보기" : "See all reviews"}
+            </a>
           </div>
-          {hasData && loading && <p className="text-zinc-400">
-            {locale === "ko" ? "진행 중인 요청이 끝나면 현재 작업을 지울 수 있습니다." : "You can delete this session when the current request finishes."}
-          </p>}
-          {hasData && (deletion === "busy" || deletion === "failed") && (
-            <div role="alert" className="text-amber-200">
-              <p>{deletion === "busy"
-                ? (locale === "ko" ? "서버에서 분석 중입니다. 끝난 뒤 삭제를 다시 시도하세요." : "Analysis is still running. Try deleting again once it finishes.")
-                : (locale === "ko" ? "서버 삭제를 확인하지 못했어요. 연결을 확인하고 다시 시도하세요." : "Could not confirm server deletion. Check your connection and retry.")}</p>
-              <button type="button" onClick={() => erase(true)} className="mt-1 min-h-9 underline">
-                {locale === "ko" ? "이 기기에서만 지우기" : "Clear this device only"}
-              </button>
+          {existingReviews.slice(-3).reverse().map((r, i) => (
+            <div key={i} className="p-3 rounded-lg border border-zinc-800 bg-zinc-900/50">
+              <div className="flex flex-wrap items-center gap-2 mb-1">
+                {r.stars > 0 && (
+                  <span role="img" aria-label={locale === "ko" ? `5점 만점에 ${r.stars}점` : `${r.stars} out of 5 stars`}
+                    className={`text-sm ${r.stars >= 4 ? "text-amber-400" : "text-zinc-400"}`}>
+                    {"★".repeat(Math.min(5, r.stars))}{"☆".repeat(Math.max(0, 5 - r.stars))}
+                  </span>
+                )}
+                {r.name && (
+                  <span className={`text-xs font-medium break-all ${
+                    r.position === "박사" || r.position === "Ph.D." ? "text-amber-400"
+                    : r.position === "박사과정" || r.position === "Ph.D. student" ? "text-zinc-200"
+                    : r.position === "석사과정" || r.position === "Master's" ? "text-gray-300"
+                    : "text-zinc-400"
+                  }`}>
+                    @{String(r.name).replace(/^@/, "")}
+                  </span>
+                )}
+                {(r.position || r.field) && (
+                  <span className="break-words text-xs text-zinc-400">
+                    {[r.position, r.field].filter(Boolean).join("  ·  ")}
+                  </span>
+                )}
+              </div>
+              {r.comment && <p className="whitespace-pre-wrap text-sm text-zinc-300 break-words">{r.comment}</p>}
+              {(r.provider || r.model) && (
+                <p className="text-xs text-zinc-400 mt-1">
+                  {c.reviewModelLabel}: {[r.provider, r.model].filter(Boolean).join(" · ")}
+                </p>
+              )}
             </div>
-          )}
-          {storageWarning ? (
-            <p role="alert" className="text-amber-200">
-              {locale === "ko" ? "브라우저 저장소를 확인할 수 없어요. 공용 기기에서는 브라우저 설정에서 이 사이트 데이터를 지워 주세요."
-                : "Could not verify browser storage. On a shared device, clear this site’s data in your browser settings."}
-            </p>
-          ) : !hasData && (deletion === "local" || deletion === "deleted") && (
-            <p role="status" className="text-emerald-300">
-              {deletion === "local"
-                ? (locale === "ko" ? "현재 탭의 API 키와 복구 기록만 지웠어요. 서버 자료는 자동 정리 대상입니다." : "Cleared this tab’s API key and recovery data only. Server files follow the retention period.")
-                : (locale === "ko" ? "현재 작업과 이 탭의 API 키를 지웠어요." : "This session and the API key in this tab have been cleared.")}
-            </p>
+          ))}
+        </div>
+      )}
+
+      <div className="rt-footer mt-7 space-y-2 border-t border-zinc-800 pt-4 text-xs leading-relaxed">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <PrivacyLink locale={locale} />
+          {hasData && (
+            <button type="button" disabled={loading || checkingFiles || sendingFeedback || deleting}
+              onClick={() => erase()} className="min-h-9 rounded px-1 text-zinc-300 underline underline-offset-4 hover:text-rose-300 disabled:text-zinc-400">
+              {deleting
+                ? (locale === "ko" ? "지우는 중…" : "Deleting…")
+                : (locale === "ko" ? "내 자료와 API 키 지우기" : "Delete my data and clear API key")}
+            </button>
           )}
         </div>
-      </main>
-    </>
+        {hasData && loading && <p className="text-zinc-400">
+          {locale === "ko" ? "진행 중인 요청이 끝나면 현재 작업을 지울 수 있습니다." : "You can delete this session when the current request finishes."}
+        </p>}
+        {hasData && (deletion === "busy" || deletion === "failed") && (
+          <div role="alert" className="text-amber-200">
+            <p>{deletion === "busy"
+              ? (locale === "ko" ? "서버에서 분석 중입니다. 끝난 뒤 삭제를 다시 시도하세요." : "Analysis is still running. Try deleting again once it finishes.")
+              : (locale === "ko" ? "서버 삭제를 확인하지 못했어요. 연결을 확인하고 다시 시도하세요." : "Could not confirm server deletion. Check your connection and retry.")}</p>
+            <button type="button" onClick={() => erase(true)} className="mt-1 min-h-9 underline">
+              {locale === "ko" ? "이 기기에서만 지우기" : "Clear this device only"}
+            </button>
+          </div>
+        )}
+        {storageWarning ? (
+          <p role="alert" className="text-amber-200">
+            {locale === "ko" ? "브라우저 저장소를 확인할 수 없어요. 공용 기기에서는 브라우저 설정에서 이 사이트 데이터를 지워 주세요."
+              : "Could not verify browser storage. On a shared device, clear this site’s data in your browser settings."}
+          </p>
+        ) : !hasData && (deletion === "local" || deletion === "deleted") && (
+          <p role="status" className="text-emerald-300">
+            {deletion === "local"
+              ? (locale === "ko" ? "현재 탭의 API 키와 복구 기록만 지웠어요. 서버 자료는 자동 정리 대상입니다." : "Cleared this tab’s API key and recovery data only. Server files follow the retention period.")
+              : (locale === "ko" ? "현재 작업과 이 탭의 API 키를 지웠어요." : "This session and the API key in this tab have been cleared.")}
+          </p>
+        )}
+      </div>
+    </main>
   );
 }
