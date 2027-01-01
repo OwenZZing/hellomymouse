@@ -219,9 +219,9 @@ export default function Home({ locale }: { locale: Locale }) {
               <span className="ml-auto underline decoration-teal-300/50 underline-offset-4">{ko ? "게임 후기 보기" : "Game reviews"}</span>
             </a>
           </div>
-          <a href={confocalHref}
-            className="group flex min-w-0 flex-col rounded-2xl border border-blue-300/30 bg-blue-300/5 font-semibold text-blue-100 transition-colors hover:border-blue-300 hover:bg-blue-300/10 focus-visible:outline-blue-200">
-            <span className="flex flex-1 items-center gap-3 py-3 pl-3 pr-4">
+          <div className="flex min-w-0 flex-col rounded-2xl border border-blue-300/30 bg-blue-300/5">
+            <a href={confocalHref}
+              className="group flex flex-1 items-center gap-3 rounded-t-2xl py-3 pl-3 pr-4 font-semibold text-blue-100 transition-colors hover:bg-blue-300/10 focus-visible:outline-blue-200">
               <svg aria-hidden="true" width="64" height="64" viewBox="0 0 64 64" shapeRendering="crispEdges" className="w-12 shrink-0 md:w-16">
               <path fill="#fcd34d" d="M8 14h2v4h4v2h-4v4H8v-4H4v-2h4zM50 4h2v4h4v2h-4v4h-2v-4h-4V8h4z"/>
               <path fill="#78d9cb" d="M32 18h12v2h6v4h4v6h2v12h-2v6h-4v4h-8v4H28v-8h12v-2h4v-4h2V30h-2v-2h-4v-2h-8z"/>
@@ -240,14 +240,16 @@ export default function Home({ locale }: { locale: Locale }) {
                   <span className="rounded-full border border-blue-300/30 bg-blue-300/10 px-2 py-0.5 text-xs font-medium text-blue-200">{ko ? "베타" : "Beta"}</span>
                 </span>
                 <span className="mt-0.5 block text-xs font-normal leading-5 text-zinc-300">{ko ? "ZEN Blue · 공초점 현미경 실습" : "ZEN Blue · Korean tutorial"}</span>
+                <span lang="en" className="block text-xs font-normal leading-5 text-blue-200">Z-Stack · Tile Scan</span>
               </span>
               <span aria-hidden="true" className="ml-auto text-blue-300 group-hover:text-white">→</span>
-            </span>
-            <span className="flex min-h-11 items-center justify-between gap-2 border-t border-blue-300/15 px-4 py-2 text-sm font-medium text-blue-200">
-              <span lang="en">Z-Stack · Tile Scan</span>
-              <span className="group-hover:text-white">{ko ? "실습 시작" : "Start lab"}</span>
-            </span>
-          </a>
+            </a>
+            <a href="#reviews-confocal-lab"
+              className="flex min-h-11 flex-wrap items-center justify-between gap-x-2 rounded-b-2xl border-t border-blue-300/15 px-4 py-2 text-sm font-medium text-blue-200 hover:bg-blue-300/10 hover:text-white focus-visible:outline-blue-200 [&>div]:mt-0">
+              <AverageRating reviews={reviews.posts} slug="confocal-lab" locale={locale} />
+              <span className="ml-auto underline decoration-blue-300/50 underline-offset-4">{ko ? "게임 후기 보기" : "Game reviews"}<span className="sr-only"> (Confocal Lab)</span></span>
+            </a>
+          </div>
         </div>
       </section>
       <div className="mx-auto mt-4 grid max-w-sm">

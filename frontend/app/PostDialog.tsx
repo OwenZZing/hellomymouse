@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { PublicPost, Review, ReviewTool } from "./tools/hypothesis-maker/Reviews";
+import { isGameReview, type PublicPost, type Review, type ReviewTool } from "./tools/hypothesis-maker/Reviews";
 import { ReviewRating } from "./tools/hypothesis-maker/ToolGuide";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
@@ -12,7 +12,7 @@ const stages = {
 };
 
 export const toolNames: Record<ReviewTool, string> = {
-  handbook: "Research Starter Kit", hypotheses: "Hypothesis Maker", "surgery-trainer": "Lab Simulator",
+  handbook: "Research Starter Kit", hypotheses: "Hypothesis Maker", "surgery-trainer": "Lab Simulator", "confocal-lab": "Confocal Lab",
 };
 export type Editor = { action: "create" } | { action: "edit" | "delete"; post: PublicPost & Partial<Review> };
 
@@ -40,7 +40,7 @@ export default function PostDialog({ locale, tool, editor, onClose, onSaved }: P
   const deleting = editor.action === "delete";
   const current = editor.action === "create" ? undefined : editor.post;
   const optional = !!tool && !current;
-  const game = tool === "surgery-trainer";
+  const game = isGameReview(tool);
   const dialog = useRef<HTMLDialogElement>(null);
   const [stars, setStars] = useState(current?.stars ?? 0);
   const [comment, setComment] = useState(current?.comment || "");
