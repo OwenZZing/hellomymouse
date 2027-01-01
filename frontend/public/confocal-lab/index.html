@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,follow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
+<title>Confocal Lab · ZEN Blue 연습실 v0.2 (베타) | Hellomymouse</title>
+<style>*{box-sizing:border-box}
+:root{color-scheme:dark;--line:#161f30;--blue:#568fff;--sky:#abd1ff;--muted:#afbed3;--panel:#323e53;--glow:#72b1ff;--fg:#eef4ff;--button:linear-gradient(#495771,#354158)}
+body{margin:0;background:#121924;color:var(--fg);font:13px/1.4 "Segoe UI","Malgun Gothic","Apple SD Gothic Neo",sans-serif;height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden;user-select:none}
+button,input,select{font:inherit;color:inherit;accent-color:#498eff}
+button,select{border-radius:4px;border:1px solid #1c283d;box-shadow:inset 0 1px #ffffff15;background:var(--button);padding:4px 8px;display:inline-flex;align-items:center;justify-content:center;gap:5px;cursor:pointer;white-space:nowrap}
+button:hover:not(:disabled),summary:hover{filter:brightness(1.16)}button:active:not(:disabled){transform:translateY(1px)}button.on,button.primary{background:linear-gradient(#488eff,#2562cf);border-color:#204899;color:white}
+button:disabled{opacity:.43;cursor:not-allowed}button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #9ed3ff;outline-offset:1px}
+button.plain{background:transparent;border:0;box-shadow:none;color:#d4e0f4;padding:5px}button.plain:hover{background:#ffffff14}select{background-color:#2c3a50}
+i{display:inline-flex;align-items:center;justify-content:center}i svg{width:16px;height:16px;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round;fill:none}
+[hidden]{display:none!important}.push{flex:1}
+.top,.brand,.prompt,.seg,.words>div:first-child,.experiment,.imageBar,.docBar,.readout,.row,.ctl,.sub,.zoom,.check,.values,.histline,.colorList,.coachTitle,.dialogHead,h2,footer{display:flex;align-items:center}
+.top{min-height:47px;padding:6px 15px;gap:14px;background:#161e2d;border-bottom:1px solid #0e1420}
+.brand{gap:10px}.brand svg{width:31px;height:31px}.brand strong{font-size:18px;letter-spacing:-.5px}.tag{font-size:12px;padding-left:12px;margin-left:2px;border-left:1px solid #4b5366;color:var(--muted)}
+.seg button{margin-right:-1px;border-radius:0;padding:5px 11px;font-weight:500;font-size:12px}.seg button:first-child{border-radius:5px 0 0 5px}.seg button:last-child{border-radius:0 5px 5px 0}
+.prompt{min-height:72px;padding:9px 16px;gap:10px;background:linear-gradient(110deg,#2e405e,#1d2a41);border-bottom:1px solid #0a111d}
+.portrait{width:48px;aspect-ratio:1;overflow:hidden;flex:none;border-radius:50%;background:#f9dda4;border:2px solid #ffecbf;position:relative}.portrait img{width:120%;position:absolute;left:-11%;top:0}
+.words{min-width:0;word-break:keep-all}.words>div:first-child{gap:10px;margin-bottom:3px;font-size:12px}.words b{color:#ffda93}#taskNum{color:var(--sky);font-weight:600}
+#goal{font-size:clamp(13px,1.1vw,16px);font-weight:540;letter-spacing:-.2px}.prompt button{padding:8px 14px;font-weight:600;min-width:75px}
+main{display:grid;grid-template-columns:clamp(272px,22vw,330px) minmax(0,1fr) clamp(199px,17vw,264px);grid-template-rows:minmax(0,1fr) 167px;gap:4px;flex:1;min-height:0;padding:4px}
+.pane{background:var(--panel);min-width:0;min-height:0;overflow:hidden;border:1px solid #0e1727;border-radius:3px;box-shadow:0 0 0 1px #53617a55}
+.settings,.viewer,.docs{display:flex;flex-direction:column}.settings,.docs{grid-row:1/3}.settings{grid-column:1}.docs{grid-column:3}.viewer,.bottom{grid-column:2}
+.scroll,.docs,.docList{overflow:auto;scrollbar-width:thin;scrollbar-color:#657898 #263247}
+.workTabs{display:grid;grid-template-columns:1fr 1.3fr 1.2fr}
+.workTabs button{flex-direction:column;gap:3px;border-radius:0;padding:7px 3px;background:#253045;color:#b5c3d9;font-size:12px}
+.workTabs button.on{background:#3e4d66;border-top:2px solid #70b7ff;border-bottom-color:transparent;color:white}.workTabs i svg{height:19px;width:19px}
+.experiment{padding:4px 9px;gap:8px;font-size:12px;background:#3e4d66}.experiment span{color:#acbed7}
+.fly{display:grid;grid-template-columns:1.28fr .85fr 1.36fr .86fr;margin:7px;gap:2px}
+.fly button{font-size:12px;flex-direction:column;gap:3px;padding:7px 0}.fly i{height:18px}.fly i svg{width:18px;height:18px}#snap i{color:#9fcbff}#live:not(.on) i{color:#74edc4}
+.fly .on{background:#a14557;border-color:#782d3d}details{margin:0 6px 6px;border-radius:4px;overflow:hidden;border:1px solid var(--line);background:#303b50}
+summary,h2{background:linear-gradient(#43536e,#34435a);font-size:12px;font-weight:600;line-height:1.3;margin:0;min-height:27px;padding:6px 9px;gap:7px;letter-spacing:.15px}
+summary{cursor:pointer}summary::marker{color:#d6e6ff}details[open]>summary{background:linear-gradient(180deg,#387aea,#285bc4);color:#fff}
+.inner{padding:7px 9px}.row,.ctl,.sub,.zoom{gap:7px;min-height:30px;font-size:12px}.row>span:first-child,.ctl label{width:84px;flex:none}.row select{flex:1;padding:2px 5px;min-width:0}.muted,small{color:#b2c0d5}
+.ctl output,#zoomValue,.values input{font:12px/20px Consolas,monospace;text-align:center;border:1px solid #1b2638;background:#202b3e;min-width:35px;border-radius:3px;font-variant-numeric:tabular-nums}
+input[type=range]{margin:0;flex:1;width:60px;min-width:24px;cursor:pointer;height:20px}
+#averages{flex:1}#averages button{flex:1;font-size:11px;padding:3px 5px}
+.track{display:flex;align-items:center;gap:5px;padding:1px 5px 1px 8px;background:#2b364b;border-bottom:1px solid #1d293e}
+.track.selected{background:#445c7f}.track button{display:grid;grid-template-columns:54px 1fr auto 10px;gap:8px;flex:1;text-align:left;align-items:center;min-height:28px;font-size:12px;background:none;border:none;box-shadow:none;padding:3px 6px}
+.track button:hover{background:#ffffff0f}.track em{font-size:11px;color:#c7d6ea;font-style:normal}.swatch{display:inline-block;width:10px;height:10px;vertical-align:middle;background:var(--ink);border-radius:2px;box-shadow:0 0 0 1px #0a111c66}
+input[type=checkbox]{margin:0;width:14px;height:14px;cursor:pointer}
+.sub{border-bottom:1px solid #526077;margin-bottom:4px;min-height:25px}.sub b{color:var(--ink);display:inline-flex;align-items:center;gap:6px}
+.subtle{font-size:12px;color:#b9c5d9;line-height:1.6;padding:3px 10px 9px;word-break:keep-all}
+.blockTitle{font-size:16px;font-weight:600}
+.imageBar{gap:9px;min-height:30px;padding:0 10px;background:#29354a;border-bottom:1px solid #111a29}
+.imageBar b{font-size:12px}.imageBar #status{color:#bad3f6;font:11px Consolas,monospace;letter-spacing:.6px}
+#runMark,.light{width:7px;height:7px;border-radius:50%;background:#8aa2c8;display:inline-block}
+#runMark.lit,.light{background:#58ebac;box-shadow:0 0 7px #53ecac55}
+#openDocs{display:none}
+.imaging{display:flex;min-height:0;flex:1}.sidebar{display:flex;flex-direction:column;gap:4px;background:#28344a;padding:4px 3px}
+.sidebar button{font-weight:600;font-size:11px;width:34px;min-height:32px;padding:0}
+.canvasArea{background:#06090f;flex:1;min-width:0;position:relative;overflow:hidden;display:grid;place-items:center;touch-action:none}
+#screen{object-fit:contain;position:absolute;max-width:none;background:black}
+.scan{height:1px;background:#b9fffa7d;position:absolute;left:0;width:100%;box-shadow:0 0 9px #58e4ff86;animation:scanning 1.2s linear infinite;pointer-events:none}
+@keyframes scanning{from{top:0}to{top:100%}}
+#scanLabel{position:absolute;bottom:8px;left:10px;font:12px Consolas,monospace;color:#bdffe5;background:#101912df;padding:4px 7px;border-radius:3px}
+.readout{gap:12px;font:11px/23px Consolas,monospace;min-height:23px;padding:0 9px;color:#bdcce4;background:#202b3f;white-space:nowrap;overflow:hidden}
+.bottom{display:grid;grid-template-columns:minmax(210px,.86fr) 1.14fr}.bottom section{min-width:0}.display{border-left:2px solid #172033}.bottom h2{height:27px;min-height:27px;padding:2px 8px}.bottom .plain{font-size:11px;padding:3px 5px}
+.bottom .inner{padding:6px 8px}.zoom{gap:4px}.zoom>span:first-child{margin-right:auto}.zoom button{height:24px;min-width:25px;font-size:12px;padding:3px 7px}#zoomValue{min-width:42px}
+.colorList{gap:5px;margin:6px 0 8px}.colorList button{flex:1;padding:4px 3px;border-bottom:3px solid #536177;font-size:12px}.colorList button[aria-pressed=true]{border-bottom-color:var(--ink);color:white;background:#202e45}.colorList button[aria-pressed=false]{color:#9fb0c7}.colorList button:disabled{opacity:.42;text-decoration:line-through}
+.check{gap:7px;font-size:12px;cursor:pointer;min-height:25px;width:max-content}
+.histline{font-size:11px;color:#becde2;justify-content:space-between}#histLegend{font-size:10px}#hist{display:block;width:100%;height:72px;background:#1a2435;border:1px solid #53637d;margin:4px 0}
+.values{justify-content:space-between;gap:4px}.values label{font-size:11px;white-space:nowrap}.values input{appearance:textfield;width:35px;min-width:0;padding:1px}
+.values input::-webkit-inner-spin-button{appearance:none}
+.docList{padding:5px;min-height:79px;height:26%;background:#273348;flex-shrink:0}
+.doc{width:100%;padding:5px;justify-content:start;text-align:left;gap:9px;border:1px solid transparent;background:none;box-shadow:none;min-height:62px;margin-bottom:3px}
+.doc.sel{background:#405c83;border-color:#629be4}.doc canvas{width:49px;height:49px;border-radius:2px;background:#04050a;flex:none}.doc span{font-size:12px;overflow:hidden;text-overflow:ellipsis}.doc small{display:block;font-size:11px;margin-top:4px;color:#c5d5ed}
+.docBar{gap:5px;padding:5px}.docBar button{flex:1;font-size:12px}
+#info{padding:6px 10px}#info>div{display:flex;justify-content:space-between;gap:6px;min-height:23px;align-items:center;font-size:12px}
+#info span{color:#bfcde0}#info b{font-weight:500;text-align:right}
+.coach{background:#29364a;border-top:1px solid #1b283f;padding:10px 11px}
+.coachTitle{gap:6px;color:#c7ddff;font-size:13px;font-weight:600}.coachTitle button{margin-left:auto}
+ol{list-style:none;margin:8px 0 11px;padding:0;display:grid;gap:7px;font-size:12px;color:#aabbd3}
+li{display:flex;align-items:center;gap:8px;word-break:keep-all}li span{border:1px solid #5c6c85;min-width:22px;line-height:20px;text-align:center;border-radius:50%;font-size:11px}
+li.current{color:#fff;font-weight:600}li.current span{background:#3676e1;border-color:#75aaff}li.done span{color:#7ce3c0;border-color:#5db19d}.feed{font-size:12px;line-height:1.6;color:#d1e0f5;border-top:1px solid #44546e;padding-top:9px;word-break:keep-all}
+footer{font-size:11px;color:#a5b4cf;gap:18px;min-height:24px;justify-content:space-between;padding:0 12px;background:#151e2e}footer b{letter-spacing:1.2px;font-weight:500}.dot{margin:0 4px;color:#6889af}.light{margin-right:5px}
+dialog{border:1px solid #61779b;background:#222e43;color:#f3f7ff;border-radius:12px;padding:0;max-width:min(440px,94vw);box-shadow:0 22px 80px #0008;width:100%}
+dialog::backdrop{background:#070e1cc2}.dialogHead{justify-content:space-between;background:#303f59;padding:10px 20px}
+.dialogHead h3{margin:0;font-size:16px}.dialogHead button{font-size:24px;line-height:1}
+#body{padding:18px 21px 8px;line-height:1.75;font-size:14px;word-break:keep-all}#body p{margin:0 0 12px}#body strong{color:#8fc3ff}#body small{font-size:12px}#body a{color:#a6ceff}
+#actions{padding:7px 20px 18px;display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}#actions button{padding:7px 14px}
+#toast{background:#132037f7;border:1px solid #6d8fc1;color:#f4f9ff;box-shadow:0 8px 30px #0006;position:fixed;bottom:30px;z-index:6;left:50%;transform:translateX(-50%);border-radius:6px;font-size:13px;max-width:min(570px,92vw);width:max-content;padding:10px 17px;pointer-events:none;word-break:keep-all}
+.dock{display:none}
+@media(min-width:971px) and (max-height:799px){.prompt{min-height:58px;padding-block:6px}.portrait{width:41px}.top{min-height:40px;padding-block:4px}.ctl,.row{min-height:26px}.track button{min-height:24px}.workTabs button,.fly button{padding-block:4px}.inner{padding-block:4px}#info>div{min-height:20px}.coach{padding:6px 10px}.subtle{font-size:11px}}
+@media(max-width:970px){
+main{grid-template-columns:270px minmax(0,1fr)}.docs{display:none}#openDocs{display:flex}
+main[data-panel="docs"] .docs{display:flex;grid-column:1}main[data-panel="docs"] .settings{display:none}
+.dock{display:flex;gap:3px;padding:0 4px 4px}.dock button{flex:1;font-size:12px;min-height:32px}
+.tag{display:none}#goal{font-size:13px}
+}
+@media(max-width:745px){
+.top{min-height:39px;padding:5px 8px;gap:6px}.brand{gap:6px}.brand strong{font-size:15px}.brand svg{width:25px;height:25px}.top .seg button{padding:5px 8px;font-size:11px}#guide span{display:none}
+.prompt{gap:7px;padding:7px 8px;min-height:76px}.portrait{width:35px}.prompt .push,#hint i{display:none}.words{flex:1}.words>div:first-child{gap:5px;font-size:10px}#goal{font-size:12px}.prompt button{padding:8px 7px;min-width:36px;font-size:12px}
+main{grid-template-columns:1fr;grid-template-rows:minmax(151px,1fr) clamp(224px,34dvh,326px)}
+main .viewer{grid-column:1;grid-row:1}
+main .settings,main .docs,main .bottom,main[data-panel=docs] .docs{grid-column:1;grid-row:2;display:none}
+main[data-panel=view] .bottom{display:grid}main[data-panel=acq] .settings,main[data-panel=docs] .docs{display:flex}
+main .bottom{grid-template-columns:1fr;grid-template-rows:auto auto;overflow:auto}.bottom h2{height:23px;min-height:23px}.bottom .inner{padding:5px 9px}.dimension .inner{display:grid;grid-template-columns:1fr 1fr;column-gap:8px}.zoom,.colorList{grid-column:1/-1}.colorList{margin:3px 0}.colorList button{padding:3px;font-size:12px}.check{font-size:11px}.zoom>span:first-child{margin-right:5px}.zoom button{min-width:36px}.display{border:0}#hist{height:48px}.histline{display:none}
+#info{display:grid;grid-template-columns:1fr 1fr;column-gap:15px}.docList{height:auto;max-height:130px;min-height:72px}.doc{width:auto;min-width:140px}.docList{display:flex;gap:4px}.doc canvas{height:42px;width:42px}
+.workTabs button{flex-direction:row;padding:5px}.experiment{display:none}.fly button{padding-block:5px}.fly{margin:3px}.fly i{height:17px}footer{display:none}.readout{font-size:10px;gap:5px;padding:0 5px}
+#toast{bottom:45px}.dock button{min-height:37px}.dock{padding-bottom:max(4px,env(safe-area-inset-bottom))}
+}
+@media(max-height:530px){body{height:650px;overflow:auto}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.spot{outline:2px solid #ffda73!important;outline-offset:-1px;background-color:#72542d!important;box-shadow:0 0 8px #ffbd4177!important}
+.track.spot,.ctl.spot,.check.spot{border-radius:3px}
+.check.spot{width:100%}.ctl.spot label{padding-left:3px}
+@media(min-width:971px) and (max-height:720px){
+ .docList{height:20%}.docBar{padding:3px 5px}.docBar button{padding:3px}
+ .coach{padding:3px 10px 6px}ol{margin:4px 0 7px;gap:4px}.feed{padding-top:5px}
+ .scroll .inner{padding:3px 8px}.settings details{margin-bottom:4px}.settings summary{min-height:23px;padding-block:4px}
+}
+@media(min-width:746px) and (max-width:1010px){.values input{width:31px}.values{gap:1px}.values label{font-size:10px}}
+@media(max-width:745px){.check.spot{max-width:100%}.check{padding-left:3px}.prompt{word-break:keep-all}}
+
+.expModes {background:#31405b;padding:3px 6px 5px;margin:0 0 5px;border-bottom:1px solid #162132;position:sticky;top:0;z-index:3}
+.expRow,.expRow label,.fHeading,.fSlider,.fine,.zFoot,.endpoints>div,.dims,.coordHead,.tileActions,.mapActions,#browse,#depth,#progress>div{display:flex;align-items:center;gap:5px}
+.expRow{justify-content:space-between;gap:2px}
+.expRow label,.expRow button,.focusBar,.tileInner,.zControls{font-size:12px}
+.expRow label{gap:4px;cursor:pointer;min-height:27px}
+main.expanded .viewer{position:fixed;inset:0;z-index:7;background:#0a111b}
+main.expanded #enlarge{color:#a5d1ff}
+main.expanded .imageBar{min-height:40px}
+main.expanded .imageBar #enlarge:before{content:"돌아가기";font-size:12px}
+main.expanded #openDocs{display:none}
+@media(min-width:746px) and (max-height:685px){
+ #acq:has(#tileOn:checked) .experiment{display:none}
+ #acq:has(#tileOn:checked) .fly{margin:4px 6px}
+ #acq:has(#tileOn:checked) .fly button{flex-direction:row;font-size:11px;gap:3px}
+ #acq:has(#tileOn:checked) .fly button i{display:none}
+ #acq:has(#tileOn:checked) .focusBar{padding-block:4px}
+ #acq:has(#tileOn:checked) .fSlider{margin:2px 0}
+ #acq:has(#tileOn:checked) #tileGrid button{min-height:29px;padding:2px 0}
+}
+.expRow input{width:13px;height:13px}
+#run{padding:5px 6px;font-size:11.5px;gap:2px}#run i svg{width:13px;height:13px}
+#planLine{color:#9bf3d0;font-size:11px;text-align:center;margin-top:4px;word-break:keep-all}
+#planLine.waiting{color:#ffdb90}
+.focusBar{margin:0 6px 5px;border-radius:5px;padding:6px 9px;background:#243248;border:1px solid #192639;min-width:0}
+.fHeading{color:#d4e2f9}.fHeading b{color:#f1f6ff}.fHeading #position{color:#76e7c2;font-weight:600}
+.fHeading input,.endpoints input,.dims input{min-width:0;width:70px;border-radius:4px;text-align:right;font:12px Consolas,monospace;color:#fcdda1;padding:3px 4px;border:1px solid #536684;background:#172235}
+.fSlider{gap:7px;margin:5px 0}.fSlider button{min-width:28px;min-height:25px;padding:0;font-size:16px;touch-action:none}
+.fSlider input{accent-color:#ffcd79}.fine{font-size:11px;color:#b6c8df}.fine .seg button{font-size:11px;padding:2px 8px}.fine button{color:white;padding:2px 10px}
+#previewBtn{color:#98f0ce}#previewBtn.on{color:#ffedf5;background:#964152}
+#sliceSum,#tileSum{float:right;font:11px/16px Consolas,monospace;color:#d3e7ff}
+.zControls{display:grid;grid-template-columns:34% 1fr;gap:8px;padding:5px 8px}
+#stackDiagram{width:100%;height:122px;background:#17243a;border-radius:4px;border:1px solid #1a2434}
+.endpoints>div{justify-content:space-between;height:30px;gap:3px}
+.endpoints .sub{margin:0;height:26px;margin-bottom:2px;padding:0 2px}
+.endpoints button{padding:4px 6px;flex:1}
+.endpoints .readZ{flex:1.04;min-width:63px;padding:5px 0;font:11.5px Consolas,monospace;background:#1c283e;color:#a6d4ff}
+#goLast{color:#8cf4c2}
+.endpoints label{margin-right:auto}.endpoints input{width:58px}
+.endpoints .plain{flex:0}.zFoot{justify-content:space-between;min-height:22px;padding:0 9px 4px;color:#c6d8f1;font-size:11px}
+#tail{color:#ffdc94}
+.tileInner{padding:6px 8px}.dims input{width:49px}.dims select{padding:2px 3px}
+.coordHead{color:#b7cce4;font-size:11px;margin:6px 0 4px}.coordHead b{margin-right:auto;color:#ebf3ff}
+#tileGrid{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:3px}
+#tileGrid button{padding:4px 0;display:grid;gap:0;color:#c6d6ed;background:#1e2b40;line-height:1.2;min-height:34px}
+#tileGrid b{font-size:10px;letter-spacing:.5px}
+#tileGrid span{font:12px Consolas,monospace}
+#tileGrid button[data-kind=manual]{background:#204541;color:#9cf5d6}
+#tileGrid button[data-kind=fit]{background:#453861;color:#e0c0ff}
+#tileGrid button[data-kind=fill]{background:#394966;color:#bcdbff}
+#tileGrid button.on{box-shadow:inset 0 0 0 1.5px #ffcf72;color:white}
+#tileGrid button.on b{color:#ffdd96}.tileActions,.mapActions{gap:3px;margin-top:5px}
+.tileActions button,.mapActions button{flex:1;font-size:11.5px;padding:5px 3px}
+.mapActions #clearTiles{flex:0;padding:5px}#localNote{margin-top:5px;font-size:11px;line-height:1.45;color:#ccdef7;word-break:keep-all}
+#browse{gap:5px;justify-content:end;background:#25344d;border-bottom:1px solid #111c30;padding:4px 6px}
+#depth{flex:1;min-width:0}#browse button{font-size:11px;height:26px;min-width:23px;padding:3px 6px}
+#slice{flex:1;min-width:20px}#sliceName{font:12px Consolas,monospace;min-width:88px;text-align:center;white-space:nowrap;color:#dceaff}
+#livePos{position:absolute;top:9px;right:10px;pointer-events:none;background:#111a2ce0;color:#ffdc96;font:13px Consolas,monospace;padding:4px 8px;border-radius:4px}
+#overlayGrid{position:absolute;pointer-events:none;overflow:hidden}#overlayGrid div{position:absolute;box-shadow:inset 0 0 0 1px #b5ceff99;padding:4px;overflow:hidden}
+#overlayGrid span{display:inline-block;text-align:left;font:clamp(9px,1vw,13px)/1.3 Consolas,monospace;background:#0a1424ce;padding:2px 4px;color:#e3f0ff;border-radius:3px}
+#progress{position:absolute;bottom:12px;width:min(90%,425px);padding:9px 12px;background:#101c2ef5;border:1px solid #637b9e;border-radius:7px;box-shadow:0 4px 20px #03091380}
+#progressName,#progressCount{font:12px Consolas,monospace}#progressCount{margin-left:auto;margin-right:6px;color:#a9c7f8}
+#cancelScan{background:#a23e50}#fraction{height:6px;width:100%;margin-top:6px;accent-color:#65e5bd}
+#dialog{max-height:min(95dvh,880px)}#dialog:has(#body a){max-width:min(545px,95vw)}
+#dialog .taskList{display:grid;gap:6px}#dialog .taskList button{justify-content:start;padding:10px;background:#334661;border-color:#465c7d}
+.taskList span{color:#94c3ff;font-weight:600;font-size:12px;margin-right:10px}.taskList b{margin-left:auto}
+main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:auto}
+@media(max-width:1140px){.expRow,.expRow label{font-size:11px}#run{font-size:11px;padding:5px}.expRow #run i{display:none}.expRow label{gap:3px}.expModes{padding-inline:5px}.endpoints button{font-size:11px}.endpoints .readZ{font-size:10.5px}.mapActions button{font-size:11px}.dims{gap:4px}.dims input{width:44px}}
+@media(min-width:971px) and (max-height:830px){.coach{padding:5px 9px}ol{gap:3px;margin:5px 0 8px}.docList{height:20%}#info{padding:4px 9px}#info>div{min-height:19px}.feed{padding-top:5px}#notice{font-size:11px}#normalFocus .fine{display:none}}
+@media(max-width:745px){
+ .expModes{padding:1px 8px 3px}.expRow label{font-size:12px}#run{font-size:12px;padding:4px 10px}
+ #browse,#depth{gap:3px}#browse{padding:4px}#browse button{padding:2px 4px;min-width:20px;height:25px}#sliceName{font-size:10px;min-width:70px}
+ #livePos,#progressName,#progressCount{font-size:11px}
+ .focusBar{padding:4px 9px}.fSlider{margin:3px 0}
+ .settings .scroll{min-height:0}.workTabs button{font-size:11px}
+ #overlayGrid div{padding:0}#overlayGrid span{padding:1px 2px;font-size:9px}
+}
+
+#intro{width:min(978px,96vw);max-width:96vw;max-height:94dvh;padding:0;overflow:hidden;background:#131e30;border:1px solid #506586;box-shadow:0 32px 90px #000a;border-radius:15px;word-break:keep-all}
+#intro[open]{display:flex;flex-direction:column}
+#intro::backdrop{background:#060e1ade;backdrop-filter:blur(5px)}
+.introTop,#introActions,.introTitle,.demoRead,.demoKnobs,.demoKnobs>div{display:flex;align-items:center;gap:10px}
+.introTop{background:#1c2b42;padding:9px 22px;font-size:13px;font-weight:600}
+.introBadge{letter-spacing:1.7px;font-size:12px;color:#a3d5ff}
+.introPipe{width:1px;height:13px;background:#50637a}
+#introExit{color:#b4c5df;font-size:12px}#introExit b{font-size:15px}
+#introTabs{background:#1c2b42;display:grid;grid-template-columns:repeat(5,1fr);padding:0 17px}
+#introTabs button{font-weight:500;color:#abbdd5;background:transparent;border:0;border-bottom:3px solid transparent;border-radius:0;box-shadow:none;padding:10px 4px;gap:10px}
+#introTabs button.on{color:#f1f6ff;background:linear-gradient(0deg,#43679e44,transparent);border-bottom-color:#73b7ff}
+#introTabs button span{font:12px Consolas,monospace;color:#86bdfc}
+.introScroll{min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#657898 #263247;padding:0 24px}
+.introTitle{padding:15px 0 13px;gap:12px}.introTitle .portrait{width:44px}.introTitle span{font-weight:600;font-size:12px;color:#f1ce96}.introTitle h3{font-size:clamp(17px,2.2vw,22px);font-weight:650;letter-spacing:-.5px;margin:2px 0 0}
+#introHost{min-height:min(40vh,392px);padding:0 0 14px}
+#introActions{background:#1c2b42;padding:11px 22px;border-top:1px solid #35465e}
+#introActions button{font-size:13px;padding:7px 15px;min-width:79px}
+#introCount{color:#a8b7ce;font:12px Consolas,monospace}
+#introNext{font-weight:600}
+.labTour{display:grid;grid-template-columns:minmax(0,1.24fr) minmax(0,1fr);align-items:center;gap:24px}
+#standView{border-radius:12px;border:1px solid #354861;background:#101a2b;overflow:hidden}
+#standView svg{display:block;width:100%;height:auto;max-height:390px}
+#standView g[data-part]:hover .sd-label,#standView g[data-part]:focus-visible .sd-label{stroke:#ffd775;stroke-width:2px}
+.tourSide{padding-right:5px}
+.tourKicker{font-size:14px;color:#dbebff;margin-bottom:13px;line-height:1.55}
+#partsList{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:13px}
+#partsList button,.instrument button{font-size:13px;padding:7px 12px}
+.learnText{padding:14px 16px;background:#20304a;border:1px solid #354963;border-radius:9px}
+.learnText strong{font-size:16px;color:#98ceff}.learnText small{margin-left:9px;font-size:12px}
+.learnText p{font-size:14px;line-height:1.65;margin:8px 0 0;color:#e0e9fc}
+.instrument{margin:10px 0}.instrument button{flex:1}
+.learnText .tourOK{color:#82efd4}.learnText .tourWait{color:#ffd684}
+#flipGlass{width:100%;margin-top:10px;padding:9px;font-weight:600}
+.tourMinor,.tourHelp{font-size:12px;line-height:1.6;color:#b3c6dd;margin:10px 0 0}
+.tourHelp{color:#a3d8ff;min-height:38px}
+.demoGrid{display:grid;grid-template-columns:1.1fr 1fr;align-items:center;gap:10px}
+.demoScope{position:relative;width:100%;max-width:178px;aspect-ratio:1;background:#030508;border:1px solid #415673;border-radius:8px;margin:auto;overflow:hidden}
+#demoCanvas{display:block;width:100%;height:100%}
+#demoCross{position:absolute;left:50%;top:50%;width:15px;height:15px;transform:translate(-50%,-50%);background:linear-gradient(#ffffffa1,#ffffffa1) center/1px 100% no-repeat,linear-gradient(#ffffffa1,#ffffffa1) center/100% 1px no-repeat}
+.demoControls{display:grid;justify-items:center;gap:10px}
+.dpad{display:grid;grid-template-columns:repeat(3,1fr);gap:3px}
+.dpad button{min-width:33px;padding:4px;min-height:33px;font-weight:600;font-size:15px}
+.dpad button:first-child{grid-column:2}.dpad button:nth-child(2){grid-column:1}.dpad button:last-child{grid-column:2}
+#beam{width:108px;font-weight:600;padding:6px}#beam.on{background:#1a6957;color:#b2ffdd;border-color:#50ca9d}
+#demoCenter{font-size:12px;color:#a5d6ff}
+.demoRead{justify-content:space-between;font:13px Consolas,monospace;color:#ffdc92;background:#1c2c43;margin:10px 0;padding:6px 9px;border-radius:5px}
+.demoKnobs{justify-content:space-between}.demoKnobs>div{gap:4px}.demoKnobs span{font-size:12px}.demoKnobs button{font-size:16px;min-width:31px;min-height:32px;padding:4px}
+[data-move]{touch-action:none}
+@media(max-width:850px){.labTour{gap:13px}.demoKnobs{gap:4px}.demoKnobs>div{display:grid;grid-template-columns:1fr 1fr;flex:1}.demoKnobs span{grid-column:1/-1}.tourSide{padding:0}.dpad button{min-width:29px;min-height:28px;padding:2px}.instrument button{font-size:12px;padding:6px}.introScroll{padding:0 14px}}
+@media(max-width:675px){
+ #intro{width:96vw;max-height:96dvh}.introTop{font-size:12px;padding:6px 12px;gap:7px}.introBadge{font-size:10px;letter-spacing:.8px}#introExit{font-size:11px}
+ #introTabs{padding:0 4px}#introTabs button{font-size:11px;gap:2px;padding:7px 0}#introTabs button span{display:none}
+ .introTitle{padding:12px 0}.introTitle .portrait{width:35px}.introTitle h3{font-size:16px}
+ .introScroll{padding:0 10px}.labTour{grid-template-columns:1fr;gap:11px}
+ #standView svg{max-height:clamp(170px,30vh,278px)}#partsList{margin-bottom:7px;gap:4px}
+ .learnText{padding:10px}.learnText strong{font-size:14px}.learnText p,.tourKicker{font-size:13px;margin:3px 0 7px}
+ #introActions{padding:9px;gap:6px}#introActions button{min-width:53px;font-size:12px;padding:7px}
+ #partsList button{font-size:12px;padding:6px 8px}#demoCanvas,.demoScope{max-width:145px}
+ #basics span{display:none}.top{gap:3px}.top .seg button{padding:6px 5px}.brand strong{font-size:14px}
+}
+@media(max-width:375px){.brand svg{display:none}.introBadge{letter-spacing:0}.introTop{gap:4px}.introTitle h3{font-size:15px}.introScroll{padding:0 8px}}
+@media(min-width:851px) and (max-height:699px){
+ .introTitle{padding:10px 0}.introTitle h3{font-size:19px}.introTitle .portrait{width:40px}
+ #introTabs button{padding:7px 4px}#introHost{padding-bottom:10px}.introTop{padding:6px 22px}
+ #standView svg{max-height:min(380px,56vh)}
+}
+
+.optics{container-type:inline-size;width:100%;min-width:0;color:#e8f0ff;font-size:13px;line-height:1.45}
+.optics .opx-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.optics .opx-image{position:relative;min-width:0;aspect-ratio:1.68;background:#02060a;border:1px solid #4d6487;border-radius:8px;overflow:hidden}
+.optics .opx-image canvas{display:block;width:100%;height:100%;object-fit:cover;position:absolute;inset:0}
+.optics .opx-caption{position:absolute;left:8px;top:8px;display:flex;align-items:center;gap:6px;padding:4px 8px;border:1px solid #6983a380;background:#0b162be8;border-radius:5px;color:#fff;font-weight:600;font-size:13px}
+.optics .opx-caption span{font:12px 'Segoe UI',sans-serif;color:#bccee9}
+.optics .opx-focus{display:flex;align-items:center;justify-content:center;gap:10px;margin:9px 0;padding:5px 14px;background:#21324b;border:1px solid #415a7d;border-radius:6px;min-height:39px}
+.optics .opx-focus .opx-end{font-size:11px;color:#b7cbe7}
+.optics .opx-focus output{min-width:67px;text-align:right;color:#93d1ff;font:600 14px Consolas,monospace}
+.optics .opx-focus input{flex:1;min-width:40px;padding:0}
+.optics .opx-note{color:#d8e4f4;word-break:keep-all;line-height:1.6;font-size:14px}
+.optics .opx-note b{color:#94d3ff}
+.optics .opx-switch,.optics .opx-key,.optics .opx-pinhole,.optics .opx-key span{display:flex;align-items:center;gap:8px}
+.optics .opx-switch{justify-content:space-between;flex-wrap:wrap;gap:7px}
+.optics .opx-key{color:#d5dfed;font-size:12px;gap:17px}
+.optics .opx-key span{gap:5px;white-space:nowrap}
+.optics .opx-key span:before{content:"";width:17px;border-top:3px solid #62afff;display:inline-block}
+.optics .opx-key span:nth-child(2):before{border-color:#53edaa}
+.optics .opx-key span:nth-child(3):before{border-color:#ffb871;border-top-style:dashed}
+.optics .opx-pinhole{gap:0}
+.optics .opx-pinhole button{min-height:32px;padding-inline:13px;font-size:13px;border-radius:5px 0 0 5px}
+.optics .opx-pinhole button+button{border-radius:0 5px 5px 0}
+.optics .opx-drawing{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:9px 0;overflow:hidden;border-radius:8px;background:radial-gradient(ellipse at 33% 60%,#19304a,#0c1626 80%);border:1px solid #3e5778}
+.optics .opx-drawing svg{display:block;width:100%;height:auto;max-width:none;max-height:none;fill:none;stroke:none}
+.optics .opx-labels{fill:#eaf2ff;font-size:15px;font-weight:600;text-anchor:middle}
+.optics .opx-axis{stroke:#9fb0d2;stroke-opacity:.35;stroke-dasharray:3 4}
+.optics .opx-drawing .opx-blue{stroke:#57aaff;stroke-width:3}
+.optics .opx-drawing .opx-green{stroke:#53edaa;stroke-width:2.4}
+.optics .opx-drawing .opx-amber{stroke:#ffb871;stroke-width:2.2;stroke-dasharray:6 4}
+.optics .opx-drawing .opx-flow{stroke:white;stroke-width:2;stroke-dasharray:4 39;stroke-linecap:round;animation:opx-flow 1.2s linear infinite}
+.optics .opx-passes{opacity:0}
+.optics .opx-passes,.optics .opx-blocked,.optics .opx-gate{transition:opacity .18s}
+.optics.opx-no-gate .opx-passes{opacity:1}
+.optics.opx-no-gate .opx-blocked,.optics.opx-no-gate .opx-gate{opacity:0}
+.optics .opx-sweep{transform-origin:302px 145px;transform-box:view-box;animation:opx-sweep 4.5s ease-in-out infinite alternate}
+@keyframes opx-sweep{from{transform:skewY(-5deg)}to{transform:skewY(5deg)}}
+@keyframes opx-flow{to{stroke-dashoffset:-86}}
+@container (max-width:740px){
+ .optics .opx-image{aspect-ratio:1.33}
+ .optics .opx-caption{font-size:12px;left:5px;top:5px}
+ .optics .opx-labels{font-size:17px}
+ .optics .opx-key{gap:9px}
+}
+@container (max-width:600px){
+ .optics .opx-pair{gap:5px}
+ .optics .opx-image{aspect-ratio:1}
+ .optics .opx-caption{top:0;left:0;font-size:11px;padding:3px 5px;border-width:0 1px 1px 0;border-radius:0 0 5px 0}
+ .optics .opx-caption span{font-size:10px}
+ .optics .opx-focus{gap:7px;padding:6px 8px}
+ .optics .opx-focus output{font-size:12px;min-width:54px}
+ .optics .opx-note{font-size:13px}
+ .optics .opx-drawing{grid-template-columns:1fr;justify-items:center}
+ .optics .opx-drawing svg{max-width:415px}
+ .optics .opx-drawing svg+svg{border-top:1px solid #435b7c}
+ .optics .opx-switch{justify-content:center;flex-direction:column}
+ .optics .opx-key{font-size:11px}
+ .optics .opx-pinhole button{min-height:36px}
+}
+@container (max-width:350px){
+ .optics .opx-caption span,.optics .opx-end{display:none}
+ .optics .opx-key span:before{width:11px}
+}
+@media(prefers-reduced-motion:reduce){
+ .optics .opx-sweep,.optics .opx-drawing .opx-flow{animation:none}
+ .optics .opx-drawing .opx-flow{display:none}
+}
+
+.brand.back{color:inherit;text-decoration:none;white-space:nowrap}
+.brand.back:hover strong{color:var(--sky)}
+.brand.back:focus-visible{outline:2px solid var(--sky);outline-offset:3px}
+.release{display:inline-flex;align-items:center;flex-shrink:0;font-size:11px;font-weight:700;line-height:1.3;color:#c8e3ff;background:#28436b;border:1px solid #436694;border-radius:6px;padding:2px 6px;letter-spacing:.2px}
+.introTop,.brand.back{flex-shrink:0}
+.introTop .release{margin-left:-3px}
+@media(max-width:465px){
+  .brand.back svg,.introTop .tourLabel,.introTop .introPipe{display:none}
+  .brand.back{gap:5px}
+  .brand .release,.introTop .release{font-size:10px;padding:2px 4px}
+  .introTop .introBadge{font-size:11px;letter-spacing:1px}
+}
+@media(max-width:370px){
+  .brand.back strong{font-size:12px}
+  .top{padding-inline:4px;gap:2px}
+  .top .seg button{font-size:10px;padding:6px 4px}
+  .top button.plain{padding:3px}
+}
+</style></head>
+<body>
+<header class="top">
+  <a class="brand back" target="_top" href="/#lab-simulator" aria-label="Lab Simulator 목록으로"><svg viewBox="0 0 40 40" aria-hidden="true"><g fill="none" stroke-width="3.1"><circle cx="20" cy="13" r="10" stroke="#79aaff"/><circle cx="12.5" cy="25.5" r="10" stroke="#50e2ad"/><circle cx="27.5" cy="25.5" r="10" stroke="#ff728c"/></g></svg><strong>Confocal Lab</strong><span class="release">베타</span><span class="tag">ZEN Blue 연습실</span></a>
+  <div class="push"></div><div class="seg"><button id="lesson" class="on" title="과제 선택">과제 실습 ▾</button><button id="free">자유 연습</button></div>
+  <button class="plain" id="basics" title="기초 튜토리얼"><i data-i="book"></i><span>기초</span></button>
+  <button class="plain" id="guide" title="도움말 및 참고 자료" aria-label="도움말 및 참고 자료">?<span>도움말</span></button>
+</header>
+<div class="prompt">
+  <div class="portrait"><img alt="김경리 교수" hidden></div>
+  <div class="words"><div><b>김경리 교수</b><span id="taskNum"></span></div><div id="goal" aria-live="polite"></div></div>
+  <div class="push"></div><button id="hint"><i data-i="bulb"></i>힌트</button><button class="primary" id="judge">확인</button>
+</div>
+<main id="workspace" data-panel="view">
+<section class="settings pane" aria-label="촬영 설정">
+ <nav class="workTabs"><button data-page="locate"><i data-i="cross"></i>Locate</button><button data-page="acq" class="on"><i data-i="camera"></i>Acquisition</button><button data-page="process"><i data-i="layers"></i>Processing</button></nav>
+ <div class="scroll">
+ <section id="acq">
+   <div class="experiment"><i data-i="tube"></i>Experiment 01 <span>·</span> Confocal <div class="push"></div><button class="plain" id="reset" title="촬영 설정 초기화" aria-label="촬영 설정 초기화"><i data-i="rotate"></i></button></div>
+   <div class="fly"><button id="autoFocus" title="가상 초점 다시 맞추기"><i data-i="cross"></i>Find Focus</button><button id="live"><i data-i="play"></i><span>Live</span></button><button id="continuous"><i data-i="video"></i><span>Continuous</span></button><button id="snap"><i data-i="camera"></i>Snap</button></div>
+   <div class="expModes">
+    <div class="expRow"><label><input id="zOn" type="checkbox"> Z-Stack</label><label><input id="tileOn" type="checkbox"> Tiles</label><button id="run" class="primary"><i data-i="play"></i>Start Experiment</button></div>
+    <div id="planLine" hidden></div>
+   </div>
+   <section id="advanced" hidden>
+    <section class="focusBar">
+      <div class="fHeading"><b>Focus</b><span id="position"></span><span class="push"></span><label for="zNumber">Z</label><input id="zNumber" aria-label="Z position in micrometers" type="number" step="0.1" min="-25" max="25" value="0"><span>µm</span></div>
+      <div class="fSlider"><button id="zDown" aria-label="Z 감소">−</button><input type="range" id="focal" min="-25" max="25" step="0.1" value="0" aria-label="Focus Z"><output hidden></output><button id="zUp" aria-label="Z 증가">+</button></div>
+      <div class="fine"><span>휠 · ±</span><div class="seg"><button data-step=".1">0.1</button><button data-step=".5" class="on">0.5</button><button data-step="1">1.0</button></div><span>µm</span><span class="push"></span><button id="previewBtn">Live</button></div>
+    </section>
+    <details id="stackBox" open><summary>Z-Stack <span id="sliceSum"></span></summary>
+      <div class="zControls">
+       <canvas id="stackDiagram" width="176" height="246" aria-label="Z 범위와 현재 초점 위치"></canvas>
+       <div class="endpoints">
+        <div class="sub"><b>First / Last</b><button id="clearZ" class="plain" aria-label="First Last 초기화" title="First와 Last 지우기"><i data-i="rotate"></i></button></div>
+        <div><button id="setFirst">Set First</button><button class="readZ" id="goFirst" title="First 위치로 이동">—</button></div>
+        <div><button id="setLast">Set Last</button><button class="readZ" id="goLast" title="Last 위치로 이동">—</button></div>
+        <div><label for="interval">Interval</label><input type="number" id="interval" min="0.1" max="50" step="0.01" value="1.00"><span>µm</span></div>
+       </div>
+      </div>
+      <div class="zFoot"><span id="extent"></span><span id="tail"></span></div>
+    </details>
+    <details id="tilesBox" open><summary>Tiles · Tile Scan <span id="tileSum"></span></summary>
+     <div class="tileInner">
+       <div class="dims"><label for="cols">X</label><select id="cols" aria-label="Tiles X"></select><label for="rows">Y</label><select id="rows" aria-label="Tiles Y"></select><span class="push"></span><label for="overlap">Overlap</label><input id="overlap" type="number" min="0" max="25" step="1" value="10">%</div>
+       <div class="coordHead"><b>Local Z</b><span id="tileZ"></span><span>µm</span></div>
+       <div id="tileGrid" role="group" aria-label="시야 선택"></div>
+       <div class="tileActions"><button id="markTile" class="primary">Set Z</button><button id="nextTile">다음 시야 ›</button><button id="eraseTile">지우기</button></div>
+       <div class="mapActions"><button id="interpolate">초점면 보간</button><button id="fillZ">빈 칸에 현재 Z</button><button class="plain" id="clearTiles" title="타일 Z값 초기화" aria-label="타일 Z값 초기화"><i data-i="rotate"></i></button></div>
+       <div id="localNote"></div>
+     </div>
+    </details>
+   </section>
+   <details id="param" open><summary>Acquisition Mode</summary>
+     <div class="inner"><div class="row"><span>Frame Size</span><select id="pixels" aria-label="Frame Size"><option value="256">256 × 256</option><option selected value="512">512 × 512</option></select><span class="muted">8 bit</span></div>
+     <div class="ctl"><label for="speed">Scan Speed</label><input id="speed" type="range" min="1" max="9" value="6"><output for="speed"></output></div>
+     <div class="row"><span>Averaging</span><div class="seg" id="averages"><button data-avg="1" class="on">None</button><button data-avg="2">2×</button><button data-avg="4">4×</button><button data-avg="8">8×</button></div></div></div>
+   </details>
+   <details id="tracks" open><summary>Channels</summary>
+    <div id="trackList"></div>
+    <div class="inner">
+     <div class="sub"><span id="channelName"></span><span class="push"></span><small>모의 설정</small></div>
+     <div class="ctl"><label for="laser">Laser Power</label><input id="laser" type="range" min="0" max="100" value="50"><output for="laser"></output></div>
+     <div class="ctl"><label for="gain">Master Gain</label><input id="gain" type="range" min="0" max="100" value="50"><output for="gain"></output></div>
+     <div class="ctl"><label for="offset">Digital Offset</label><input id="offset" type="range" min="-30" max="30" value="0"><output for="offset"></output></div>
+    </div>
+   </details>
+   <div id="normalFocus"></div>
+   <div class="subtle" id="notice">촬영 설정은 Live 또는 다음 촬영에 적용돼요.</div>
+ </section>
+ <section hidden id="locate"><h2>Locate</h2><div class="inner"><p class="blockTitle">가상 슬라이드 01</p><p>세 채널이 있는 합성 형광 시야입니다. 원하는 위치를 찾으려면 확대하고 이미지를 드래그하세요.</p><button id="center">시야 중앙으로</button> <button id="toAcq">Acquisition으로</button></div></section>
+ <section hidden id="process"><h2>Processing</h2><div class="inner"><p class="blockTitle">Image Export</p><p>현재 표시한 색과 밝기로 PNG를 저장합니다. 화면 확대는 적용되지 않고, Range Indicator 표시는 제외됩니다.</p><button id="export"><i data-i="save"></i> Export PNG</button><p class="subtle">합성 이미지 · 연구 데이터로 사용할 수 없어요.</p></div></section>
+ </div>
+</section>
+<section class="viewer pane">
+  <div class="imageBar"><span id="runMark"></span><b id="imgTitle">Reference</b><div class="push"></div><span id="status">Reference</span><button id="enlarge" title="시야 확대" aria-label="시야 확대" class="plain"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 8V2h6m4 0h6v6m0 4v6h-6m-4 0H2v-6"/></svg></button><button id="openDocs" class="plain" aria-label="Images and Documents"><i data-i="folder"></i></button></div>
+  <div class="imaging">
+    <div class="sidebar"><button id="twoD" class="on" title="한 화면에서 보기">2D</button><button id="split" title="채널별로 나눠 보기">Split</button></div>
+    <div class="canvasArea" id="area">
+     <canvas id="screen" width="512" height="512" aria-label="합성 3색 형광 이미지"></canvas>
+     <div id="overlayGrid" hidden></div>
+     <div class="scan" hidden></div><div id="scanLabel" hidden></div><span id="livePos" hidden></span>
+     <div id="progress" hidden><div><b id="progressName"></b><span id="progressCount"></span><button id="cancelScan">Stop</button></div><progress id="fraction" max="1" value="0"></progress></div>
+    </div>
+  </div>
+  <div id="browse" hidden>
+    <div id="depth"><button id="playZ" title="Z 재생" aria-label="Z 재생">▶</button><button id="prevZ" aria-label="이전 단면">‹</button><input id="slice" type="range" min="1" max="2" value="1" aria-label="Z 단면 선택"><button id="nextZ" aria-label="다음 단면">›</button><output id="sliceName"></output><button id="mip" title="최대 강도 투영">Max</button></div>
+    <button id="showGrid" title="타일별 촬영 Z 보기">Grid</button>
+  </div>
+  <div class="readout"><span id="size"></span><span id="coords"></span><div class="push"></div><span id="rgb"></span></div>
+</section>
+<section class="bottom pane" aria-label="이미지 표시 설정">
+ <section class="dimension">
+   <h2>Dimensions</h2>
+   <div class="inner">
+    <div class="zoom"><span>Zoom</span><button id="out" aria-label="축소">−</button><span id="zoomValue"></span><button id="in" aria-label="확대">+</button><button id="fit">Fit</button></div>
+    <div class="colorList" id="colorList"></div>
+    <label class="check"><input type="checkbox" id="single">Single Channel</label>
+    <label class="check"><input type="checkbox" id="range">Range Indicator</label>
+   </div>
+ </section>
+ <section class="display">
+   <h2>Display <span class="push"></span><button class="plain" id="best">Best Fit</button><button class="plain" id="resetDisp">Reset</button></h2>
+   <div class="inner">
+    <div class="histline">Histogram <span id="histLegend"></span></div>
+    <canvas width="520" height="94" id="hist" aria-label="채널별 촬영 데이터 히스토그램"></canvas>
+    <div class="values"><label>Black <input id="black" type="number" min="0" max="254" value="0"></label><label>Gamma <input id="gamma" type="number" min="0.2" max="3" step="0.1" value="1"></label><label>White <input id="white" type="number" min="1" max="255" value="255"></label></div>
+   </div>
+ </section>
+</section>
+<aside class="docs pane">
+ <h2><i data-i="folder"></i> Images and Documents</h2>
+ <div class="docList" id="docList"></div>
+ <div class="docBar"><button id="reuse" title="선택한 문서의 촬영 설정 복원"><i data-i="rotate"></i> Reuse</button><button id="save"><i data-i="save"></i> PNG</button></div>
+ <h2>Image Info</h2>
+ <div id="info"></div>
+ <div class="push"></div>
+ <div class="coach">
+   <div class="coachTitle"><i data-i="book"></i>실습 노트 <button class="plain" id="replay" title="과제 처음부터 시작" aria-label="과제 처음부터 시작"><i data-i="rotate"></i></button></div>
+   <ol id="summary"></ol>
+   <div class="feed" id="feedback" role="status"></div>
+ </div>
+</aside>
+</main>
+<nav class="dock"><button data-panel="acq">촬영 설정</button><button data-panel="view" class="on">표시 설정</button><button data-panel="docs">파일 · 노트</button></nav>
+<footer><div><span class="light"></span>Simulator <span class="dot">/</span> <span id="activity"></span></div><span>합성 이미지 · 실제 장비와 연결되지 않음</span><b>HELLOMYMOUSE</b></footer>
+<div id="toast" hidden></div>
+<dialog id="dialog" aria-labelledby="dtitle"><div class="dialogHead"><h3 id="dtitle"></h3><button class="plain" id="close" aria-label="닫기">×</button></div><div id="body"></div><div id="actions"></div></dialog>
+<dialog id="intro" aria-labelledby="introTitle">
+ <div class="introTop"><span class="introBadge">CONFOCAL LAB</span><span class="release">베타</span><span class="introPipe"></span><span class="tourLabel">기초 튜토리얼</span><div class="push"></div><button class="plain" id="introExit">바로 실습하기 <b>↗</b></button></div>
+ <nav id="introTabs" aria-label="기초 튜토리얼 목차"></nav>
+ <div class="introScroll">
+  <div class="introTitle"><div class="portrait" id="introPortrait"></div><div><span>김경리 교수</span><h3 id="introTitle"></h3></div></div>
+  <div id="introHost"></div>
+ </div>
+ <div id="introActions"><button id="introPrev">‹ 이전</button><span id="introCount"></span><div class="push"></div><button id="introJump" class="plain">과제 선택</button><button id="introNext" class="primary">다음 ›</button></div>
+</dialog>
+<script type="module" src="./confocal-v02.js"></script>
+</body></html>
