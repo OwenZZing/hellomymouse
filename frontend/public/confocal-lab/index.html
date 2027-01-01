@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex,follow">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
-<title>Confocal Lab · ZEN Blue 연습실 v0.4 (베타) | Hellomymouse</title>
+<title>Confocal Lab · ZEN Blue 연습실 v0.5 (베타) | Hellomymouse</title>
 <style>*{box-sizing:border-box}
 :root{color-scheme:dark;--line:#161f30;--blue:#568fff;--sky:#abd1ff;--muted:#afbed3;--panel:#323e53;--glow:#72b1ff;--fg:#eef4ff;--button:linear-gradient(#495771,#354158)}
 body{margin:0;background:#121924;color:var(--fg);font:13px/1.4 "Segoe UI","Malgun Gothic","Apple SD Gothic Neo",sans-serif;height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden;user-select:none}
@@ -349,6 +349,7 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
 </style>
 <link rel="stylesheet" href="./confocal-v03.css">
 <link rel="stylesheet" href="./confocal-v04.css">
+<link rel="stylesheet" href="./confocal-v05.css">
 </head>
 <body>
 <dialog id="startScreen" aria-labelledby="startTitle" open>
@@ -388,27 +389,42 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
           <i data-i="cross"></i><span>자유연습<small id="freeInfo">직접 설정을 바꿔 가며 촬영하기</small></span>
         </button>
       </div>
-      <div class="startOptics">
-        <div class="objectiveRing">
+      <div class="startOptics" id="startOptics" data-mode="auto" data-phase="seek">
+        <div class="objectiveRing" id="focusRing" title="표본을 위아래로 밀어 초점 조절">
           <div class="startField">
+            <video id="startMovie" src="./focus-v05.mp4" preload="auto" muted playsinline loop disablepictureinpicture disableremoteplayback aria-hidden="true"></video>
             <canvas id="startSlice" width="512" height="512" aria-label="초점에 따라 바뀌는 가상 형광 표본"></canvas>
+            <div class="focusSweep" aria-hidden="true"></div>
+            <div class="focusHUD" aria-hidden="true"><span id="focusState">초점 탐색</span></div>
           </div>
           <svg viewBox="0 0 420 420" class="startScale" aria-hidden="true" fill="none">
             <circle cx="210" cy="210" r="206" stroke="#a2cbff" stroke-opacity=".3"/>
             <circle cx="210" cy="210" r="195" stroke="#9dbfea" stroke-opacity=".7" stroke-width="5" pathLength="360" stroke-dasharray=".27 2.73"/>
             <circle cx="210" cy="210" r="195" stroke="#daedff" stroke-width="12" pathLength="360" stroke-dasharray=".45 14.55"/>
-            <g stroke-width="3.5" stroke-linecap="round" transform="rotate(-149 210 210)">
+            <g id="focusScale" stroke-width="3.5" stroke-linecap="round" transform="rotate(-149 210 210)">
               <circle cx="210" cy="210" r="206" stroke="#78aeff" pathLength="360" stroke-dasharray="42 318"/>
               <circle cx="210" cy="210" r="206" stroke="#60f3b2" pathLength="360" stroke-dasharray="42 318" transform="rotate(46 210 210)"/>
               <circle cx="210" cy="210" r="206" stroke="#ff849a" pathLength="360" stroke-dasharray="42 318" transform="rotate(92 210 210)"/>
             </g>
-            <path stroke="#e5f5ff" opacity=".88" d="M210 189v14m0 14v14m-21-21h14m14 0h14"/>
+            <g class="focusTarget" stroke="currentColor" stroke-linecap="round">
+              <path d="M210 201v5m0 8v5m-9-9h5m8 0h5" stroke-width="1.4"/>
+              <path id="focusFrame" d="M177 188v-11h11m44 0h11v11m0 44v11h-11m-44 0h-11v-11" stroke-width="1.7"/>
+            </g>
           </svg>
         </div>
-        <label class="startFocus">초점 Z<input type="range" id="startZ" aria-label="표본 미리보기 초점 Z" min="-6" max="6" step=".5" value="0"><output for="startZ" id="startDepth">0.0 µm</output></label>
+        <div class="startFocus">
+          <button type="button" id="startAuto" aria-label="자동 초점" aria-pressed="true" title="자동 초점 멈추기">
+            <svg viewBox="0 0 24 24" aria-hidden="true" width="20" height="20" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round"><path d="M3 8V4a1 1 0 0 1 1-1h4m8 0h4a1 1 0 0 1 1 1v4m0 8v4a1 1 0 0 1-1 1h-4m-8 0H4a1 1 0 0 1-1-1v-4"/><circle cx="12" cy="12" r="4"/></svg>
+            <span id="autoLabel">자동 초점</span>
+          </button>
+          <label for="startZ">Z</label>
+          <input type="range" id="startZ" aria-label="표본 미리보기 초점 Z" aria-describedby="startHelp" min="-6" max="6" step=".1" value="-5.8">
+          <output for="startZ" id="startDepth" aria-live="off">-5.8 µm</output>
+        </div>
+        <span id="startHelp">표본을 위아래로 밀거나 Z 바를 움직이면 직접 조절할 수 있어요.</span>
       </div>
     </div>
-    <div class="startFoot"><span>가상 표본을 사용하는 교육용 시뮬레이터입니다.</span><span>v0.4 <b>베타</b></span></div>
+    <div class="startFoot"><span>가상 표본을 사용하는 교육용 시뮬레이터입니다.</span><span>v0.5 <b>베타</b></span></div>
   </div>
 </dialog>
 
@@ -593,5 +609,5 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
  </div>
  <div id="introActions"><button id="introPrev">‹ 이전</button><span id="introCount"></span><div class="push"></div><button id="introJump" class="plain">과제 선택</button><button id="introNext" class="primary">다음 ›</button></div>
 </dialog>
-<script type="module" src="./confocal-v04.js"></script>
+<script type="module" src="./confocal-v05.js"></script>
 </body></html>
