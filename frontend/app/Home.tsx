@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Community from "./Community";
 import RecentCommits from "./RecentCommits";
 import { AverageRating, useReviews, type Review } from "./tools/hypothesis-maker/Reviews";
@@ -55,7 +55,7 @@ function ResearchTools({ locale, widget, reviews }: { locale: Locale; widget: Wi
                   </span>
                 </div>
                 <p className="mb-4 break-keep text-pretty text-sm leading-relaxed text-zinc-300">{description}</p>
-                <div className="mt-auto flex flex-wrap gap-2">
+                <div className="formats mt-auto flex flex-wrap gap-2">
                   {[...tags, "Claude / GPT / Gemini / OpenRouter"].map(tag => (
                     <span key={tag} className="rounded-md bg-zinc-800 px-2 py-1 text-xs leading-5 text-zinc-300">{tag}</span>
                   ))}
@@ -66,7 +66,7 @@ function ResearchTools({ locale, widget, reviews }: { locale: Locale; widget: Wi
                 </div>
               </a>
               {sample && (
-                <div className="mx-4 flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-violet-300/20 py-3 sm:mx-6">
+                <div className="samples mx-4 flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-violet-300/20 py-3 sm:mx-6">
                   <p className="mr-auto break-keep text-sm leading-relaxed text-zinc-300">
                     {ko ? "개인 API 키 필요 · 무료 모델 선택 가능" : "Your own API key is required · Free models available"}
                   </p>
@@ -149,8 +149,12 @@ export default function Home({ locale }: { locale: Locale }) {
   const shopHref = ko ? "https://hellomymouse.rollingoctopus3.chatgpt.site/index-ko" : "https://hellomymouse.rollingoctopus3.chatgpt.site/";
   const widget = useWidget();
   const reviews = useReviews();
+  const [previousLook, setPreviousLook] = useState(false);
+  useEffect(() => {
+    setPreviousLook(new URLSearchParams(window.location.search).get("look") === "before");
+  }, []);
   return (
-    <main className="mx-auto max-w-4xl px-4 py-5 sm:px-6 sm:py-8">
+    <main className={`mx-auto max-w-4xl px-4 py-5 sm:px-6 sm:py-8${previousLook ? "" : " mouseHome"}`}>
       <header className="mb-5 border-b border-zinc-800 pb-5">
         <div className="flex flex-wrap items-center justify-between gap-x-3">
           <p className="hidden font-mono text-xs uppercase tracking-wide text-violet-300 min-[380px]:block sm:text-sm sm:tracking-widest">hellomymouse.com</p>
@@ -165,6 +169,7 @@ export default function Home({ locale }: { locale: Locale }) {
             </Link>
           </nav>
         </div>
+        <div className="study">
         <h1 className="mt-1 text-[min(11vw,3rem)] font-bold leading-tight tracking-tight text-zinc-100">Hellomymouse</h1>
         <div className="mt-1 flex flex-wrap items-center gap-x-5">
           <p className="text-base text-zinc-300 sm:text-lg" lang="en">Kyungri Kim · Ph.D. in Neuroscience</p>
@@ -189,8 +194,11 @@ export default function Home({ locale }: { locale: Locale }) {
           <i lang="la">Ruptis Claustris, Scientia Omnibus</i>
           <span className="break-keep">{ko ? "장벽을 허물고, 지식을 모두에게" : "Breaking down barriers. Knowledge for all."}</span>
         </p>
+        </div>
       </header>
+      <div className="directory">
       <ResearchTools locale={locale} widget={widget} reviews={reviews.posts} />
+      <div className="labs">
       <section id="lab-simulator" aria-labelledby="lab-heading" className="mt-8 scroll-mt-5">
         <h2 id="lab-heading" lang="en" className="mb-3 text-lg font-semibold text-zinc-100">Lab Simulator</h2>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -252,7 +260,7 @@ export default function Home({ locale }: { locale: Locale }) {
           </div>
         </div>
       </section>
-      <div className="mx-auto mt-4 grid max-w-sm">
+      <div className="gift mx-auto mt-4 grid max-w-sm">
         <a
           href={shopHref}
           className="group inline-flex items-center gap-3 rounded-2xl border border-violet-400/30 bg-violet-400/5 py-2 pl-3 pr-5 font-semibold text-violet-100 transition-colors hover:border-violet-300 hover:bg-violet-400/10 focus-visible:outline-violet-300"
@@ -273,6 +281,8 @@ export default function Home({ locale }: { locale: Locale }) {
           {ko ? "굿즈샵" : "Gift Shop"}
           <span aria-hidden="true" className="ml-auto text-violet-300 group-hover:text-white">↗</span>
         </a>
+      </div>
+      </div>
       </div>
       <Community locale={locale} reviews={reviews} />
       <StairWidget widget={widget} locale={locale} />
