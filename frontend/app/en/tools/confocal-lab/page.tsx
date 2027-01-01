@@ -1,6 +1,6 @@
 import { pageMetadata } from "../../../siteMetadata";
 
-const title = "Confocal Lab · ZEN Blue Simulator (Beta)";
+const title = "Confocal Lab · ZEN Blue · LAS X Simulator (Beta)";
 
 export const metadata = pageMetadata(
   "en", "/tools/confocal-lab", title,
