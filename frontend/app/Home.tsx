@@ -261,7 +261,7 @@ export default function Home({ locale }: { locale: Locale }) {
       <StairWidget widget={widget} locale={locale} />
       <RecentCommits locale={locale} />
       <footer className="flex flex-wrap items-center justify-between gap-x-6 border-t border-zinc-800 py-4 text-sm text-zinc-400">
-        <p>© {new Date().getFullYear()} Hellomymouse</p>
+        <p>© {new Date().getUTCFullYear()} Hellomymouse</p>
         <div className="flex flex-wrap gap-x-5 text-zinc-300 [&>a]:py-3 [&>a]:underline-offset-4 [&>a:hover]:text-violet-300 [&>a:hover]:underline">
           <a href="mailto:kby930@gmail.com">kby930@gmail.com</a>
           <a href="https://www.threads.com/@hellomymouse.official" target="_blank" rel="noopener noreferrer" className="inline-flex flex-wrap items-center gap-x-2">
