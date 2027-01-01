@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex,follow">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
-<title>Confocal Lab · ZEN Blue 연습실 v0.8 (베타) | Hellomymouse</title>
+<title>Confocal Lab · ZEN Blue 연습실 v0.9 (베타) | Hellomymouse</title>
 <style>*{box-sizing:border-box}
 :root{color-scheme:dark;--line:#161f30;--blue:#568fff;--sky:#abd1ff;--muted:#afbed3;--panel:#323e53;--glow:#72b1ff;--fg:#eef4ff;--button:linear-gradient(#495771,#354158)}
 body{margin:0;background:#121924;color:var(--fg);font:13px/1.4 "Segoe UI","Malgun Gothic","Apple SD Gothic Neo",sans-serif;height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden;user-select:none}
@@ -351,7 +351,7 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
 <link rel="stylesheet" href="./confocal-v04.css">
 <link rel="stylesheet" href="./confocal-v05.css">
 <link rel="stylesheet" href="./confocal-v06.css?v=061">
-<link rel="stylesheet" href="./confocal-v08.css">
+<link rel="stylesheet" href="./confocal-v09.css">
 </head>
 <body>
 <dialog id="startScreen" aria-labelledby="startTitle" open>
@@ -428,7 +428,7 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
         <span id="startHelp">표본을 위아래로 밀거나 Z 바를 움직이면 직접 조절할 수 있어요.</span>
       </div>
     </div>
-    <div class="startFoot"><div class="startExtras"><button id="homeCases" type="button" aria-haspopup="dialog"><i data-i="bulb"></i>트러블슈팅</button><div id="homeReview"></div></div><span>가상 표본을 사용하는 교육용 시뮬레이터입니다.</span><span>v0.8 <b>베타</b></span></div>
+    <div class="startFoot"><div class="startExtras"><button id="homeCases" type="button" aria-haspopup="dialog"><i data-i="bulb"></i>트러블슈팅</button><div id="homeReview"></div></div><span>가상 표본을 사용하는 교육용 시뮬레이터입니다.</span><span>v0.9 <b>베타</b></span></div>
   </div>
 </dialog>
 
@@ -606,8 +606,8 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
    <div class="inner">
     <p>촬영한 문서를 열어 채널을 따로 보거나 한 화면에 합쳐 보세요. 여기에선 원본을 유지하고 표시한 결과를 PNG로 내보내요.</p>
     <div id="photoSummary" class="tabInfoBox"></div>
-    <button id="volProcess" type="button" hidden aria-haspopup="dialog">Z-Stack · 3D 보기</button>
-    <p id="volHint">Z-Stack을 두 장 이상 촬영한 뒤 영상 위의 3D 보기를 눌러 보세요.</p>
+    <button id="volProcess" type="button" hidden aria-haspopup="dialog">3D 보기 · Surface · Spots</button>
+    <p id="volHint">두 장 이상 촬영한 Z-Stack에서 3D 보기를 눌러 보세요. DAPI 채널을 포함하면 Spots로 핵을 셀 수 있어요.</p>
     <button id="inspectPhoto" class="primary">채널별 보기 · Split</button>
     <p>Display에서 바꾼 대비와 색은 PNG에 적용돼요. 화면 확대와 포화 표시는 제외돼요.</p>
     <button id="export"><i data-i="save"></i> Export PNG</button>
@@ -716,6 +716,7 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
     <canvas id="volCanvas" width="640" height="480" tabindex="0" aria-label="3차원 형광 영상. 드래그 또는 방향키로 회전하고 두 손가락으로 확대하거나 이동하세요." aria-describedby="volHelp"></canvas>
     <canvas id="volOverlay" width="640" height="480" aria-hidden="true"></canvas>
     <div id="volHUD"><span id="volLayer"></span><span id="volAngles"></span></div>
+    <div id="anLegend"><span id="surfLegend" hidden></span><span id="spotLegend" hidden></span></div>
     <div id="volBusy" role="status">단면을 쌓고 있어요…</div>
    </div>
    <nav class="volCamera" aria-label="3D 시점 선택">
@@ -727,7 +728,13 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
     <button id="volReset" type="button" title="시점과 표시 설정 초기화"><i data-i="rotate"></i>초기화</button>
    </nav>
   </section>
-  <section class="volControls" aria-label="3D 표시 설정">
+<section class="volInspector" aria-label="3D 보기와 분석">
+   <nav class="volTabs" aria-label="작업 선택">
+    <button id="volImageTab" type="button" aria-controls="volImagePane" aria-pressed="true"><svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="m2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>영상</button>
+    <button id="volSurfaceTab" type="button" aria-controls="volSurfacePane" aria-pressed="false"><svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-opacity=".22" d="M3 9Q1 3 10 4Q20 0 20 10Q24 17 15 19Q6 24 4 16Z"/><path d="m3 9 7 3 10-2M10 12l5 7M10 12V4"/></svg>Surface</button>
+    <button id="volSpotsTab" type="button" aria-controls="volSpotsPane" aria-pressed="false"><svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="6" r="3"/><circle cx="17" cy="11" r="4"/><circle cx="7" cy="18" r="2.5"/></svg>Spots</button>
+   </nav>
+   <section id="volImagePane" class="volControls" aria-label="3D 표시 설정">
    <div class="volModes" role="group" aria-label="렌더링 방식">
     <button id="volBlend" aria-pressed="true">볼륨</button>
     <button id="volMip" aria-pressed="false" title="시선 방향의 채널별 최대 밝기">최대 강도</button>
@@ -746,7 +753,46 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
     <label>배경 제거 기준 <output id="volThresholdOut" for="volThreshold"></output><input id="volThreshold" type="range" min="0" max="254" value="12" aria-label="3D 배경 제거 기준"></label>
     <label class="volBoxLabel"><input type="checkbox" id="volBox" checked>윤곽선과 축</label>
    </div>
+   <p id="anTip"><b>Surface</b>로 신호의 표면을 보고 <b>Spots</b>로 핵을 세어 보세요.</p>
    <p class="volData" id="volData"></p>
+  </section>
+   <section id="volSurfacePane" class="analysisPane" aria-label="Surface 표면 분석" hidden>
+    <div class="anReport">
+     <div aria-live="polite"><span>연결된 영역</span><strong id="surfCount">—</strong></div>
+     <button id="surfShow" aria-pressed="false">표면 표시</button>
+    </div>
+    <p id="surfSummary" class="anSummary"></p>
+    <div class="anInputs">
+     <label class="anSelect">분석 채널<select id="surfChannel" aria-label="Surface 분석 채널"><option id="surfOpt0" value="0">DAPI</option><option id="surfOpt1" value="1">AF488</option><option id="surfOpt2" value="2">AF568</option></select></label>
+     <label>밝기 기준<output id="surfThresholdOut" for="surfThreshold"></output><input id="surfThreshold" type="range" min="1" max="255" step="1" value="60" aria-label="Surface 밝기 기준"></label>
+     <label>최소 크기<output id="surfSizeOut" for="surfSize"></output><input id="surfSize" type="range" min="1" max="500" step="1" value="20" aria-label="최소 영역 크기 (복셀)"></label>
+     <button id="surfRun" class="anRun">표면 만들기</button>
+     <label class="anOpacity">표면 불투명도<output id="surfAlphaOut" for="surfAlpha"></output><input id="surfAlpha" type="range" min="5" max="100" step="5" value="85" aria-label="표면 불투명도"></label>
+    </div>
+    <p class="anLearn">밝기 기준 이상인 복셀을 모아 표면을 만들어요. 복셀은 3D 영상의 작은 칸이에요. 면이 닿은 칸을 한 영역으로 묶기 때문에 붙은 세포가 하나로 보일 수 있어요.</p>
+    <p class="anNote" id="surfNote"></p>
+   </section>
+   <section id="volSpotsPane" class="analysisPane" aria-label="Spots 세포 카운팅" hidden>
+    <div class="anReport">
+     <div aria-live="polite"><span id="spotKind">추정 세포 수</span><strong id="spotCount">—</strong></div>
+     <button id="spotShow" aria-pressed="false">점 표시</button>
+    </div>
+    <p id="spotSummary" class="anSummary"></p>
+    <div class="anInputs">
+     <label class="anSelect">분석 채널<select id="spotChannel" aria-label="Spots 분석 채널"><option id="spotOpt0" value="0">DAPI</option><option id="spotOpt1" value="1">AF488</option><option id="spotOpt2" value="2">AF568</option></select></label>
+     <label>밝기 기준<output id="spotThresholdOut" for="spotThreshold"></output><input id="spotThreshold" type="range" min="1" max="255" step="1" value="55" aria-label="Spots 밝기 기준"></label>
+     <label>예상 지름<output id="spotDiameterOut" for="spotDiameter"></output><input id="spotDiameter" type="range" min="2" max="40" step="1" value="9" aria-label="예상 지름 (분석 픽셀)"></label>
+     <label>Z 중복 제거 거리<output id="spotZGapOut" for="spotZGap"></output><input id="spotZGap" type="range" min="0.1" max="10" step="0.1" value="2.5" aria-label="Z 중복 제거 거리 (마이크로미터)"></label>
+     <button id="spotRun" class="anRun">다시 세기</button>
+    </div>
+    <div class="anReview">
+     <button id="spotEdit" aria-pressed="false">점 검토</button>
+     <button id="spotUndo" disabled>실행 취소</button>
+     <button id="spotCsv" title="모든 후보의 좌표와 포함 여부를 CSV로 저장"><i data-i="save"></i> CSV</button>
+    </div>
+    <p id="spotGuide" class="anLearn"></p>
+    <p id="spotNote" class="anNote"></p>
+   </section>
   </section>
  </div>
  <div id="volHelp"><span>드래그로 회전 · 두 손가락으로 확대·이동</span><span>마우스 휠로 확대 · Shift + 드래그로 이동</span></div>
@@ -760,5 +806,5 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
  </div>
  <div id="introActions"><button id="introPrev">‹ 이전</button><span id="introCount"></span><div class="push"></div><button id="introJump" class="plain">과제 선택</button><button id="introNext" class="primary">다음 ›</button></div>
 </dialog>
-<script type="module" src="./confocal-v08.js"></script>
+<script type="module" src="./confocal-v09.js"></script>
 </body></html>
