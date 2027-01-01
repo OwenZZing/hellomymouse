@@ -1,0 +1,130 @@
+/* First photo and the independent assignments */
+#dialog .firstCard {
+  width:100%;display:flex;gap:16px;padding:15px 17px;
+  border:1px solid #90caff;border-radius:12px;
+  background:linear-gradient(105deg,#a6daff,#79b6ff);color:#112c51;
+  text-align:left;white-space:normal;font-size:20px;line-height:1.4;
+}
+#dialog .firstCard svg {width:30px;height:30px}
+#dialog .firstCard strong {margin-left:auto;font-size:28px}
+#dialog .firstCard small {display:block;margin-top:2px;color:#18395d;font-size:16px;line-height:1.5}
+#dialog .lessonCaption {margin:14px 0 7px;font-size:15px;color:#b8cae2;font-weight:600}
+#dialog:has(.firstCard) .taskList {gap:7px}
+#dialog:has(.firstCard) .taskList button {min-height:49px;padding:8px 16px}
+#dialog .cameraGuide strong {display:block;margin-bottom:2px;color:#a4d3ff}
+#dialog .cameraGuide p+p {border-top:1px solid #425573;margin-top:14px;padding-top:14px}
+#dialog .calcRows {background:#152339;border-radius:9px;padding:10px 14px;margin:5px 0 14px}
+#dialog .calcRows>div {display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#dialog .calcRows b {color:#9df4ce;font-variant-numeric:tabular-nums}
+#dialog #body {overflow-wrap:anywhere}
+.prompt.guided {background:linear-gradient(100deg,#2e486a,#1c2f4e);border-bottom:2px solid #739cc9}
+.prompt.guided .words {flex:1}
+.prompt.guided .push {display:none}
+.prompt.guided #taskNum {color:#e6efff}
+.prompt.guided #goal {font-size:clamp(16px,1.25vw,20px);line-height:1.45;letter-spacing:-.02em}
+.prompt.guided #judge {min-width:100px}
+.prompt.guided button {min-height:44px;font-size:16px;border-radius:8px}
+.prompt.guided:not(.guideReady) #judge {background:#4b402a;color:#ffe7a4;border-color:#bfa36b}
+.prompt.guided.guideReady #goal {color:#aeffdc}
+.prompt.guided.guideReady #judge {background:#9ceacb;color:#103837;border-color:#aefee9;font-weight:700}
+.guided+#workspace .firstTarget {
+  outline:3px solid #ffdb79;outline-offset:-3px;border-radius:7px;
+  background:linear-gradient(110deg,#745834,#624927);color:#fff7d3;
+  box-shadow:0 0 10px #ffd57550;
+}
+.guided+#workspace .check.firstTarget {width:100%}
+.guided+#workspace .ctl.firstTarget,.guided+#workspace .check.firstTarget {padding-inline:6px}
+.guided+#workspace .firstTarget input {accent-color:#ffc95e}
+.guided+#workspace .expRow,.guided+#workspace .experiment,.guided+#workspace #normalFocus {display:none}
+.guided+#workspace #trackList .track.firstTarget {padding-left:9px}
+.guided+#workspace #feedback {color:#e2edff;font-size:15px;line-height:1.6}
+.guided+#workspace .coachTitle {color:#ffdb98}
+.guided+#workspace #ch2 {cursor:pointer}
+.guided+#workspace .ctl.firstTarget label {width:86px}
+.guided+#workspace .check.firstTarget {max-width:100%}
+
+/* The estimate belongs to the settings, never to an already saved frame. */
+.settings .scroll {scroll-padding-top:148px;overscroll-behavior:contain}
+.settings .expModes {background:#273751;box-shadow:0 4px 10px #111d3240}
+.settings .stageNote,#timeDetails {
+  display:flex;width:100%;gap:7px;border:0;
+  align-items:center;justify-content:flex-start;white-space:normal;line-height:1.35;
+}
+.settings .stageNote {border-radius:0;background:#21324e;color:#d3e6ff;min-height:38px;font-size:14px}
+.stageNote span,#timeDetails span:last-child {margin-left:auto;font-weight:600}
+#timeDetails {font-size:15px;min-height:40px;padding:5px 10px;background:#15243a;color:#d8ebff;border:1px solid #4a688e;border-radius:7px;margin-top:4px}
+#timeDetails strong {font-size:17px;color:#8ff1d3;font-variant-numeric:tabular-nums}
+#timeSummary {text-align:center;font-variant-numeric:tabular-nums;line-height:1.35;color:#c4daff;font-size:14px;margin-top:4px}
+#progress {padding:9px 12px;width:min(96%,450px)}
+#progress #progressTime {display:block;color:#c9e3ff;font:14px/1.5 "Segoe UI",sans-serif;text-align:center;font-variant-numeric:tabular-nums;word-break:keep-all;padding-top:5px}
+#progress #progressName {font-size:14px;overflow-wrap:anywhere}
+#progress #progressCount {font-size:14px;white-space:nowrap}
+#progress #cancelScan {font-size:15px;padding:5px 14px;min-height:40px}
+#fraction {background:#20314c;accent-color:#73edc0}
+#workspace .channelOptions {padding:8px}
+.choiceRow {display:flex;gap:5px}
+#workspace .choiceRow button {flex:1;min-width:0;padding:6px 3px;font-size:15px;min-height:39px;border-radius:6px}
+#workspace .choiceRow button.on {background:#2358a9;border-color:#8dbdff}
+.paramNote {padding:6px 2px;font-size:14px;color:#cbdcf4;line-height:1.45;word-break:keep-all}
+#tracks>.paramNote {padding:7px 10px}
+#workspace .dwellRow {gap:8px;margin:4px 0 0}
+#workspace .dwellRow label {width:auto;flex:1;line-height:1.22}
+#workspace .dwellRow label span {font-size:13px;color:#b9d3f8}
+#dwell {min-width:98px;font-size:16px;min-height:40px;padding:5px 7px}
+#workspace #tracks .track {min-height:41px}
+#workspace #tracks .track input {width:22px;height:22px;flex-shrink:0}
+#workspace #tracks .track button {min-height:39px;gap:5px}
+#workspace .tabInfo .inner {padding:13px 12px;font-size:16px;line-height:1.5;word-break:keep-all;color:#e2ecfc}
+#workspace .tabInfo h2 {min-height:40px;font-size:16px;padding:7px 12px}
+.tabInfo .tabHeading {display:block;font-size:18px;color:white}
+.tabInfo p {margin:8px 0 14px}
+.tabInfoBox {background:#1b2a41;padding:11px 12px;margin:12px 0;border-radius:9px;border:1px solid #547199}
+.tabInfoBox p:last-child {margin-bottom:0}
+.tabInfoBox b {color:#a5d2ff}
+.tabInfoBox div {font-size:14px}
+#workspace .tabInfo button {width:100%;min-height:45px;font-size:16px;white-space:normal;border-radius:7px}
+@media (min-width:744px) {
+  #workspace .choiceRow button,#workspace #timeDetails,#workspace .settings .stageNote,#workspace #tracks .track button {min-height:44px}
+  #workspace #tracks .track input {width:25px;height:25px}
+  #workspace .settings .stageNote {padding:6px 10px}
+  #workspace .paramNote {font-size:15px}
+  .prompt.guided #goal {font-size:17px}
+  #workspace .settings #dwell {min-height:44px}
+}
+@media (max-width:743px) {
+  #dialog .firstCard {gap:10px;padding:10px 12px;font-size:17px}
+  #dialog .firstCard small {font-size:14px}
+  #dialog .firstCard svg {width:24px;height:24px}
+  #dialog:has(.firstCard) .taskList button {min-height:44px;padding:7px 10px}
+  .prompt.guided {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 8px}
+  .prompt.guided .portrait {display:none}
+  .prompt.guided .words {grid-row:1/3}
+  .prompt.guided .words>div:first-child {flex-wrap:wrap;font-size:12px;gap:3px}
+  .prompt.guided #goal {font-size:14px;line-height:1.38}
+  .prompt.guided #hint,.prompt.guided #judge {font-size:14px;min-height:37px;min-width:72px;padding:6px}
+  #timeDetails {font-size:14px;min-height:35px;padding-block:4px}
+  #timeSummary {font-size:13px}
+  .settings .scroll {scroll-padding-top:130px}
+  #workspace .tabInfo .inner {font-size:15px;padding:10px}
+  #progress #progressTime,#progress #progressName,#progress #progressCount {font-size:12px}
+  #workspace .workTabs button {font-size:12px;padding:5px 2px;min-height:36px}
+  #workspace .workTabs i {display:none}
+  #workspace .settings .fly button {min-height:43px}
+  .guided+#workspace .stageNote {display:none}
+  #workspace .expRow label {font-size:12px}
+  #workspace #run {padding:4px}
+}
+@media(max-height:700px) {
+  #workspace .expModes {padding-block:2px 4px}
+  #workspace #timeDetails {min-height:36px}
+  #dialog:has(.firstCard) .taskList button {min-height:43px;padding-block:6px}
+  #dialog:has(.firstCard) #body {padding-block:10px}
+}
+#workspace #tracks .trackCheck {display:flex;align-items:center;justify-content:center;flex:0 0 44px;min-height:44px;cursor:pointer}
+#workspace #tracks .track {padding-left:2px;gap:2px}
+#workspace #tracks .track button {grid-template-columns:56px minmax(0,1fr) auto 10px}
+#workspace #tracks .track em {overflow:hidden;text-overflow:ellipsis}
+#workspace .settings .track.firstTarget button {background:transparent;color:#ffefb5}
+#workspace #tracks .track.firstTarget {box-shadow:inset 0 0 0 3px #ffdb79}
+#workspace .tabInfo {min-height:100%}
+#workspace .tabInfo p {word-break:keep-all}
