@@ -177,7 +177,6 @@ export default function Home({ locale }: { locale: Locale }) {
                 <rect x="2" y="4.5" width="20" height="15" rx="3" />
                 <path d="m3 6 9 7 9-7" />
               </svg>
-              {ko ? "협업 문의" : "Collaborations"}
             </span>
             <span className="select-text underline decoration-violet-300/50 underline-offset-4 group-hover:decoration-current">{contactEmail}</span>
           </a>
