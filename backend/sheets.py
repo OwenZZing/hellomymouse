@@ -65,7 +65,7 @@ def _sheet(tab: str) -> gspread.Worksheet:
 
 
 def review_tool(value: object) -> str:
-    return value if isinstance(value, str) and value in ("handbook", "surgery-trainer") else "hypotheses"
+    return value if isinstance(value, str) and value in ("handbook", "surgery-trainer", "confocal-lab") else "hypotheses"
 
 
 def _append_post(kind: str, entry: dict, columns: list[str]):
