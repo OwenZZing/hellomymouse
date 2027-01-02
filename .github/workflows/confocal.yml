@@ -1,0 +1,26 @@
+name: Confocal and simulator navigation
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tablet:
+    name: Confocal Lab QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    container:
+      image: mcr.microsoft.com/playwright/python:v1.62.0-noble
+      options: --shm-size=1g
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install Playwright matching the browser image
+        run: python -m pip install playwright==1.62.0
+      - name: Test simulator links, tutorial, quiz and guided practice in WebKit
+        run: python -u frontend/tests/check_confocal.py --engine webkit
+      - name: Test simulator links, tutorial, quiz and guided practice in Chromium
+        run: python -u frontend/tests/check_confocal.py --engine chromium
