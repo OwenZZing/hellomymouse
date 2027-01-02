@@ -1,4 +1,5 @@
 /* Shared by Research Starter Kit and Hypothesis Maker only. */
+@reference "tailwindcss";
 .paperTool {
   --line: var(--color-zinc-800);
   --muted-ink: var(--color-zinc-400);
