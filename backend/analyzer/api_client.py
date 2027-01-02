@@ -31,6 +31,14 @@ class APIClient:
         else:
             raise ValueError(f'Unknown provider: {provider}')
 
+    def close(self):
+        """Release this job's provider connection pool and progress callbacks."""
+        self.on_rate_wait = None
+        client = getattr(self, "_client", None)
+        self._client = None
+        if client is not None:
+            client.close()
+
     def _init_claude(self):
         try:
             import anthropic
