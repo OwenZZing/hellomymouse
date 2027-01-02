@@ -1,6 +1,7 @@
 """FastAPI backend for Research Starter Kit."""
 from __future__ import annotations
 import asyncio
+import gc
 import hashlib
 import hmac
 import ipaddress
@@ -14,6 +15,7 @@ import tempfile
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -480,12 +482,45 @@ def rate_limit(scope: str, max_per_min: int):
     return dep
 
 
+# Coalesce bursts of document work into one pass on the existing cleanup thread.
+_memory_cleanup_pending = threading.Event()
+
+
+def _trim_heap():
+    # Linux/glibc can return free pages from the native XML and PDF allocators.
+    if sys.platform != "linux":
+        return
+    try:
+        import ctypes
+        trim = ctypes.CDLL(None).malloc_trim
+        trim.argtypes = [ctypes.c_size_t]
+        trim(0)
+    except (AttributeError, ImportError, OSError):
+        pass  # Other allocators may not expose malloc_trim.
+
+
+def _reclaim_idle_memory():
+    if not _memory_cleanup_pending.is_set():
+        return
+    with _state_lock:
+        if any(job.get("running") for job in jobs.values()) or any(
+            session.get("_scanning") for session in sessions.values()
+        ):
+            return
+        _memory_cleanup_pending.clear()
+    # Release cycles (including Word document parts) before trimming. Do not
+    # hold the state lock or change retries, download files or session lifetimes.
+    gc.collect()
+    _trim_heap()
+
+
 def _cleanup_loop():
     next_contacts = 0.0
     while True:
         time.sleep(300)  # every 5 minutes
         try:
             _cleanup_expired()
+            _reclaim_idle_memory()
         except Exception:
             pass
         if os.getenv("GOOGLE_CREDENTIALS") and time.monotonic() >= next_contacts:
@@ -586,6 +621,8 @@ async def upload_files(
     except (Exception, asyncio.CancelledError):
         _safe_rmtree(tmpdir_path)
         raise
+    finally:
+        _memory_cleanup_pending.set()
     return {
         "session_id": session_id,
         "file_count": len(lab_paths),
@@ -611,20 +648,35 @@ class PreflightBody(BaseModel):
     model: str = ""
 
 
+@contextmanager
+def _analysis_client(provider: str, key: str, model: str, *, offline=False):
+    from analyzer.api_client import APIClient
+
+    client = None
+    try:
+        if not offline:
+            client = APIClient(provider, key, model)
+        yield client
+    finally:
+        _memory_cleanup_pending.set()
+        if client is not None:
+            try:
+                client.close()
+            except Exception as exc:
+                # A transport cleanup error must not replace a report or a provider error.
+                logging.getLogger(__name__).warning("Client close failed: %s", type(exc).__name__)
+
+
 @app.post("/api/preflight")
 async def preflight(body: PreflightBody, _rl=Depends(rate_limit("preflight", 30))):
     """API 키 + 모델 작동 여부 빠르게 확인. 분석 시작 전 호출 권장."""
-    from analyzer.api_client import APIClient
+    def check():
+        with _analysis_client(body.api_provider, body.api_key, body.model) as client:
+            client.call(user_prompt="Reply with just 'OK'", system_prompt="", max_tokens=10)
+            return {"ok": True, "model": client.model}
+
     try:
-        client = APIClient(body.api_provider, body.api_key, body.model)
-        # 매우 짧은 요청으로 인증 + 모델 작동 확인
-        await asyncio.to_thread(
-            client.call,
-            user_prompt="Reply with just 'OK'",
-            system_prompt="",
-            max_tokens=10,
-        )
-        return {"ok": True, "model": client.model}
+        return await asyncio.to_thread(check)
     except ValueError as e:
         raise HTTPException(401, failure_reason(e)) from e
     except RuntimeError as e:
@@ -635,9 +687,6 @@ async def preflight(body: PreflightBody, _rl=Depends(rate_limit("preflight", 30)
 
 @app.post("/api/stage0")
 async def run_stage0(body: Stage0Body, _rl=Depends(rate_limit("stage0", 20))):
-    from analyzer.api_client import APIClient
-    from analyzer.processor import AnalysisPipeline
-
     with _state_lock:
         session = _get_session(body.session_id)
         if session is None:
@@ -645,16 +694,22 @@ async def run_stage0(body: Stage0Body, _rl=Depends(rate_limit("stage0", 20))):
         if session.get("_scanning"):
             raise HTTPException(409, "already_running")
         session["_scanning"] = True
+
+    def scan():
+        from analyzer.processor import AnalysisPipeline
+
+        with _analysis_client(body.api_provider, body.api_key, body.model) as client:
+            pipeline = AnalysisPipeline(client)
+            pipeline.language = body.language
+            return pipeline.run_stage0(session["lab_paths"]), pipeline.warnings
+
     try:
-        client = APIClient(body.api_provider, body.api_key, body.model)
-        pipeline = AnalysisPipeline(client)
-        pipeline.language = body.language
-        result = await asyncio.to_thread(pipeline.run_stage0, session["lab_paths"])
+        result, warnings = await asyncio.to_thread(scan)
         with _state_lock:
             session["stage0_result"] = {"projects": result.get("projects", [])}
-            session["scan_warnings"] = pipeline.warnings
+            session["scan_warnings"] = warnings
             _touch_session(body.session_id, session)
-            return {**session["stage0_result"], "warnings": pipeline.warnings}
+            return {**session["stage0_result"], "warnings": warnings}
     except Exception as e:
         raise HTTPException(400 if isinstance(e, (RuntimeError, ValueError)) else 500, failure_reason(e)) from e
     finally:
@@ -780,8 +835,6 @@ def _update_manifest(job: dict, manifest: dict):
 
 
 def _launch_job(job_id: str, job: dict, session: dict, api_key: str, cache: dict):
-    from analyzer.api_client import APIClient
-
     if "zip" in job:
         job["legacy_downloads"] = {f["id"]: f for f in job.pop("files", [])}
         job["legacy_downloads"]["zip"] = job.pop("zip")
@@ -834,12 +887,12 @@ def _launch_job(job_id: str, job: dict, session: dict, api_key: str, cache: dict
 
             output_dir = _RESULT_ROOT_DIR / job_id
             output_dir.mkdir(parents=True, exist_ok=True)
-            client = APIClient(job["api_provider"], api_key, job["model"]) if api_key else None
-            notify_progress = report_progress(client, progress, job["options"].get("language"))
-            manifest = build_report(
-                client, session["lab_paths"], session.get("ref_paths", []), job["options"],
-                output_dir, notify_progress, cache, publish,
-            )
+            with _analysis_client(job["api_provider"], api_key, job["model"], offline=not api_key) as client:
+                notify_progress = report_progress(client, progress, job["options"].get("language"))
+                manifest = build_report(
+                    client, session["lab_paths"], session.get("ref_paths", []), job["options"],
+                    output_dir, notify_progress, cache, publish,
+                )
             with _state_lock:
                 _update_manifest(job, manifest)
                 job.update(stage="report", message="", percent=100)
