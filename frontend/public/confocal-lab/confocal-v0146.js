@@ -573,26 +573,52 @@ function renderPlane(frame,indices,dest,display=look){
  putPlane(dest.getContext('2d'),frame,indices,display,0,0);
  return dest;
 }
-// Write each panel directly to its final position. A deferred drawImage
-// must never read a scratch canvas already overwritten by the next channel.
-function putPlane(paint,frame,indices,display,x,y){
- const {n,h,raw}=frame;
- const img=paint.createImageData(n,h),a=img.data;
- const table=new Uint8ClampedArray(256),grey=display.range;
- for(let j=0;j<256;j++)table[j]=Math.pow(clamp((j-display.black)/(display.white-display.black),0,1),.83/display.gamma)*255;
- const use=ids.map(i=>indices.includes(i)&&frame.cfg.enabled[i]);
- for(let i=0,j=0;i<n*h;i++,j+=4){
-  const b=use[0]?raw[0][i]:0,g=use[1]?raw[1][i]:0,r=use[2]?raw[2][i]:0;
-  if(grey&&indices.length){
-    const top=Math.max(b,g,r);
-    if(top===0)a[j+2]=255;
-    else if(top===255)a[j]=255;
-    else a[j]=a[j+1]=a[j+2]=table[top];
-  }else{
-    const bi=use[0]?table[b]:0,gi=use[1]?table[g]:0,ri=use[2]?table[r]:0;
-    a[j]=ri+bi*.24+gi*.12;a[j+1]=gi+bi*.43+ri*.18;a[j+2]=bi+gi*.36+ri*.20;
+// Convert the 256 possible detector readings once per display adjustment.
+// Build the word views from clamped RGBA bytes, preserving rounding and byte
+// order on both the lookup and destination sides.
+let planeLUT,planeScratch;
+function planeColors({black,white,gamma}){
+ if(planeLUT&&planeLUT.black===black&&planeLUT.white===white&&planeLUT.gamma===gamma)return planeLUT;
+ const table=new Uint8ClampedArray(256);
+ for(let j=0;j<256;j++)table[j]=Math.pow(clamp((j-black)/(white-black),0,1),.83/gamma)*255;
+ const channels=[...palette,[1,1,1]].map(([r,g,b],c)=>{
+  const bytes=new Uint8ClampedArray(256*4);
+  for(let i=0;i<256;i++){
+   const v=table[i],j=i*4;
+   bytes[j]=v*r;bytes[j+1]=v*g;bytes[j+2]=v*b;bytes[j+3]=255;
   }
-  a[j+3]=255;
+  if(c===3){ // Range indicator uses the raw detector extrema.
+   bytes.set([0,0,255,255],0);bytes.set([255,0,0,255],255*4);
+  }
+  return new Uint32Array(bytes.buffer);
+ });
+ planeLUT={black,white,gamma,table,channels};
+ return planeLUT;
+}
+// putImageData copies pixels synchronously. Reuse one fully overwritten
+// buffer for previews and split panels, never pinning more than 4 MiB.
+function putPlane(paint,frame,indices,display,x,y){
+ const {n,h,raw}=frame,count=n*h;
+ const img=planeScratch?.width===n&&planeScratch.height===h?planeScratch:paint.createImageData(n,h);
+ if(count<=1024*1024)planeScratch=img;
+ const a=img.data,{table,channels}=planeColors(display);
+ const use=ids.map(i=>indices.includes(i)&&frame.cfg.enabled[i]);
+ const single=use.indexOf(true),grey=display.range&&indices.length;
+ if(grey||single>=0&&single===use.lastIndexOf(true)){
+  const out=new Uint32Array(a.buffer,a.byteOffset,count);
+  if(grey){
+   const lut=channels[3];
+   for(let i=0;i<count;i++)out[i]=lut[Math.max(use[0]?raw[0][i]:0,use[1]?raw[1][i]:0,use[2]?raw[2][i]:0)];
+  }else{
+   const lut=channels[single],src=raw[single];
+   for(let i=0;i<count;i++)out[i]=lut[src[i]];
+  }
+ }else{
+  // Merge before rounding so the composite retains the original precision.
+  for(let i=0,j=0;i<count;i++,j+=4){
+   const bi=use[0]?table[raw[0][i]]:0,gi=use[1]?table[raw[1][i]]:0,ri=use[2]?table[raw[2][i]]:0;
+   a[j]=ri+bi*.24+gi*.12;a[j+1]=gi+bi*.43+ri*.18;a[j+2]=bi+gi*.36+ri*.20;a[j+3]=255;
+  }
  }
  paint.putImageData(img,x,y);
 }
