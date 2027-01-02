@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex,follow">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
-<title>Confocal Lab · ZEN Blue 연습실 v0.14.5 (베타) | Hellomymouse</title>
+<title>Confocal Lab · ZEN Blue 연습실 v0.14.6 (베타) | Hellomymouse</title>
 <style>*{box-sizing:border-box}
 :root{color-scheme:dark;--line:#161f30;--blue:#568fff;--sky:#abd1ff;--muted:#afbed3;--panel:#323e53;--glow:#72b1ff;--fg:#eef4ff;--button:linear-gradient(#495771,#354158)}
 body{margin:0;background:#121924;color:var(--fg);font:13px/1.4 "Segoe UI","Malgun Gothic","Apple SD Gothic Neo",sans-serif;height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden;user-select:none}
@@ -478,6 +478,7 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
   <script src="../visual-mode.js"></script>
   <link rel="stylesheet" href="./viewer-v0144.css">
   <link rel="stylesheet" href="./challenge-v0145.css">
+  <link rel="stylesheet" href="./guide-v0146.css">
 </head>
 <body>
 <dialog id="startScreen" aria-labelledby="startTitle" open>
@@ -526,8 +527,8 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
           <button id="startFree" aria-label="자유연습" aria-describedby="freeInfo">
             <i data-i="cross"></i><span>자유연습<small id="freeInfo">촬영하고 랜덤 돌발 상황 해결하기</small></span>
           </button>
-          <button id="startChallenge" type="button" aria-label="트러블슈팅 게임" aria-describedby="challengeInfo" aria-haspopup="dialog" aria-controls="dialog">
-            <i data-i="search"></i><span>트러블슈팅 게임<small id="challengeInfo">사진 5장으로 원인과 대처법 맞히기</small></span>
+          <button id="startChallenge" type="button" aria-label="트러블슈팅 퀴즈" aria-describedby="challengeInfo" aria-haspopup="dialog" aria-controls="dialog">
+            <i data-i="search"></i><span>트러블슈팅 퀴즈<small id="challengeInfo">사진 5장을 보고 원인과 대처법 맞히기</small></span>
           </button>
         </div>
       </div>
@@ -564,7 +565,7 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
         <span id="startHelp">표본을 위아래로 밀거나 Z 바를 움직여 보세요. 재생 버튼을 누르면 초점이 다시 움직여요.</span>
       </div>
     </div>
-    <div class="startFoot"><div class="startExtras"><button id="homeCases" type="button" aria-haspopup="dialog"><i data-i="bulb"></i>트러블슈팅</button><div id="homeReview"></div></div><span>가상 표본을 사용하는 교육용 시뮬레이터입니다.</span><span>v0.14.5 <b>베타</b></span></div>
+    <div class="startFoot"><div class="startExtras"><button id="homeCases" type="button" aria-haspopup="dialog"><i data-i="bulb"></i>트러블슈팅</button><div id="homeReview"></div></div><span>가상 표본을 사용하는 교육용 시뮬레이터입니다.</span><span>v0.14.6 <b>베타</b></span></div>
   </div>
 </dialog>
 
@@ -587,7 +588,7 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
 <div class="prompt">
   <div class="portrait"><img alt="김경리 교수" hidden></div>
   <div class="words"><div><b>김경리 교수</b><span id="taskNum"></span></div><div id="goal" aria-live="polite"></div></div>
-  <div class="push"></div><button id="faultBtn" type="button" aria-haspopup="dialog" hidden>돌발 상황 ON</button><button id="hint"><i data-i="bulb"></i>힌트</button><button class="primary" id="judge">확인</button>
+  <div class="push"></div><button id="faultBtn" type="button" aria-haspopup="dialog" hidden>돌발 상황 ON</button><button id="stepSwitch" type="button" aria-pressed="true" hidden>안내 끄기</button><button id="hint"><i data-i="bulb"></i>힌트</button><button class="primary" id="judge">확인</button>
 </div>
 <main id="workspace" data-panel="view">
 <section class="settings pane" aria-label="촬영 설정">
@@ -1130,5 +1131,5 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
  </div>
  <div id="introActions"><button id="introPrev">‹ 이전</button><span id="introCount"></span><div class="push"></div><button id="introJump" class="plain">과제 선택</button><button id="introNext" class="primary">다음 ›</button></div>
 </dialog>
-<script type="module" src="./confocal-v0145.js"></script>
+<script type="module" src="./confocal-v0146.js"></script>
 </body></html>
