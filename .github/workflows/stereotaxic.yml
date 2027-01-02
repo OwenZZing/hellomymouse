@@ -6,6 +6,12 @@ on:
 permissions:
   contents: read
 
+# Keep production and manual checks independent. Replace only stale
+# runs for the same in-progress development branch.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/') && github.ref != 'refs/heads/master' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/') && github.ref != 'refs/heads/master' }}
+
 jobs:
   simulator:
     name: Stereotaxic Lab QA
@@ -26,7 +32,25 @@ jobs:
         run: node --test frontend/tests/stereotaxic-*.test.mjs
       - name: Install Playwright for the preinstalled browsers
         run: python -m pip install playwright==1.62.0
-      - name: Check WebKit tablet layouts and audio
-        run: python -u frontend/tests/check_tablet.py frontend/public/surgery-trainer --engine webkit
-      - name: Check Chromium tablet layouts and audio
-        run: python -u frontend/tests/check_tablet.py frontend/public/surgery-trainer --engine chromium
+      - name: Run WebKit and Chromium checks in parallel
+        shell: bash
+        run: |
+          set -euo pipefail
+          logs=$(mktemp -d)
+          trap 'rm -rf "$logs"' EXIT
+          declare -A pids
+          for engine in webkit chromium; do
+            python -u frontend/tests/check_tablet.py frontend/public/surgery-trainer --engine "$engine" >"$logs/$engine" 2>&1 &
+            pids[$engine]=$!
+          done
+          failed=0
+          for engine in webkit chromium; do
+            if ! wait "${pids[$engine]}"; then
+              echo "::error::Failed $engine checks"
+              failed=1
+            fi
+            echo "::group::$engine"
+            cat "$logs/$engine"
+            echo "::endgroup::"
+          done
+          exit "$failed"
