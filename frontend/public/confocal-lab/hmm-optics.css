@@ -1,0 +1,339 @@
+/* Confocal Lab • entry, navigation and coaching chrome only.
+   Preserve the specimen, objective, sweep, focus states and instrument geometry. */
+body {
+  --lab-accent: #91d2ff;
+  --lab-active: #1957b9;
+  --lab-bar: #101e31;
+  --lab-ease: cubic-bezier(.23, 1, .32, 1);
+}
+body.las {
+  --lab-accent: #ffacb4;
+  --lab-active: #a3253e;
+  --lab-bar: #231d29;
+}
+
+body #startScreen {
+  --light: 113, 190, 255;
+  --wash: #143b68;
+  --surface: #102038;
+  --ink: #07162c;
+  --base: #07111f;
+  --copy: #c1d1e6;
+  --key-width: min(95%, 492px);
+  color: #f7faff;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  background: radial-gradient(ellipse 51% 71% at 71% 44%, var(--wash), transparent 92%), var(--base);
+  scrollbar-color: var(--lab-accent) var(--surface);
+}
+body.las #startScreen {
+  --light: 255, 154, 168;
+  --wash: #51273c;
+  --surface: #27202e;
+  --ink: #2a0913;
+  --base: #15121e;
+  --copy: #dfced8;
+}
+#startScreen::before {
+  background-image: linear-gradient(rgba(var(--light),.085) 1px, transparent 1px),
+                    linear-gradient(90deg,rgba(var(--light),.085) 1px,transparent 1px);
+  background-size: 38px 38px;
+  mask-image: radial-gradient(ellipse 47% 62% at 75% 47%, #000, transparent);
+}
+#startScreen .startHeader {border-bottom: 1px solid rgba(var(--light),.17);padding-bottom: 9px}
+#startScreen .seriesLink small, #startScreen .startBack, #startScreen .startFoot {color: var(--copy)}
+#startScreen .seriesLink small {letter-spacing:.025em}
+#startScreen .startParticipant {
+  background: rgba(0,0,0,.16);
+  border-color: rgba(var(--light),.33);
+  border-radius: 9px;
+  color: #f4f7ff;
+}
+#startScreen .startParticipant svg, #startScreen #resumeLab, #startScreen .startFoot b {color:var(--lab-accent)}
+#startScreen #startName::placeholder {color:var(--copy);opacity:.84}
+#startScreen .startParticipant:focus-within {outline:2px solid var(--lab-accent);outline-offset:2px}
+#startScreen .startBody {padding-block:clamp(20px,3.25vh,56px)}
+#startScreen .startHeading {min-width:0}
+#startScreen #scopeName {
+  color:var(--lab-accent);
+  font:600 clamp(13px,1.05vw,16px)/1.4 ui-monospace, "SFMono-Regular", Consolas, monospace;
+  letter-spacing:.11em;
+}
+#startScreen #scopeName::before, #startScreen #scopeName::after {
+  width:29px;
+  height:12px;
+  background:repeating-linear-gradient(90deg,currentColor 0 1.5px,transparent 1.5px 5px);
+}
+#startScreen .startHeading h1 {
+  font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  font-weight:700;
+  letter-spacing:-.059em;
+  margin-top:8px;
+}
+#startScreen .startHeading h1 em {font-weight:350;color:#ecf4ff}
+#startScreen .startHeading h1 span {color:var(--lab-accent)}
+#startScreen #instrumentChoice {
+  width:var(--key-width);
+  padding:4px;
+  background:rgba(2,7,17,.57);
+  border:1px solid rgba(var(--light),.33);
+  border-radius:12px;
+}
+#startScreen #instrumentChoice button {
+  color:var(--copy);
+  font-weight:600;
+  border-radius:8px;
+  letter-spacing:-.015em;
+  min-height:44px;
+  font-size:clamp(14px,1.18vw,18px);
+  touch-action:manipulation;
+}
+#startScreen #instrumentChoice button[aria-pressed=true] {
+  color:#fff;
+  border-color:rgba(var(--light),.52);
+  background:var(--lab-active);
+  box-shadow:inset 0 1px 0 #ffffff1c;
+}
+#startScreen #instrumentChoice button[aria-pressed=true]::before {
+  display:block;
+  width:10px;
+  height:5px;
+  border:solid currentColor;
+  border-width:0 0 2px 2px;
+  border-radius:0;
+  background:none;
+  transform:translateY(-1px) rotate(-45deg);
+}
+
+/* A single bank of lesson keys with a distinct starting point. */
+#startScreen .startChoices {
+  width:var(--key-width);
+  gap:0;
+  border-radius:15px;
+  box-shadow:0 12px 36px #01071335;
+}
+#startScreen .startChoices button,
+body.las #startScreen .startChoices button:not(#startIntro) {
+  position:relative;
+  width:100%;
+  min-width:0;
+  min-height:76px;
+  gap:clamp(13px,1.45vw,21px);
+  padding:clamp(14px,2vh,22px) clamp(16px,1.75vw,25px);
+  border:1px solid rgba(var(--light),.25);
+  border-top:0;
+  border-radius:0;
+  background:var(--surface);
+  color:#f8faff;
+  box-shadow:none;
+  text-align:start;
+  font-size:clamp(19px,1.55vw,24px);
+  letter-spacing:-.026em;
+}
+#startScreen .startChoices #startIntro, body.las #startScreen .startChoices #startIntro {
+  border-radius:15px 15px 0 0;
+  border:1px solid rgba(255,255,255,.22);
+  color:var(--ink);
+  background:var(--lab-accent);
+}
+#startScreen .startChoices button:last-child, body.las #startScreen .startChoices button:not(#startIntro):last-child {
+  border-radius:0 0 15px 15px;
+}
+#startScreen .startChoices button i {
+  flex:none;
+  width:clamp(38px,3.6vw,52px);
+  aspect-ratio:1;
+  color:var(--lab-accent);
+  background:rgba(var(--light),.11);
+  border-radius:11px;
+}
+#startScreen .startChoices i svg {width:56%;height:56%}
+#startScreen .startChoices #startIntro i, body.las #startScreen .startChoices #startIntro i {
+  color:var(--ink);
+  background:rgba(255,255,255,.33);
+}
+#startScreen .startChoices small {
+  margin-top:4px;
+  color:var(--copy);
+  line-height:1.42;
+  font-size:clamp(15px,1.12vw,18px);
+  font-weight:450;
+  letter-spacing:-.012em;
+  text-wrap:pretty;
+  overflow-wrap:anywhere;
+}
+#startScreen .startChoices #startIntro small, body.las #startScreen .startChoices #startIntro small {color:var(--ink)}
+#startScreen .startChoices button::after {width:9px;height:9px;opacity:.86;margin-right:4px}
+
+/* Reticle and controller surround. JS owns the colors of the focus indicators. */
+body #startScreen #focusRing {
+  background:rgba(3,10,22,.75);
+  box-shadow:0 0 0 1px rgba(var(--light),.35),0 0 0 9px #03091261,
+             0 0 0 10px rgba(var(--light),.17),0 20px 60px #01071873;
+}
+#focusRing::before {
+  content:"";
+  position:absolute;
+  inset:-4.2%;
+  border-radius:50%;
+  border:1px solid rgba(var(--light),.25);
+  pointer-events:none;
+  background:repeating-conic-gradient(rgba(var(--light),.62) 0 .35deg,transparent .35deg 15deg);
+  mask-image:radial-gradient(closest-side,transparent 97%,#000 97.2%);
+}
+#startScreen #startOptics {gap:clamp(22px,3.8vh,40px)}
+#startScreen #startOptics .startFocus {
+  width:min(100%,408px);
+  background:rgba(2,10,22,.67);
+  border:1px solid rgba(var(--light),.35);
+  border-radius:14px;
+  padding:5px 15px 5px 5px;
+}
+#startScreen #startAuto {border-radius:9px}
+#startScreen #startDepth {font-variant-numeric:tabular-nums}
+#startScreen .startFoot {border-color:rgba(var(--light),.21)}
+#startScreen #homeCases {border-radius:9px;background:var(--surface);border-color:rgba(var(--light),.31);color:#f2f7ff}
+@media (min-width:950px) and (min-height:826px) and (orientation:landscape) {
+  #startScreen #startHelp {
+    position:static;
+    clip-path:none;
+    height:auto;
+    width:min(100%,408px);
+    white-space:normal;
+    text-wrap:balance;
+    text-align:center;
+    word-break:keep-all;
+    font-size:14px;
+    line-height:1.55;
+    color:var(--copy);
+    margin-top:calc(10px - clamp(22px,3.8vh,40px));
+  }
+}
+
+/* Leave the controls accessible in shorter views and on portrait tablets. */
+@media (min-width:721px) and (max-width:1090px) and (orientation:landscape) {
+  #startScreen .startBody {padding-inline:0;grid-template-columns:49% 51%}
+  #startScreen .startChoices button, body.las #startScreen .startChoices button:not(#startIntro) {padding:14px;gap:12px}
+  #startScreen .startChoices small {font-size:14px}
+}
+@media (max-height:730px) and (orientation:landscape) {
+  #startScreen .startBody {padding-block:18px}
+  #startScreen .startHeading h1 {font-size:clamp(42px,min(6.3vw,9.6vh),74px);margin:4px 0 15px}
+  #startScreen .startChoices button, body.las #startScreen .startChoices button:not(#startIntro) {min-height:68px;padding-block:11px}
+  #startScreen #startOptics {gap:20px}
+}
+@media (max-width:720px), (orientation:portrait) and (max-width:1100px) {
+  body #startScreen {--key-width:min(100%,530px)}
+  #startScreen .startBody {grid-template-columns:minmax(0,1fr);row-gap:18px;padding-block:20px}
+  #startScreen .startHeading h1 {margin:4px 0 12px}
+  #startScreen #startOptics {gap:18px}
+  #startScreen .startChoices button, body.las #startScreen .startChoices button:not(#startIntro) {min-height:70px;padding:12px 18px}
+  #startScreen .startChoices small {margin-top:2px}
+}
+@media (max-width:720px) {
+  #startScreen .startHeader {padding-bottom:12px}
+  #startScreen .startBody {padding-block:16px;row-gap:16px}
+  /* Keep the animated field and its Z control together above the menu. */
+  #startScreen .startOptics {grid-area:2/1}
+  #startScreen .startChoices {grid-area:3/1;max-width:530px}
+  #startScreen #instrumentChoice {margin-top:0}
+  #startScreen .startChoices button, body.las #startScreen .startChoices button:not(#startIntro) {
+    min-height:66px;padding:10px 14px;gap:11px;font-size:18px;
+  }
+  #startScreen .startChoices small {font-size:14px}
+  #startScreen #startOptics {padding-top:5px;gap:13px}
+  #startScreen .startChoices button i {width:36px}
+  #startScreen .startFoot {font-size:13px}
+}
+@media (max-width:365px) {
+  #startScreen #instrumentChoice button {font-size:12px;gap:3px}
+  #startScreen .startChoices button, body.las #startScreen .startChoices button:not(#startIntro) {padding-inline:10px;gap:8px}
+  #startScreen .startChoices button i {width:30px}
+  #startScreen .startChoices small {font-size:13px}
+}
+
+/* Retain the dense manufacturer's layout and use a consistent coaching area. */
+body .top, #intro .introTop, #intro #introTabs, #intro #introActions {background:var(--lab-bar)}
+body .prompt {background:linear-gradient(100deg,#223b5e,#14263e);border-bottom-color:#426189}
+body.las .prompt {background:linear-gradient(100deg,#412b39,#271f2c);border-bottom-color:#805064}
+.prompt #goal, #intro .introTitle h3 {color:#f5f8ff;text-wrap:pretty}
+body .top .seg button.on, .prompt button.primary, #introActions button.primary, #actions button.primary {
+  background:var(--lab-active);
+  color:#fff;
+  border-color:var(--lab-accent);
+  box-shadow:inset 0 1px #ffffff18;
+}
+#intro #introTabs button {color:#cedbec}
+#intro #introTabs button span {color:var(--lab-accent)}
+#intro #introTabs button.on {background:#ffffff0e;color:#fff;border-bottom-color:var(--lab-accent)}
+#intro .introScroll, #dialog #body {scrollbar-color:#8096b4 #1b293e}
+body :is(.top,.prompt,#intro,#dialog) :is(button,a,summary,input,select):focus-visible {
+  outline:2px solid #deeeff;
+  outline-offset:1px;
+}
+#intro #introTabs button:focus-visible {outline-offset:-4px}
+#startScreen :is(button,a,input[type=range]):focus-visible {outline:3px solid #f5faff;outline-offset:3px;z-index:1}
+#startScreen #instrumentChoice button:focus-visible {outline-offset:-3px}
+#startScreen button:hover:not(:disabled) {filter:none}
+@media (hover:hover) and (pointer:fine) {
+  #startScreen .startChoices button:hover:not(:disabled), #startScreen #homeCases:hover {filter:brightness(1.2)}
+  #startScreen .startChoices #startIntro:hover:not(:disabled) {filter:brightness(1.08)}
+  #startScreen #instrumentChoice button[aria-pressed=false]:hover {background:#ffffff15;color:white}
+  #startScreen .startHeader a:hover {color:var(--lab-accent)}
+}
+@media (prefers-reduced-motion:no-preference) {
+  #startScreen button, #startScreen .startHeader a, .prompt button, #introActions button {
+    transition:transform 150ms var(--lab-ease),filter 150ms var(--lab-ease),background-color 150ms var(--lab-ease),color 150ms var(--lab-ease);
+  }
+  #startScreen button:active:not(:disabled,:focus-visible), .prompt button:active:not(:disabled,:focus-visible), #introActions button:active:not(:disabled,:focus-visible) {
+    transform:scale(.982);
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  #startScreen button:active:not(:disabled), .prompt button:active:not(:disabled), #introActions button:active:not(:disabled) {transform:none}
+}
+
+/* Keep the lens, playback controls and caption together in normal flow.
+   A single desktop row includes the taller of the two complete columns. */
+#startScreen .startLayout {
+  display:grid;
+  grid-template-rows:auto minmax(min-content,1fr) auto;
+  grid-template-columns:minmax(0,1fr);
+  min-height:100dvh;
+}
+#startScreen .startMenu {display:contents}
+#startScreen .startFoot {position:relative;align-self:end}
+#startScreen #startOptics {
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  min-width:0;
+}
+#startScreen #startOptics>* {flex:none}
+@media (min-width:721px) and (orientation:landscape), (min-width:1101px) {
+  #startScreen .startBody {grid-template-rows:auto;align-items:center;min-height:min-content}
+  #startScreen .startMenu {display:block;min-width:0}
+  #startScreen #startOptics {
+    grid-area:1 / 2;
+    align-self:center;
+    padding:12px 0 36px 5%;
+    gap:clamp(23px,3.8dvh,40px);
+  }
+  #startScreen #focusRing {
+    --diameter:min(39vw,54dvh,610px);
+    width:var(--diameter);
+    height:var(--diameter);
+  }
+}
+@media (min-width:721px) and (orientation:landscape) and (max-height:825px) {
+  #startScreen .startBody {padding-block:14px 21px}
+  #startScreen .startChoices button,body.las #startScreen .startChoices button:not(#startIntro) {
+    min-height:68px;
+    padding-block:clamp(9px,1.55dvh,13px);
+  }
+}
+@media (max-width:720px), (max-width:1100px) and (orientation:portrait) {
+  #startScreen .startBody {grid-template-rows:auto auto auto;align-content:center}
+  #startScreen #startOptics {grid-area:2/1;max-width:100%}
+  #startScreen .startChoices {grid-area:3/1}
+}

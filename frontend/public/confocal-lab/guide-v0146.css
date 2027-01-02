@@ -1,0 +1,66 @@
+/* Step instructions follow the active control without intercepting gestures. */
+body .prompt.walkthrough {gap:10px;min-height:66px;padding:8px 12px;flex:none}
+body .prompt.walkthrough .push {display:none}
+body .prompt.walkthrough .portrait {width:48px;height:48px;flex:none}
+body .prompt.walkthrough .words {flex:1}
+body .prompt.walkthrough .words>div:first-child {font-size:16px;line-height:1.35;flex-wrap:wrap;gap:3px 12px;margin:0}
+body .prompt.walkthrough #taskNum {color:#eaf3ff}
+body .prompt.walkthrough #goal {
+ font-size:clamp(19px,1.85vw,23px);line-height:1.43;letter-spacing:-.023em;
+ color:#fff;font-weight:600;word-break:keep-all;overflow-wrap:anywhere;text-wrap:pretty
+}
+body .prompt.walkthrough :is(#stepSwitch,#hint,#judge) {
+ min-width:76px;min-height:46px;padding:7px 12px;font-size:17px;line-height:1.3;white-space:nowrap;
+ touch-action:manipulation
+}
+body .prompt.walkthrough #stepSwitch {background:none;border:1px solid #94aac888;color:#e0edff;box-shadow:none}
+body .prompt.walkthrough:is(.stepReady,.tileDone,.guideReady) #goal {color:#bcffe2}
+body .prompt.walkthrough:is(.stepReady,.tileDone,.guideReady) #judge {background:#a0efd2;color:#0c3430;border-color:#c4ffea}
+body .prompt.walkthrough:not(.solo)+#workspace .expModes {position:static}
+body :is(#workspace,#lasNav) .cueTarget {
+ outline:3px solid #ffdb70!important;outline-offset:-2px;
+ box-shadow:0 0 0 2px #523713,0 0 13px #fec5538c!important;border-radius:7px;
+ scroll-margin:12px;accent-color:#ffdc75
+}
+body #workspace .cueTarget:is(.check,.trackCheck) {background:#574326;color:#fff5cd}
+body .prompt.walkthrough #goal[data-point] {
+ position:fixed;top:var(--tip-y);left:var(--tip-x);width:var(--tip-w);
+ border:2px solid #ffd673;border-radius:14px;background:#fff6da;
+ color:#1a283c;box-shadow:0 6px 22px #0007;
+ line-height:1.44;padding:13px 16px;pointer-events:auto;z-index:12;
+}
+#goal[data-point]::after {
+ content:"";position:absolute;left:var(--arrow-x);width:16px;height:16px;
+ background:#fff6da;transform:translateX(-50%) rotate(45deg);
+}
+#goal[data-point=above]::after {bottom:-10px;border-bottom:2px solid #ffd673;border-right:2px solid #ffd673}
+#goal[data-point=below]::after {top:-10px;border-top:2px solid #ffd673;border-left:2px solid #ffd673}
+body #dialog:has(.stepExplanation) #body p {font-size:17px;line-height:1.55}
+@media(min-width:744px){
+ body #dialog:has(.stepExplanation) #body p,body #dialog #mediumStep {font-size:20px;line-height:1.5}
+ body .prompt.walkthrough .portrait img {object-fit:cover}
+}
+@media(max-width:970px){
+ body .prompt.walkthrough {gap:7px;padding:7px 8px}
+ body .prompt.walkthrough :is(#stepSwitch,#hint,#judge) {padding:6px 9px;font-size:16px;min-width:62px}
+ body .prompt.walkthrough .words>div:first-child {font-size:15px}
+}
+@media(max-width:743px){
+ body .prompt.walkthrough {display:grid;grid-template-columns:1fr auto auto;gap:6px 8px;align-items:center}
+ body .prompt.walkthrough .portrait,body .prompt.walkthrough .words b {display:none}
+ body .prompt.walkthrough .words {display:contents}
+ body .prompt.walkthrough .words>div:first-child {grid-area:1/1/2/2;min-width:0;font-size:14px}
+ body .prompt.walkthrough #stepSwitch {grid-area:1/2/2/3}
+ body .prompt.walkthrough #hint {grid-area:1/3/2/4}
+ body .prompt.walkthrough #judge {grid-area:2/3/3/4;align-self:stretch;min-width:78px}
+ body .prompt.walkthrough #goal {grid-area:2/1/3/3;font-size:17px;line-height:1.4}
+ body .prompt.walkthrough :is(#stepSwitch,#hint,#judge) {min-height:44px;font-size:15px;padding:6px}
+}
+@media(max-height:540px) and (orientation:landscape){
+ body .prompt.walkthrough {display:flex;min-height:52px;padding-block:4px}
+ body .prompt.walkthrough .words {display:block}
+ body .prompt.walkthrough .words>div:first-child,body .prompt.walkthrough .portrait {display:none}
+ body .prompt.walkthrough #goal {font-size:16px}
+}
+
+body .prompt.walkthrough .portrait img {width:100%;height:100%;margin:0;object-fit:cover}

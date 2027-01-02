@@ -1,0 +1,286 @@
+/* Fixed controls reuse the original microscope hardware, including the
+   joystick offsets and the dial angle written by deskRead(). */
+#workspace #controlPad {
+  --pad-key:44px;
+  --pad-media:36px;
+  --pad-line:28px;
+  --pad-gap:7px;
+  --pad-dial:94px;
+  --pad-edge:6px;
+  --pad-inset:5px;
+  --pad-between:4px;
+  min-width:0;
+  container:handset / inline-size;
+}
+#controlPad .deskTop {
+  position:static;
+  min-height:32px;
+  font-size:14px;
+  padding:0 0 0 10px;
+  gap:7px;
+}
+#workspace:not(.padLarge) #padClose,
+#controlPad .padSection,
+#controlPad .padHardwareGroup>span {display:none}
+#controlPad .deskBody {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:var(--pad-gap);
+  padding:var(--pad-edge);
+  padding-bottom:calc(var(--pad-edge) + 2px);
+}
+#controlPad .padBezel {padding:0;border-radius:9px}
+#controlPad .padScreen {padding:var(--pad-inset);gap:var(--pad-between)}
+#controlPad .padLenses {gap:3px}
+#controlPad .padQuick {
+  display:grid;
+  gap:3px;
+  grid-template-columns:minmax(38px,1fr) 1.56fr minmax(38px,1fr) 1.9fr;
+}
+#controlPad .padQuick button {padding-inline:1px;font-size:13px}
+#controlPad .padQuick #padLight {padding-inline:1px}
+#controlPad button {min-height:var(--pad-key);line-height:1.12}
+#workspace #controlPad #padMedia {min-height:var(--pad-media);font-size:14px}
+#workspace #controlPad #padReadout {
+  min-height:var(--pad-line);
+  display:grid;
+  align-content:center;
+  padding:1px 2px;
+  font-size:13px;
+  letter-spacing:-.035em;
+  line-height:1.26;
+  text-wrap:balance;
+}
+#controlPad .deskHardware {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:6px;
+  margin:0;
+}
+#controlPad .padHardwareGroup {min-width:0;gap:4px}
+#controlPad .padHardwareGroup b {font-size:14px;line-height:18px}
+#controlPad :is(#stickBase,#focusDial) {width:min(100%,var(--pad-dial))}
+#controlPad .deskSwitches {gap:5px}
+#workspace #controlPad #padStep {min-width:0;font-size:14px}
+
+@media(min-width:971px) and (max-height:750px) {
+  #workspace #controlPad {
+    --pad-key:41px;
+    --pad-media:32px;
+    --pad-line:26px;
+    --pad-gap:5px;
+    --pad-dial:90px;
+    --pad-edge:5px;
+    --pad-inset:4px;
+    --pad-between:3px;
+  }
+  #controlPad .deskTop {display:none}
+}
+@media(min-width:971px) and (max-height:649px) {
+  #workspace #controlPad {
+    --pad-key:36px;
+    --pad-media:28px;
+    --pad-line:23px;
+    --pad-gap:4px;
+    --pad-dial:64px;
+    --pad-edge:4px;
+    --pad-inset:3px;
+    --pad-between:2px;
+  }
+}
+
+/* The same input elements stay mounted when the full panel is expanded. */
+@media(max-width:970px) {
+  #workspace:not(.padLarge) #controlPad {--pad-dial:80px;--pad-gap:4px;--pad-edge:5px}
+  #workspace:not(.padLarge) #controlPad :is(.deskTop,.deskSwitches,.padLenses,.padQuick,#padMedia) {display:none}
+  #workspace:not(.padLarge) #controlPad :is(.padBezel,.padScreen) {background:none;padding:0;border:none;box-shadow:none}
+  #workspace:not(.padLarge) #controlPad #padReadout {min-height:36px;font-size:12px}
+  #workspace:not(.padLarge) #controlPad .deskHardware {order:-1}
+  #workspace:not(.padLarge) #controlPad #focusDial {border-width:3px}
+  #workspace.padLarge #controlPad .deskTop {min-height:44px}
+  #workspace.padLarge #controlPad #padClose {min-height:44px}
+  @container handset (min-width:490px) {
+    #workspace.padLarge #controlPad .deskBody {
+      max-width:680px;
+      grid-template-columns:minmax(250px,1.28fr) minmax(0,1fr);
+      grid-template-rows:1fr auto;
+      column-gap:12px;
+    }
+    #workspace.padLarge #controlPad .padBezel {grid-row:1/3}
+  }
+}
+@media(max-width:743px) {
+  #workspace:not(.padLarge) #controlPad {--pad-dial:64px;--pad-edge:4px}
+  #workspace:not(.padLarge) #controlPad .padBezel {display:none}
+  #workspace:not(.padLarge) #controlPad .padHardwareGroup {gap:3px}
+  #workspace:not(.padLarge) #controlPad .padHardwareGroup b {font-size:13px;line-height:16px}
+}
+
+/* Keep the image and its modes together, regardless of the active settings pane. */
+#workspace .imageTabs {
+  display:grid;
+  flex:none;
+  grid-template-columns:1.12fr .8fr 1fr .65fr 1.4fr;
+  padding-inline:max(0px, (100% - 680px)/2);
+  background:var(--lab-bar,#101e31);
+  border-bottom:1px solid #080f1d;
+}
+#workspace .imageTabs button {
+  font:600 clamp(13px,1.25vw,16px)/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  min-width:0;
+  min-height:44px;
+  padding:3px 2px 0;
+  color:#c7d6e9;
+  background:transparent;
+  border:0;
+  border-bottom:3px solid transparent;
+  border-radius:0;
+  white-space:nowrap;
+  box-shadow:none;
+  outline-offset:-3px;
+  touch-action:manipulation;
+}
+#workspace .imageTabs button:hover:enabled {background:#ffffff0b}
+#workspace .imageTabs button[aria-pressed=true] {
+  color:var(--lab-accent,#91d2ff);
+  background:#ffffff0c;
+  border-bottom-color:currentColor;
+}
+#workspace .imageTabs button:disabled {opacity:.54}
+#workspace .imageBar {flex:none}
+#workspace .imageBar #imgTitle {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#workspace .imaging {position:relative;isolation:isolate}
+#imageDetails {
+  position:absolute;
+  inset:0;
+  z-index:8;
+  overflow:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  background:var(--lab-bar,#101e31);
+  color:#edf4ff;
+  outline-offset:-3px;
+  user-select:text;
+}
+#workspace #infoHeading {
+  min-height:42px;
+  height:auto;
+  font-size:16px;
+  padding:8px 16px;
+  color:var(--lab-accent,#91d2ff);
+}
+#workspace #info {
+  display:block;
+  padding:2px clamp(10px,2vw,24px) 14px;
+  max-width:800px;
+  margin-inline:auto;
+}
+#workspace #info>div {
+  min-height:36px;
+  font-size:clamp(14px,1.2vw,16px);
+  padding-block:6px;
+  gap:12px;
+  font-variant-numeric:tabular-nums;
+  border-bottom:1px solid #879dbd36;
+}
+#workspace #info span {color:#b8cbe2;flex:none}
+#workspace #info b {color:inherit;text-align:right;font-weight:500;overflow-wrap:anywhere}
+#workspace .docs {min-height:0;overflow:auto;scrollbar-width:thin}
+#workspace .docs>* {flex-shrink:0}
+#workspace .docList {overflow:auto;scrollbar-width:thin}
+#workspace .docBar button {min-width:0;min-height:42px}
+#workspace .bottom {overflow:auto}
+#toast {pointer-events:none}
+
+@media(min-width:971px) {
+  #workspace {
+    --pad-height:400px;
+    grid-template-columns:clamp(296px,22vw,330px) minmax(0,1fr) clamp(266px,21vw,315px);
+  }
+  #workspace>.settings {display:flex;grid-area:1/1/3/2}
+  #workspace>.viewer {grid-area:1/2}
+  #workspace>.bottom {grid-area:2/2}
+  #workspace>.rightStack {
+    min-height:0;
+    min-width:0;
+    display:grid;
+    grid-area:1/3/3/4;
+    grid-template-rows:minmax(0,1fr) min(var(--pad-height),100% - 115px);
+    gap:4px;
+  }
+  #workspace .rightStack>.docs {display:flex;grid-area:1/1}
+  #workspace .docList {height:clamp(76px,30%,146px)}
+  #workspace .rightStack>#controlPad {grid-area:2/1}
+  #workspace>.dock,#workspace #openDocs {display:none}
+}
+@media(min-width:971px) and (max-height:750px) {
+  #workspace {--pad-height:338px}
+}
+@media(min-width:971px) and (max-height:649px) {
+  #workspace {--pad-height:280px}
+}
+@media(min-width:971px) and (max-width:1030px) {
+  #workspace .bottom {grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content}
+}
+@media(max-width:970px) {
+  #workspace>.rightStack {display:contents}
+  #workspace>.dock {display:grid;gap:4px;min-width:0;padding:0}
+  #workspace .dock button {
+    min-width:0;
+    min-height:44px;
+    font-size:15px;
+    padding-inline:3px;
+    white-space:nowrap;
+    touch-action:manipulation;
+  }
+  #workspace.padLarge #controlPad .deskTop {position:sticky;top:0}
+  #workspace .bottom {grid-template-columns:minmax(0,1fr);grid-template-rows:max-content max-content}
+}
+@media(min-width:744px) and (max-width:970px) {
+  #workspace {
+    grid-template-columns:clamp(282px,34vw,305px) minmax(0,1fr) clamp(166px,21vw,204px);
+    grid-template-rows:minmax(0,1fr) clamp(168px,22dvh,218px) 44px;
+  }
+  #workspace .settings,#workspace .rightStack>.docs {grid-area:1/1/3/2}
+  #workspace>.viewer {grid-area:1/2/2/4}
+  #workspace>.bottom {grid-area:2/2}
+  #workspace #controlPad {grid-area:2/3;display:grid;align-items:center}
+  #workspace #controlPad .deskBody {width:100%}
+  #workspace>.dock {grid-area:3/1/4/4;grid-template-columns:repeat(4,minmax(0,1fr))}
+  #workspace.padLarge {grid-template-rows:minmax(0,1fr) clamp(214px,35dvh,380px) 44px}
+  #workspace.padLarge #controlPad {grid-area:2/2/3/4;display:block}
+  #workspace.padLarge .bottom {display:none}
+}
+@media(max-width:743px) {
+  #workspace {
+    grid-template-columns:minmax(0,1fr) clamp(145px,47vw,195px);
+    grid-template-rows:minmax(164px,1fr) clamp(155px,27dvh,285px) 96px;
+    padding-bottom:max(4px,env(safe-area-inset-bottom));
+  }
+  #workspace>.viewer {grid-area:1/1/2/3}
+  #workspace .settings,#workspace .rightStack>.docs,#workspace>.bottom {grid-area:2/1/3/3}
+  #workspace>.dock {grid-area:3/1;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:1fr 1fr}
+  #workspace .dock button,#workspace .dock #openPad {
+    min-height:44px;
+    min-width:0;
+    font-size:clamp(11.5px,3.5vw,15px);
+    padding-inline:1px;
+    letter-spacing:-.035em;
+  }
+  #workspace #controlPad {grid-area:3/2}
+  #workspace.padLarge #controlPad {grid-area:2/1/4/3}
+  #workspace.padLarge :is(.bottom,.docs,.settings,.dock) {display:none}
+  #workspace .imageTabs button {font-size:clamp(12px,3.6vw,15px);min-height:40px}
+  #workspace .imageBar {min-height:34px;gap:5px;padding-inline:6px}
+  #workspace .imageBar button {min-height:33px;min-width:33px}
+  #workspace .imageBar:has(#photoOpen:not([hidden])) {min-height:38px}
+  #workspace .imageBar #photoOpen {min-height:34px}
+  #workspace #infoHeading {font-size:14px;min-height:34px;padding:6px 10px}
+  #workspace #info>div {min-height:32px}
+  #toast {bottom:calc(106px + env(safe-area-inset-bottom))}
+}
+@media(max-width:743px) and (max-height:700px) {
+  #workspace:not(.expanded) .readout {display:none}
+  #workspace:not(.expanded) .imageTabs button {min-height:36px}
+}
+#workspace.expanded>.viewer {grid-area:auto}
