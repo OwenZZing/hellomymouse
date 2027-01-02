@@ -1,8 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
+import { createPostStore, type PublicPost } from "./publicPosts";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
+export type { PublicPost } from "./publicPosts";
+
 export const reviewTools = ["handbook", "hypotheses", "surgery-trainer", "confocal-lab"] as const;
 export type ReviewTool = typeof reviewTools[number];
 
@@ -16,15 +18,6 @@ export function reviewLink(hash: string) {
     if (hash === anchor || hash === anchor + "-write") return { tool, anchor, write: hash !== anchor };
   }
 }
-
-export type PublicPost = {
-  id?: string;
-  name: string;
-  comment: string;
-  editable?: boolean;
-  created?: number;
-  updated?: number;
-};
 
 export type Review = PublicPost & {
   tool?: string | null;
@@ -41,45 +34,22 @@ export function reviewsForTool<T extends Rating>(reviews: T[], tool: ReviewTool)
   return reviews.filter(review => (review.tool || "hypotheses") === tool);
 }
 
-export function usePublicPosts<T extends PublicPost>(board: "guestbook" | "reviews") {
-  const [posts, setPosts] = useState<T[]>([]);
-  const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
-  const request = useRef(0);
-  const refresh = useCallback(async () => {
-    const seq = ++request.current;
-    try {
-      const res = await fetch(`${API_URL}/api/${board}`, { cache: "no-store" });
-      if (!res.ok) throw new Error();
-      const data = await res.json();
-      const rows = board === "reviews" ? data.reviews : data.entries;
-      if (!Array.isArray(rows)) throw new Error();
-      if (seq !== request.current) return;
-      setPosts(rows);
-      setStatus("ready");
-    } catch {
-      if (seq === request.current) setStatus("failed");
-    }
-  }, [board]);
+const boards = {
+  guestbook: createPostStore("guestbook"),
+  reviews: createPostStore("reviews"),
+};
 
+export function usePublicPosts<T extends PublicPost>(board: keyof typeof boards) {
+  const store = boards[board];
+  const { posts, status } = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getServerSnapshot);
   useEffect(() => {
-    void refresh();
-    window.addEventListener("focus", refresh);
-    return () => {
-      request.current++;
-      window.removeEventListener("focus", refresh);
-    };
-  }, [refresh]);
+    const check = () => { void store.load(); };
+    check();
+    window.addEventListener("focus", check);
+    return () => window.removeEventListener("focus", check);
+  }, [store]);
 
-  const apply = (id: string, saved?: T) => {
-    request.current++;
-    setPosts(current => {
-      if (!saved) return current.filter(row => row.id !== id);
-      if (!current.some(row => row.id === id)) return [...current, saved];
-      return current.map(row => row.id === id ? saved : row);
-    });
-    if (status !== "ready") void refresh();
-  };
-  return { posts, status, refresh, apply };
+  return { posts: posts as T[], status, refresh: store.refresh, apply: store.apply };
 }
 
 export function useReviews() {
