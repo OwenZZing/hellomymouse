@@ -1,0 +1,89 @@
+/* Shared dialog chrome and typography follow the free-practice inspector. */
+#dialog:has(.hunt) {background:#19273c;scrollbar-width:thin}
+#dialog:has(.hunt) .dialogHead {position:sticky;top:0;background:var(--lab-bar,#101e31)}
+#dialog .hunt {font-variant-numeric:tabular-nums}
+#dialog .huntHeader {display:flex;align-items:center;gap:16px;margin-bottom:17px}
+#dialog .huntHeader b {white-space:nowrap;font-size:17px}
+#dialog .huntScore {color:var(--lab-accent,#91d2ff)}
+.huntMarks {display:flex;flex:1;gap:5px}
+.huntMarks i {flex:1;height:6px;border-radius:2px;background:#415372}
+.huntMarks .now {background:var(--lab-accent,#91d2ff)}
+.huntMarks .partial {background:#ffcc74}
+.huntMarks .full {background:#70daba}
+#huntImage {
+  display:block;width:100%;height:auto;aspect-ratio:1;background:#060c14;
+  border:1px solid #51637d;border-radius:11px;margin:auto;
+}
+#huntView {font-size:16px;color:#ffdda9}
+#dialog .hunt .fxBar:has([aria-pressed=true]) #huntView {color:#8fe5c6}
+.huntSymptom {font-weight:650;font-size:clamp(18px,2.1vw,21px);line-height:1.45;letter-spacing:-.015em}
+#dialog .hunt details {
+  border:1px solid #475f7b;background:#102038;
+  border-radius:9px;padding:0;margin:10px 0;
+}
+#dialog .hunt summary {
+  display:flex;align-items:center;gap:9px;cursor:pointer;
+  padding:9px 13px;min-height:46px;background:transparent;
+  color:#d6e9ff;font-size:16px;font-weight:600;line-height:1.45;list-style:none;
+  border-radius:9px;touch-action:manipulation;
+}
+#dialog .hunt summary::-webkit-details-marker {display:none}
+#dialog .hunt summary::before {content:none}
+#dialog .hunt summary::after {
+  content:"";margin-left:auto;width:7px;height:7px;flex:none;
+  border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);position:static;
+}
+#dialog .hunt details[open] summary::after {transform:rotate(225deg)}
+#dialog .hunt details[open] summary {color:var(--lab-accent,#91d2ff)}
+#dialog .hunt details p {padding:0 13px 11px;margin:0;font-size:16px;line-height:1.5;color:#d3e2f5}
+#dialog .hunt .huntReview b {white-space:nowrap;margin-left:auto}
+#dialog .hunt .huntReview summary::after {margin-left:3px}
+#dialog .hunt #huntStep {font-size:18px;line-height:1.5;margin:13px 0 11px;scroll-margin-top:8px;outline:none}
+#dialog .hunt .huntAnswers button {
+  display:flex;align-items:center;justify-content:flex-start;text-align:start;
+  min-height:55px;padding:10px;gap:9px;
+  color:#eef6ff;background:#2b405f;border:1px solid #506988;box-shadow:none;
+}
+#dialog .hunt .huntAnswers button span {
+  display:grid;place-items:center;flex:0 0 25px;height:25px;border-radius:6px;
+  font-weight:650;font-size:14px;color:#cbdef4;background:#162940;
+}
+#dialog .hunt .huntAnswers button[aria-pressed=true] {
+  background:#18385c;border-color:var(--lab-accent,#91d2ff);
+  box-shadow:inset 0 0 0 1px var(--lab-accent,#91d2ff);
+}
+#dialog .hunt .huntAnswers [aria-pressed=true] span {background:var(--lab-accent,#91d2ff);color:#091a31}
+#dialog .hunt #huntSubmit,#dialog .huntEnd .fxMain {
+  width:100%;min-height:48px;margin-top:14px;
+  background:var(--lab-accent,#91d2ff);border-color:transparent;color:#071e34;
+}
+#dialog .hunt #huntSubmit:disabled {color:#c0cddf;background:#374962}
+.huntPrompt {text-align:center;padding-top:13px;font-size:14px;color:#bfcee5}
+.hunt .right {color:#97f1d5}
+.hunt .miss {color:#ffcf87}
+.huntVerdict {padding:9px 13px;background:#0e2035;border-left:3px solid currentColor;margin:10px 0;font-size:15px;font-weight:600}
+.huntVerdict b {display:block;font-size:16px;margin-top:2px;color:#edf5ff}
+#body .huntWhy,#body .huntAfter {font-size:16px;line-height:1.52;margin:8px 0}
+#body .huntAfter {color:#addcef}
+.huntEnd {display:flex;gap:8px;align-items:stretch;margin-top:14px}
+#dialog .huntEnd button {flex:1}
+#dialog .huntEnd #huntNew {margin-top:0}
+#dialog .huntEnd #huntRetry {flex:1.7}
+#dialog .hunt #huntExit {width:100%;box-shadow:none;color:#c9dbf3;background:none;border:0;margin:5px 0 0}
+@media(max-height:780px){#huntImage {max-width:clamp(190px,39dvh,310px)}}
+@media(max-width:665px){
+  #dialog .huntHeader {gap:10px;margin-bottom:10px}
+  #dialog .huntHeader b {font-size:15px}
+  #dialog .hunt .fxColumns {grid-template-columns:minmax(0,1fr);gap:8px}
+  #dialog .hunt .fxField {width:100%;max-width:365px}
+  #dialog .hunt .fxField .fxBar {margin:5px 0 0}
+  #dialog .hunt .fxField .fxZ {margin-top:6px}
+  #huntImage {max-width:min(100%,clamp(160px,31dvh,270px))}
+  #dialog .hunt summary,#dialog .hunt details p {font-size:15px}
+  #dialog .hunt .huntAnswers button {font-size:15px;min-height:49px;gap:6px;padding:7px}
+  #dialog .hunt .huntAnswers button span {font-size:13px;flex-basis:20px;height:23px}
+  #dialog .hunt #huntStep {font-size:17px;margin:9px 0}
+  #dialog .hunt #huntSubmit {margin-top:10px}
+  #dialog .hunt .huntPrompt {padding-top:8px;font-size:13px}
+}
+@media(max-width:370px){#dialog .hunt .huntAnswers button span {display:none}}

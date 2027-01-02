@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex,follow">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
-<title>Confocal Lab · ZEN Blue 연습실 v0.14.4 (베타) | Hellomymouse</title>
+<title>Confocal Lab · ZEN Blue 연습실 v0.14.5 (베타) | Hellomymouse</title>
 <style>*{box-sizing:border-box}
 :root{color-scheme:dark;--line:#161f30;--blue:#568fff;--sky:#abd1ff;--muted:#afbed3;--panel:#323e53;--glow:#72b1ff;--fg:#eef4ff;--button:linear-gradient(#495771,#354158)}
 body{margin:0;background:#121924;color:var(--fg);font:13px/1.4 "Segoe UI","Malgun Gothic","Apple SD Gothic Neo",sans-serif;height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden;user-select:none}
@@ -474,9 +474,10 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
  #dialog .setupNav{margin-top:10px}
 }
 </style>
-  <link id="hmm-theme" rel="stylesheet" href="./hmm-optics.css?v=0144">
+  <link id="hmm-theme" rel="stylesheet" href="./hmm-optics.css?v=0145">
   <script src="../visual-mode.js"></script>
   <link rel="stylesheet" href="./viewer-v0144.css">
+  <link rel="stylesheet" href="./challenge-v0145.css">
 </head>
 <body>
 <dialog id="startScreen" aria-labelledby="startTitle" open>
@@ -506,24 +507,29 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
       <a class="startBack" href="/#lab-simulator" target="_top"><span aria-hidden="true">←</span> 시뮬레이터 목록</a>
     </div>
     <div class="startBody">
-      <div class="startHeading">
-        <div class="startKicker" id="scopeName">ZEISS · ZEN BLUE</div>
-        <h1 id="startTitle">Confocal <em>Lab</em><span>.</span></h1>
-        <div id="instrumentChoice" role="group" aria-label="현미경 소프트웨어 선택">
-          <button id="chooseZen" aria-pressed="true" type="button">ZEISS · ZEN Blue</button>
-          <button id="chooseLas" aria-pressed="false" type="button">Leica · LAS X</button>
+      <div class="startMenu">
+        <div class="startHeading">
+          <div class="startKicker" id="scopeName">ZEISS · ZEN BLUE</div>
+          <h1 id="startTitle">Confocal <em>Lab</em><span>.</span></h1>
+          <div id="instrumentChoice" role="group" aria-label="현미경 소프트웨어 선택">
+            <button id="chooseZen" aria-pressed="true" type="button">ZEISS · ZEN Blue</button>
+            <button id="chooseLas" aria-pressed="false" type="button">Leica · LAS X</button>
+          </div>
         </div>
-      </div>
-      <div class="startChoices" role="group" aria-label="학습 모드 선택">
-        <button id="startIntro" aria-label="인트로" aria-describedby="introInfo" autofocus>
-          <i data-i="book"></i><span>인트로<small id="introInfo">현미경의 원리와 조작법 알아보기</small></span>
-        </button>
-        <button id="startLessons" aria-label="실습" aria-describedby="lessonInfo">
-          <i data-i="layers"></i><span>실습<small id="lessonInfo">첫 사진부터 촬영 후 정리까지</small></span>
-        </button>
-        <button id="startFree" aria-label="자유연습" aria-describedby="freeInfo">
-          <i data-i="cross"></i><span>자유연습<small id="freeInfo">촬영하고 랜덤 돌발 상황 해결하기</small></span>
-        </button>
+        <div class="startChoices" role="group" aria-label="학습 모드 선택">
+          <button id="startIntro" aria-label="인트로" aria-describedby="introInfo" autofocus>
+            <i data-i="book"></i><span>인트로<small id="introInfo">현미경의 원리와 조작법 알아보기</small></span>
+          </button>
+          <button id="startLessons" aria-label="실습" aria-describedby="lessonInfo">
+            <i data-i="layers"></i><span>실습<small id="lessonInfo">첫 사진부터 촬영 후 정리까지</small></span>
+          </button>
+          <button id="startFree" aria-label="자유연습" aria-describedby="freeInfo">
+            <i data-i="cross"></i><span>자유연습<small id="freeInfo">촬영하고 랜덤 돌발 상황 해결하기</small></span>
+          </button>
+          <button id="startChallenge" type="button" aria-label="트러블슈팅 게임" aria-describedby="challengeInfo" aria-haspopup="dialog" aria-controls="dialog">
+            <i data-i="search"></i><span>트러블슈팅 게임<small id="challengeInfo">사진 5장으로 원인과 대처법 맞히기</small></span>
+          </button>
+        </div>
       </div>
       <div class="startOptics" id="startOptics" data-mode="auto" data-phase="seek">
         <div class="objectiveRing" id="focusRing" title="표본을 위아래로 밀어 초점 조절">
@@ -558,7 +564,7 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
         <span id="startHelp">표본을 위아래로 밀거나 Z 바를 움직여 보세요. 재생 버튼을 누르면 초점이 다시 움직여요.</span>
       </div>
     </div>
-    <div class="startFoot"><div class="startExtras"><button id="homeCases" type="button" aria-haspopup="dialog"><i data-i="bulb"></i>트러블슈팅</button><div id="homeReview"></div></div><span>가상 표본을 사용하는 교육용 시뮬레이터입니다.</span><span>v0.14.4 <b>베타</b></span></div>
+    <div class="startFoot"><div class="startExtras"><button id="homeCases" type="button" aria-haspopup="dialog"><i data-i="bulb"></i>트러블슈팅</button><div id="homeReview"></div></div><span>가상 표본을 사용하는 교육용 시뮬레이터입니다.</span><span>v0.14.5 <b>베타</b></span></div>
   </div>
 </dialog>
 
@@ -1124,5 +1130,5 @@ main .settings{min-width:0}.scroll{scroll-padding-top:57px}.sidebar{overflow:aut
  </div>
  <div id="introActions"><button id="introPrev">‹ 이전</button><span id="introCount"></span><div class="push"></div><button id="introJump" class="plain">과제 선택</button><button id="introNext" class="primary">다음 ›</button></div>
 </dialog>
-<script type="module" src="./confocal-v0144.js"></script>
+<script type="module" src="./confocal-v0145.js"></script>
 </body></html>
