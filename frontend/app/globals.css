@@ -1,5 +1,4 @@
 @import "tailwindcss" source(".");
-@import "./tools/hypothesis-maker/research.css";
 
 @theme {
   --color-bg: #09090b;
