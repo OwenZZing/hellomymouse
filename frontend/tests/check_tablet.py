@@ -31,6 +31,19 @@ OBSERVE = """() => {
    const meter=ctx.createAnalyser();
    meter.fftSize=32768;
    connect.call(this,meter);
+   // The software-rendered scene can block JS longer than the analyser's
+   // sample window. Retain short signals on the audio thread in a muted
+   // delay loop. Each source gets its own loop, with no input of its own.
+   const delay=ctx.createDelay(1), feedback=ctx.createGain(), sink=ctx.createGain();
+   delay.delayTime.value=0.32;
+   feedback.gain.value=0.96;
+   sink.gain.value=0;
+   connect.call(this,delay);
+   connect.call(delay,feedback);
+   connect.call(feedback,delay);
+   connect.call(delay,meter);
+   connect.call(meter,sink);
+   connect.call(sink,ctx.destination);
    const samples=new Float32Array(meter.fftSize);
    const r={ctx,node:this.constructor.name,peak:0,t:ctx.currentTime};
    records.push(r);
@@ -40,8 +53,13 @@ OBSERVE = """() => {
      for(let i=0;i<samples.length;i++)p=Math.max(p,Math.abs(samples[i]));
      r.peak=p;
    };
-   const interval=setInterval(take,25);
-   setTimeout(()=>{clearInterval(interval);take();try{this.disconnect(meter)}catch{}},1100);
+   const interval=setInterval(()=>{
+     take();
+     if(r.peak<=0.001 && ctx.currentTime-r.t<15 && ctx.state!=='closed')return;
+     clearInterval(interval);
+     for(const tap of [meter,delay]){try{this.disconnect(tap)}catch{}}
+     for(const node of [delay,feedback,meter,sink])node.disconnect();
+   },50);
    return result;
  };
 }"""
@@ -162,7 +180,7 @@ def run(engine, root, executable, results, audio_only, screens):
                     try:
                         page.wait_for_function(
                             "audioQA.some(r=>r.peak>0.001 && r.ctx.state==='running' && r.ctx.currentTime-r.t>0.05)",
-                            timeout=6500,
+                            polling=50, timeout=15000,
                         )
                     except Exception as e:
                         results["errors"].append(label + " no active signal: " + str(e)[:90])
