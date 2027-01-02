@@ -135,7 +135,7 @@ body.las #startScreen .startChoices button:not(#startIntro) {
   color:var(--ink);
   background:var(--lab-accent);
 }
-#startScreen .startChoices #startFree, body.las #startScreen .startChoices #startFree:not(#startIntro) {
+#startScreen .startChoices button:last-child, body.las #startScreen .startChoices button:not(#startIntro):last-child {
   border-radius:0 0 15px 15px;
 }
 #startScreen .startChoices button i {
@@ -192,7 +192,7 @@ body #startScreen #focusRing {
 #startScreen #startDepth {font-variant-numeric:tabular-nums}
 #startScreen .startFoot {border-color:rgba(var(--light),.21)}
 #startScreen #homeCases {border-radius:9px;background:var(--surface);border-color:rgba(var(--light),.31);color:#f2f7ff}
-@media (min-width:950px) and (min-height:765px) and (orientation:landscape) {
+@media (min-width:950px) and (min-height:826px) and (orientation:landscape) {
   #startScreen #startHelp {
     position:static;
     clip-path:none;
@@ -290,4 +290,50 @@ body :is(.top,.prompt,#intro,#dialog) :is(button,a,summary,input,select):focus-v
 }
 @media (prefers-reduced-motion:reduce) {
   #startScreen button:active:not(:disabled), .prompt button:active:not(:disabled), #introActions button:active:not(:disabled) {transform:none}
+}
+
+/* Keep the lens, playback controls and caption together in normal flow.
+   A single desktop row includes the taller of the two complete columns. */
+#startScreen .startLayout {
+  display:grid;
+  grid-template-rows:auto minmax(min-content,1fr) auto;
+  grid-template-columns:minmax(0,1fr);
+  min-height:100dvh;
+}
+#startScreen .startMenu {display:contents}
+#startScreen .startFoot {position:relative;align-self:end}
+#startScreen #startOptics {
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  min-width:0;
+}
+#startScreen #startOptics>* {flex:none}
+@media (min-width:721px) and (orientation:landscape), (min-width:1101px) {
+  #startScreen .startBody {grid-template-rows:auto;align-items:center;min-height:min-content}
+  #startScreen .startMenu {display:block;min-width:0}
+  #startScreen #startOptics {
+    grid-area:1 / 2;
+    align-self:center;
+    padding:12px 0 36px 5%;
+    gap:clamp(23px,3.8dvh,40px);
+  }
+  #startScreen #focusRing {
+    --diameter:min(39vw,54dvh,610px);
+    width:var(--diameter);
+    height:var(--diameter);
+  }
+}
+@media (min-width:721px) and (orientation:landscape) and (max-height:825px) {
+  #startScreen .startBody {padding-block:14px 21px}
+  #startScreen .startChoices button,body.las #startScreen .startChoices button:not(#startIntro) {
+    min-height:68px;
+    padding-block:clamp(9px,1.55dvh,13px);
+  }
+}
+@media (max-width:720px), (max-width:1100px) and (orientation:portrait) {
+  #startScreen .startBody {grid-template-rows:auto auto auto;align-content:center}
+  #startScreen #startOptics {grid-area:2/1;max-width:100%}
+  #startScreen .startChoices {grid-area:3/1}
 }
