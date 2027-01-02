@@ -1,0 +1,33 @@
+name: Stereotaxic regression
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  simulator:
+    name: Stereotaxic Lab QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: Check dialogue, audio recovery and tablet styles
+        run: node --test frontend/tests/stereotaxic-*.test.mjs
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install browser dependencies
+        run: |
+          python -m pip install playwright==1.62.0
+          python -m playwright install --with-deps webkit chromium
+      - name: Check WebKit tablet layouts and audio
+        run: python -u frontend/tests/check_tablet.py frontend/public/surgery-trainer --engine webkit
+      - name: Check Chromium tablet layouts and audio
+        run: python -u frontend/tests/check_tablet.py frontend/public/surgery-trainer --engine chromium
