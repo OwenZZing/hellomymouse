@@ -121,3 +121,7 @@ html #notice .choices > :is(a,button:enabled):active, #root .app.home .start-row
     transform: none !important;
   }
 }
+
+/* Keep the case attachment and header at their original sizes. */
+html .case-chat .case-bubble { font-size: 18px; }
+html .story-heading .story-exit { min-height: 44px; }
