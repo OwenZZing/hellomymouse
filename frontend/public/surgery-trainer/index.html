@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#08191e">
   <meta name="robots" content="noindex">
-  <title>Lab Simulator · Stereotaxic Lab 2.30 | Hellomymouse</title>
+  <title>Lab Simulator · Stereotaxic Lab 2.31 | Hellomymouse</title>
   <style>
 html,body{margin:0;background:#08191e;color:#ebf3ef}
 html[data-lab-preview]{--viewer-gap:94px}
@@ -75,9 +75,195 @@ html[data-lab-preview]:fullscreen{--viewer-gap:0px}
 }
 #root .mode-caption .intro-replay{gap:7px;min-height:38px;margin-block:-6px;color:#f4e8d3;font:inherit;font-weight:650}
 #root .mode-caption .intro-replay:is(:hover,:focus-visible){color:#ffcb8a;text-decoration:underline;text-underline-offset:3px}
+/* In-game messages only. The reply starts the simulation locally. */
+dialog.lab-story.kim-chat{width:min(460px,calc(100vw - 24px));height:fit-content;max-height:calc(100dvh - var(--viewer-gap,0px) - 20px);overflow:hidden;border-radius:21px;background:#b6ccdd;color:#18252e}
+.lab-story .case-chat{display:flex;flex-direction:column;max-height:inherit;font-size:16px;line-height:1.45;font-weight:500;letter-spacing:-.017em;word-break:keep-all;overflow-wrap:anywhere}
+.case-chat header{display:flex;align-items:center;flex:none;gap:9px;padding:9px 19px 9px 6px;border-bottom:1px solid #1a34451a}
+.case-chat header .story-exit{width:44px;height:44px;border-radius:50%;color:inherit}
+.case-chat header .story-exit:hover{background:#193b4c12;color:inherit}
+.case-chat header h2{font-weight:750;font-size:18px}
+.case-chat .case-app{margin-left:auto;background:#fee500;border-radius:7px;padding:3px 8px;color:#39291a;font-size:12px;font-weight:800;letter-spacing:-.04em}
+.case-thread{overflow-y:auto;overscroll-behavior:contain;padding:15px 18px 28px}
+.case-today{margin:0 auto 17px;background:#58748a;color:white;font-size:12px;font-weight:600;width:fit-content;padding:4px 17px;border-radius:30px}
+.case-sender{display:flex;align-items:flex-start;gap:12px}
+.case-chat .kim-portrait{width:46px;height:46px;border-radius:18px}
+.case-chat .kim-portrait img{width:155%;left:-26%;max-width:none}
+.case-text{display:grid;min-width:0;justify-items:start;gap:7px;max-width:90%;padding-right:12px}
+.case-text strong{color:#263d4c;font-size:14px}
+.case-text .case-bubble,.case-file{position:relative;background:#fff;border-radius:13px;padding:11px 14px;line-height:1.5;margin:0;box-shadow:0 1px 1px #16273910;text-wrap:pretty;font-size:inherit}
+.case-text .case-bubble:first-of-type{border-top-left-radius:3px}
+.case-text .case-bubble:first-of-type:before{content:"";position:absolute;left:-8px;top:0;border-style:solid;border-width:0 11px 12px 0;border-color:transparent #fff transparent transparent}
+.case-file{display:flex;align-items:center;gap:13px;min-width:85%;padding-block:14px}
+.case-file b,.case-file span{display:block}
+.case-file div span{font-size:14px;color:#506577;margin-top:2px}
+.case-file .case-paper{display:grid;place-items:center;width:44px;height:46px;border-radius:12px;background:#e4f2f2;color:#186f70}
+.case-reply{flex:none;display:flex;justify-content:flex-end;padding:12px 16px;background:#fefefe}
+.case-chat .case-reply .story-next{display:flex;align-items:center;justify-content:center;gap:16px;color:#241f10;background:#fee500;font-weight:700;border-radius:15px 15px 3px 15px;min-height:48px;padding:10px 16px;font-size:16px;transition:background .12s,transform .12s}
+.case-chat .case-reply .story-next:hover{background:#ffdb11}
+.case-chat .case-reply .story-next:active{transform:scale(.98)}
+@media(prefers-reduced-motion:no-preference){
+ .case-bubble,.case-file{animation:case-arrive .19s ease-out backwards;transform-origin:left top}
+ .case-file{animation-delay:.24s}
+ @keyframes case-arrive{from{transform:translateY(7px) scale(.98);opacity:0}to{transform:none;opacity:1}}
+}
+@media(max-width:420px),(max-height:580px){
+ .lab-story .case-chat{font-size:15px}
+ .case-chat header{padding-block:4px}
+ .case-thread{padding:11px 12px 18px}
+ .case-text{padding-right:2px}
+ .case-today{margin-bottom:10px}
+ .case-chat .kim-portrait{width:40px;height:40px;border-radius:15px}
+ .case-text .case-bubble,.case-file{padding:8px 11px}
+ .case-reply{padding:9px 12px}
+}
+@media(max-height:500px){
+ .case-today{display:none}
+ dialog.lab-story.kim-chat{width:min(710px,calc(100vw - 18px))}
+ .case-text{max-width:none;gap:5px}
+ .case-chat .case-thread{padding:8px 13px 14px}
+ .case-chat .case-file{min-width:0;gap:7px}
+ .case-chat .case-file div{display:flex;gap:10px;align-items:center}
+ .case-chat .case-file .case-paper{width:25px;height:25px;background:none}
+ .case-chat .case-file svg{width:20px;height:20px}
+ .case-chat .case-reply{padding:5px 12px}
+ .case-chat .case-reply .story-next{min-height:42px}
+}
+#root .lab-story .story-talk p{word-break:keep-all;text-wrap:pretty;overflow-wrap:anywhere}
+@media(max-width:435px){#root .lab-story .story-track{gap:2px;margin-inline:2px}#root .lab-story .story-controls{gap:4px}}
+@media(max-width:640px) and (min-height:626px){
+ #root .lab-story .story-frame:is([data-scene=sutures],[data-scene=bregma],[data-scene=lambda],[data-scene=ap],[data-scene=ml],[data-scene=dv]) .story-board{left:7%;right:5%;top:4%;bottom:41%;padding:5px}
+ #root .lab-story .story-frame:is([data-scene=sutures],[data-scene=bregma],[data-scene=lambda],[data-scene=ap],[data-scene=ml],[data-scene=dv]) .story-large-kim{height:44%;width:40%;bottom:1%;left:0}
+}
+#root .app.play .console .guide[data-delivery-failed=true] .guide-title .warning{font-size:.92em;color:#ffd2b4;border-bottom:2px solid #ff9765;font-weight:750}
+#root .app.play .console .guide[data-delivery-failed=true] p{color:#ffe0c8}
+
+/* Only the live mentor. The footer row, actions and separate postdoc alerts retain their layout. */
+#root .app.play:not(.independent) > .console > .guide[data-mentor] {
+  --voice-size:clamp(22px,2.1vw,27px);
+  --name-size:clamp(18px,1.65vw,21px);
+  --face-size:clamp(88px,8.3vw,96px);
+  --reading-room:calc(var(--foot) - 6px);
+  --voice-leading:1.32;
+  --name-space:4px;
+  gap:clamp(16px,1.6vw,24px);
+}
+#root .app.play > .console > .guide[data-mentor] > .portrait {
+  width:var(--face-size);
+  height:var(--face-size);
+}
+#root .app.play > .console > .guide[data-mentor] > div {
+  max-height:var(--reading-room);
+  overflow-y:auto;
+  overscroll-behavior:contain;
+}
+#root .app.play > .console > .guide[data-mentor] .guide-title {
+  font-size:var(--name-size);
+  line-height:1.23;
+  margin:0 0 var(--name-space);
+  column-gap:.4em;
+}
+#root .app.play > .console > .guide[data-mentor] .guide-datum {
+  font-size:max(13px,.86em);
+  line-height:1.22;
+  letter-spacing:-.018em;
+}
+#root .app.play > .console > .guide[data-mentor] p {
+  font-size:var(--voice-size);
+  line-height:var(--voice-leading);
+  font-weight:600;
+  letter-spacing:-.018em;
+  text-wrap:pretty;
+}
+@media (max-width:1060px), (max-height:740px) {
+  #root .app.play:not(.independent) > .console > .guide[data-mentor] {
+    --voice-size:clamp(20px,2.28vw,23px);
+    --name-size:17px;
+    --face-size:clamp(76px,8.5vw,84px);
+    --name-space:3px;
+    gap:14px;
+  }
+}
+@media (max-width:735px), (max-aspect-ratio:4/5) {
+  #root .app.play:not(.independent) > .console > .guide[data-mentor] {
+    --voice-size:clamp(18px,4.88vw,21px);
+    --name-size:clamp(15px,4.1vw,17px);
+    --face-size:clamp(62px,17.5vw,78px);
+    --voice-leading:1.28;
+    --reading-room:calc(var(--foot) - 61px);
+    --name-space:2px;
+    gap:clamp(11px,3vw,16px);
+  }
+  #root .app.play > .console > .guide[data-mentor] .guide-title {
+    column-gap:5px;
+    letter-spacing:-.01em;
+  }
+}
+@media (min-width:736px) and (max-aspect-ratio:4/5) {
+  #root .app.play:not(.independent) > .console > .guide[data-mentor] {
+    --voice-size:23px;
+    --name-size:18px;
+    --face-size:84px;
+  }
+}
+@media (max-width:435px) {
+  /* Extra room for a three-line message plus a second line of status text. */
+  #root .app.play:not(.independent):has(> .console > .guide[data-mentor]) {--foot:171px}
+  #root .app.play:not(.independent) > .console > .guide[data-mentor] {
+    --voice-size:clamp(18px,4.88vw,19px);
+    --name-size:15.5px;
+    --voice-leading:1.25;
+    --name-space:1px;
+  }
+  #root .app.play > .console > .guide[data-mentor] .guide-title {
+    line-height:1.18;
+  }
+  #root .app.play > .console > .guide[data-mentor] .guide-datum {
+    font-size:13px;
+  }
+}
+@media (max-width:365px) {
+  #root .app.play:not(.independent) > .console > .guide[data-mentor] {
+    --voice-size:17.5px;
+    --name-size:14.5px;
+    --face-size:60px;
+    gap:10px;
+  }
+}
+@media (min-width:736px) and (max-height:560px) {
+  #root .app.play:not(.independent) > .console > .guide[data-mentor] {
+    --voice-size:18.5px;
+    --name-size:15.5px;
+    --face-size:66px;
+    --voice-leading:1.26;
+    --name-space:2px;
+    gap:12px;
+  }
+}
+#root .oxygen-flag{
+  display:inline-flex;align-items:center;gap:6px;padding:6px 10px;
+  font-weight:800;line-height:1.2;font-size:15px;white-space:nowrap;
+  border-radius:7px;background:#ffd77f;color:#3b2105
+}
+#root .oxygen-flag.empty{background:#ffb29b;color:#41160c}
+#root .watch-strip .watch-oxygen[data-state=low]{
+  background:#503619;color:#ffe2a1;border:2px solid #ffcc6b
+}
+#root .watch-oxygen[data-state=low] b{font-size:14px;font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:no-preference) {
+  #root .watch-strip[data-paused=false] .watch-oxygen[data-state=low]{animation:tank-flash .9s ease-out 3}
+  @keyframes tank-flash{50%{background:#795422;box-shadow:0 0 0 3px #ffcc6b4a}}
+}
+@media(max-width:735px) {
+  #root .oxygen-active{min-width:0;gap:8px}
+  #root .oxygen-active h2{min-width:0;overflow:hidden;text-overflow:ellipsis}
+  #root .oxygen-flag{font-size:13px;padding:5px 7px;gap:4px}
+  #root .oxygen-flag svg{width:14px;height:14px}
+  #root .watch-oxygen[data-state=low] b{font-size:12px}
+}
+
 </style>
 
-  <script type="module" crossorigin src="./notice-230.js"></script>
+  <script type="module" crossorigin src="./notice-231.js"></script>
   <link id="hmm-theme" rel="stylesheet" href="./hmm-theatre.css">
   <script src="../visual-mode.js"></script>
 </head>
