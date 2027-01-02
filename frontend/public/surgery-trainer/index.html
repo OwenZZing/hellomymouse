@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#08191e">
   <meta name="robots" content="noindex">
-  <title>Lab Simulator · Stereotaxic Lab 2.32 | Hellomymouse</title>
+  <title>Lab Simulator · Stereotaxic Lab 2.33 | Hellomymouse</title>
   <style>
 html,body{margin:0;background:#08191e;color:#ebf3ef}
 html[data-lab-preview]{--viewer-gap:94px}
@@ -261,9 +261,30 @@ dialog.lab-story.kim-chat{width:min(460px,calc(100vw - 24px));height:fit-content
   #root .watch-oxygen[data-state=low] b{font-size:12px}
 }
 
+/* One small movement within the avatar. The button, badge and focus ring stay put. */
+#root .guide .kim-portrait img.kim-nod-strip{
+  display:none;left:0;top:0;width:1700%;height:100%;max-width:none;pointer-events:none
+}
+@media (prefers-reduced-motion:no-preference){
+  #root .guide .kim-portrait[data-nod=true] img:first-child{visibility:hidden}
+  #root .guide .kim-portrait[data-nod=true] img.kim-nod-strip{
+    display:block;animation:kim-nod-once 760ms linear 1 both
+  }
+  #root .guide .kim-portrait[data-nod-paused=true] img.kim-nod-strip{animation-play-state:paused}
+  /* The atlas contains 17 square poses. Compression at the extremes gives a soft stop. */
+  @keyframes kim-nod-once{
+    0%{transform:translateX(0);animation-timing-function:steps(3,end)}
+    12%{transform:translateX(-17.64705882%);animation-timing-function:steps(10,end)}
+    31%{transform:translateX(-76.47058824%);animation-timing-function:steps(3,end)}
+    42%,49%{transform:translateX(-94.11764706%);animation-timing-function:steps(3,end)}
+    60%{transform:translateX(-76.47058824%);animation-timing-function:steps(10,end)}
+    82%{transform:translateX(-17.64705882%);animation-timing-function:steps(3,end)}
+    100%{transform:translateX(0)}
+  }
+}
 </style>
 
-  <script type="module" crossorigin src="./notice-232.js"></script>
+  <script type="module" crossorigin src="./notice-233.js"></script>
   <link id="hmm-theme" rel="stylesheet" href="./hmm-theatre.css">
   <script src="../visual-mode.js"></script>
 </head>
